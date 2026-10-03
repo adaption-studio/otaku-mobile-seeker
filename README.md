@@ -3,8 +3,9 @@
 A React Native wallet for dedicated Solana Seeker hardware. Custody is delegated
 to the Seed Vault; the app holds public keys and display metadata only.
 
-> Status: early foundation. Screens for onboarding, portfolio, wallet, dapp, and
-> trading are being built feature-first. See [STRUCTURE.md](./STRUCTURE.md).
+> Status: early foundation. The onboarding start screen is implemented under
+> `src/features/onboarding`; wallet, portfolio, dapp, and trading follow. See
+> [STRUCTURE.md](./STRUCTURE.md).
 
 ## Stack
 

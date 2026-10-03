@@ -8,11 +8,17 @@ import {
 } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
+import { palette } from '@/design/foundations/colors';
 import { Radius } from '@/design/foundations/radius';
 import { Spacing } from '@/design/foundations/spacing';
 import { useTheme } from '@/design/hooks/useTheme';
 
-type AppButtonVariant = 'primary' | 'secondary';
+/**
+ * - `primary`: brand fill, used for the main action.
+ * - `secondary`: theme surface, used on standard app backgrounds.
+ * - `inverse`: translucent cream on dark brand screens (e.g. onboarding).
+ */
+type AppButtonVariant = 'primary' | 'secondary' | 'inverse';
 
 export type AppButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
@@ -30,26 +36,28 @@ export function AppButton({
   ...rest
 }: AppButtonProps) {
   const theme = useTheme();
-  const isPrimary = variant === 'primary';
   const isDisabled = disabled || loading;
+
+  const backgroundColor =
+    variant === 'primary'
+      ? theme.tint
+      : variant === 'inverse'
+        ? palette.creamTranslucent
+        : theme.backgroundElement;
+
+  const labelColor =
+    variant === 'primary' ? palette.white : variant === 'inverse' ? palette.cream : theme.text;
 
   return (
     <Pressable
       accessibilityRole="button"
       disabled={isDisabled}
-      style={[
-        styles.base,
-        {
-          backgroundColor: isPrimary ? theme.tint : theme.backgroundElement,
-          opacity: isDisabled ? 0.5 : 1,
-        },
-        style,
-      ]}
+      style={[styles.base, { backgroundColor, opacity: isDisabled ? 0.5 : 1 }, style]}
       {...rest}>
       {loading ? (
-        <ActivityIndicator color={isPrimary ? '#FFFFFF' : theme.text} />
+        <ActivityIndicator color={labelColor} />
       ) : (
-        <AppText variant="label" style={isPrimary ? styles.primaryLabel : undefined}>
+        <AppText variant="label" style={{ color: labelColor }}>
           {label}
         </AppText>
       )}
@@ -64,8 +72,5 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  primaryLabel: {
-    color: '#FFFFFF',
   },
 });

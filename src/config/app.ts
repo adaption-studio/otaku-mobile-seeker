@@ -13,4 +13,7 @@ export const AppConfig = {
     imageWidth: 200,
     backgroundColor: palette.brandRed,
   },
+  links: {
+    terms: 'https://hellootaku.io/terms',
+  },
 } as const;

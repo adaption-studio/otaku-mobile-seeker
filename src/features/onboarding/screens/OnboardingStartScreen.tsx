@@ -1,0 +1,74 @@
+import { NavigationBar } from 'expo-navigation-bar';
+import { StatusBar } from 'expo-status-bar';
+import { ScrollView, StyleSheet, View } from 'react-native';
+
+import { AppButton } from '@/design/components/AppButton';
+import { AppScreen } from '@/design/components/AppScreen';
+import { AppText } from '@/design/components/AppText';
+import { palette } from '@/design/foundations/colors';
+import { Spacing } from '@/design/foundations/spacing';
+import { OnboardingAnimation } from '../components/OnboardingAnimation';
+import { TermsCheckbox } from '../components/TermsCheckbox';
+import { OnboardingCopy } from '../domain/onboardingCopy';
+import { useOnboardingStart } from '../hooks/useOnboardingStart';
+
+export function OnboardingStartScreen() {
+  const { agreed, toggleAgreed, openTerms, createWallet, importWallet } = useOnboardingStart();
+
+  return (
+    <AppScreen style={styles.screen}>
+      {/* Fixed dark brand screen: force light system bar content. */}
+      <StatusBar style="light" />
+      <NavigationBar style="light" />
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.animation}>
+          <OnboardingAnimation />
+        </View>
+
+        <View style={styles.actions}>
+          <AppText variant="title" align="center" style={styles.headline}>
+            {OnboardingCopy.headline}
+          </AppText>
+
+          <TermsCheckbox agreed={agreed} onToggle={toggleAgreed} onPressTerms={openTerms} />
+
+          <AppButton
+            label={OnboardingCopy.createWallet}
+            onPress={createWallet}
+            disabled={!agreed}
+          />
+          <AppButton
+            label={OnboardingCopy.existingWallet}
+            variant="inverse"
+            onPress={importWallet}
+            disabled={!agreed}
+          />
+        </View>
+      </ScrollView>
+    </AppScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    backgroundColor: palette.ink,
+  },
+  content: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
+    paddingBottom: Spacing.five,
+  },
+  animation: {
+    alignItems: 'center',
+    marginTop: Spacing.six,
+  },
+  actions: {
+    paddingHorizontal: Spacing.four,
+    gap: Spacing.three,
+  },
+  headline: {
+    color: palette.cream,
+    marginBottom: Spacing.two,
+  },
+});

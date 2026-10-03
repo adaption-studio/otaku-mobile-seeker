@@ -9,6 +9,8 @@ export const palette = {
   brandRed: '#FF383C',
   brandRedAlt: '#FF4245',
   cream: '#FFFAF2',
+  creamTranslucent: 'rgba(255, 250, 242, 0.05)',
+  ink: '#1A1A1A',
   white: '#FFFFFF',
   black: '#000000',
 } as const;

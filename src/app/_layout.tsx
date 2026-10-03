@@ -2,7 +2,7 @@ import { NavigationBar } from 'expo-navigation-bar';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { Platform, useColorScheme } from 'react-native';
+import { useColorScheme } from 'react-native';
 
 import '@/global.css';
 import { BrandSplashOverlay } from '@/design/brand/BrandSplash';
@@ -10,17 +10,17 @@ import { BrandSplashOverlay } from '@/design/brand/BrandSplash';
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
+  const isDark = useColorScheme() === 'dark';
 
   return (
     <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
       <BrandSplashOverlay />
+      {/* System bars are mounted before the navigator so per-screen StatusBar /
+          NavigationBar components (which merge by mount order) can override
+          these defaults. */}
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <NavigationBar style={isDark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false }} />
-      <StatusBar style="auto" />
-      {/* Android only. Under edge-to-edge only the button style is settable; the
-          bar itself is transparent and drawn behind app content. */}
-      {Platform.OS === 'android' && <NavigationBar style={isDark ? 'light' : 'dark'} />}
     </ThemeProvider>
   );
 }
