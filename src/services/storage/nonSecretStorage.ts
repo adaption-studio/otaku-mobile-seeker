@@ -31,3 +31,14 @@ export const nonSecretStorage = {
     store.remove(key);
   },
 };
+
+/** Subscribe to changes for a single key. Returns an unsubscribe function. */
+export function subscribeToStorage(key: StorageKey, listener: () => void): () => void {
+  const handle = store.addOnValueChangedListener((changedKey) => {
+    if (changedKey === key) {
+      listener();
+    }
+  });
+
+  return () => handle.remove();
+}

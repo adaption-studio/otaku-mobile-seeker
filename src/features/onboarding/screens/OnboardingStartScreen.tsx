@@ -13,7 +13,8 @@ import { OnboardingCopy } from '../domain/onboardingCopy';
 import { useOnboardingStart } from '../hooks/useOnboardingStart';
 
 export function OnboardingStartScreen() {
-  const { agreed, toggleAgreed, openTerms, createWallet, importWallet } = useOnboardingStart();
+  const { agreed, toggleAgreed, openTerms, createWallet, importWallet, isWorking } =
+    useOnboardingStart();
 
   return (
     <AppScreen style={styles.screen}>
@@ -36,13 +37,14 @@ export function OnboardingStartScreen() {
           <AppButton
             label={OnboardingCopy.createWallet}
             onPress={createWallet}
-            disabled={!agreed}
+            disabled={!agreed || isWorking}
+            loading={isWorking}
           />
           <AppButton
             label={OnboardingCopy.existingWallet}
             variant="inverse"
             onPress={importWallet}
-            disabled={!agreed}
+            disabled={!agreed || isWorking}
           />
         </View>
       </ScrollView>

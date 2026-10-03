@@ -1,29 +1,5 @@
-import { Link } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import { CreateWalletScreen } from '@/features/onboarding/screens/CreateWalletScreen';
 
-import { AppScreen } from '@/design/components/AppScreen';
-import { AppText } from '@/design/components/AppText';
-import { Spacing } from '@/design/foundations/spacing';
-
-export default function CreateWalletScreen() {
-  return (
-    <AppScreen style={styles.content}>
-      <AppText variant="title">Create wallet</AppText>
-      <AppText color="textSecondary">Coming soon.</AppText>
-      <Link href="/">
-        <AppText variant="label" color="tint">
-          Back
-        </AppText>
-      </Link>
-    </AppScreen>
-  );
+export default function CreateWalletRoute() {
+  return <CreateWalletScreen />;
 }
-
-const styles = StyleSheet.create({
-  content: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.three,
-    paddingHorizontal: Spacing.four,
-  },
-});

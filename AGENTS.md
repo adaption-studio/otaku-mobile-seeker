@@ -6,6 +6,7 @@ This project is a React Native wallet application for dedicated Solana Seeker ha
 
 ## Engineering Rules
 
+- Maintain `codebase-memory.md`: add an entry for every change (what/why/how/tests/performance) and keep its Current Snapshot, Native Build, and Open Items sections up to date.
 - Follow `STRUCTURE.md` for module boundaries: thin routes in `src/app`, feature-first modules in `src/features`, and all I/O behind `src/services`. Features must not import from other features.
 - Never store, log, cache, or serialize private keys, seed phrases, raw signing material, biometric prompts, or PIN data.
 - Keep Seed Vault SDK calls behind `src/services/wallet/seedVaultWallet.ts`.

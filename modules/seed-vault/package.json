@@ -1,0 +1,7 @@
+{
+  "name": "seed-vault",
+  "version": "0.1.0",
+  "description": "Local Expo module bridging the Solana Mobile Seed Vault Wallet SDK.",
+  "main": "index.ts",
+  "private": true
+}

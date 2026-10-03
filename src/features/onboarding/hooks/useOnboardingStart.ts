@@ -5,7 +5,17 @@ import { AppConfig } from '@/config/app';
 import { openExternalUrl } from '@/services/browser/openExternalUrl';
 import { onboardingRepository } from '../data/onboardingRepository';
 
-/** Screen-ready state and actions for the onboarding start screen. */
+/**
+ * Screen-ready state and actions for the onboarding start screen.
+ *
+ * Seed Vault wiring is temporarily disabled while the in-app screens are built
+ * out. Re-enable once testing against a Seeker / Seed Vault simulator:
+ *
+ *   const { showError, showSuccess } = useNotification();
+ *   await seedVaultWallet.createSeed(); // or .importSeed()
+ *
+ * For now the actions route into the main app so the flow stays navigable.
+ */
 export function useOnboardingStart() {
   const [agreed, setAgreed] = useState(() => onboardingRepository.hasAcceptedTerms());
 
@@ -38,5 +48,5 @@ export function useOnboardingStart() {
     router.push('/(auth)/import-wallet');
   }, [agreed]);
 
-  return { agreed, toggleAgreed, openTerms, createWallet, importWallet };
+  return { agreed, toggleAgreed, openTerms, createWallet, importWallet, isWorking: false };
 }

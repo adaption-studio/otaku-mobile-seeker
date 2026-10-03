@@ -12,7 +12,7 @@ to the Seed Vault; the app holds public keys and display metadata only.
 - Expo (managed) + Expo Router, React Native new architecture, Hermes.
 - Bun as the only package manager and script runner.
 - Onest (UI) and Rubik (display/numeric) fonts, embedded natively.
-- Solana Mobile Wallet Adapter + Seed Vault for custody and signing.
+- Seed Vault for custody and signing.
 
 ## Requirements
 
@@ -31,7 +31,6 @@ Build to a device or emulator:
 
 ```sh
 bun run android
-bun run ios
 ```
 
 Native config changes (`app.json`, plugins, embedded assets) require a rebuild —

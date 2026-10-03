@@ -11,6 +11,8 @@ export const palette = {
   cream: '#FFFAF2',
   creamTranslucent: 'rgba(255, 250, 242, 0.05)',
   ink: '#1A1A1A',
+  success: '#3DD68C',
+  warning: '#FFCC00',
   white: '#FFFFFF',
   black: '#000000',
 } as const;
