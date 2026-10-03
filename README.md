@@ -1,56 +1,79 @@
-# Welcome to your Expo app 👋
+# Otaku
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A React Native wallet for dedicated Solana Seeker hardware. Custody is delegated
+to the Seed Vault; the app holds public keys and display metadata only.
 
-## Get started
+> Status: early foundation. Screens for onboarding, portfolio, wallet, dapp, and
+> trading are being built feature-first. See [STRUCTURE.md](./STRUCTURE.md).
 
-1. Install dependencies
+## Stack
 
-   ```bash
-   npm install
-   ```
+- Expo (managed) + Expo Router, React Native new architecture, Hermes.
+- Bun as the only package manager and script runner.
+- Onest (UI) and Rubik (display/numeric) fonts, embedded natively.
+- Solana Mobile Wallet Adapter + Seed Vault for custody and signing.
 
-2. Start the app
+## Requirements
 
-   ```bash
-   npx expo start
-   ```
+- Bun (`bun --version`)
+- Android Studio / Xcode for native builds
+- A Solana Seeker device or emulator for Seed Vault flows
 
-In the output, you'll find options to open the app in a
+## Getting started
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```sh
+bun install
+bun start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Build to a device or emulator:
 
-### Other setup steps
+```sh
+bun run android
+bun run ios
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Native config changes (`app.json`, plugins, embedded assets) require a rebuild —
+config plugins do not run in Expo Go or on web.
 
-## Learn more
+## Scripts
 
-To learn more about developing your project with Expo, look at the following resources:
+| Command | Description |
+| --- | --- |
+| `bun install` | Install dependencies |
+| `bun start` | Start Metro |
+| `bun run android` / `bun run ios` | Build and run on device |
+| `bun run lint` | Lint |
+| `bun run typecheck` | Type-check without emitting |
+| `bunx expo-doctor` | Validate project health |
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Project structure
 
-## Join the community
+```
+src/
+├── app/        # Expo Router routes only
+├── config/     # Build-time config and environment
+├── design/     # Design system (foundations, components, brand)
+├── features/   # Product areas (feature-first)
+├── services/   # Platform boundaries (wallet, solana, storage, ...)
+└── shared/     # Cross-cutting hooks, utils, types
+```
 
-Join our community of developers creating universal apps.
+Read [STRUCTURE.md](./STRUCTURE.md) before adding code. The short version: thin
+routes, feature-first modules, services for all I/O, domain logic as pure
+TypeScript, and tokens from `src/design`.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Security
+
+Never store, log, or transmit private keys, seed phrases, PINs, or raw signing
+material. Seed Vault is the source of truth for custody. Report vulnerabilities
+privately (see [CONTRIBUTING.md](./CONTRIBUTING.md)).
+
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) and
+[CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
+
+## License
+
+[MIT](./LICENSE)

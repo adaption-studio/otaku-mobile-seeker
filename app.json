@@ -1,42 +1,113 @@
 {
   "expo": {
-    "name": "mobile",
-    "slug": "mobile",
+    "name": "Otaku",
+    "slug": "otaku-finance",
     "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
-    "scheme": "mobile",
+    "orientation": "default",
+    "icon": "./assets/logo/ios-tinted.png",
+    "scheme": "otakufinance",
     "userInterfaceStyle": "automatic",
-    "ios": {
-      "icon": "./assets/expo.icon"
-    },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#FF383C",
+        "foregroundImage": "./assets/logo/adaptive-icon.png",
+        "monochromeImage": "./assets/logo/adaptive-icon.png"
       },
-      "predictiveBackGestureEnabled": false
+      "softwareKeyboardLayoutMode": "pan",
+      "predictiveBackGestureEnabled": false,
+      "package": "io.hellootaku.app",
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/logo/favicon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "image": "./assets/logo/splash-icon-light.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#FF383C",
+          "dark": {
+            "backgroundColor": "#FF383C"
+          }
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-navigation-bar",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Otaku to use Face ID."
+        }
+      ],
+      "./plugins/withAndroidBuildPathFix",
+      "./plugins/withAndroidLargeScreens",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/onest/static/Onest-Regular.ttf",
+            "./assets/fonts/onest/static/Onest-Medium.ttf",
+            "./assets/fonts/onest/static/Onest-SemiBold.ttf",
+            "./assets/fonts/onest/static/Onest-Bold.ttf",
+            "./assets/fonts/Rubik/static/Rubik-Regular.ttf",
+            "./assets/fonts/Rubik/static/Rubik-Medium.ttf",
+            "./assets/fonts/Rubik/static/Rubik-SemiBold.ttf",
+            "./assets/fonts/Rubik/static/Rubik-Bold.ttf"
+          ]
+        }
+      ],
+      "expo-video",
+      "expo-audio",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Otaku to access your camera to scan QR codes."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false
+        }
+      ],
+      "expo-localization",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/jail-break/raccon-blue.png",
+          "color": "#FF383C"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
+        }
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "expo-navigation-bar": {}
     }
   }
 }

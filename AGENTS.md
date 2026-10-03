@@ -1,41 +1,64 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# AGENTS.md
 
-## Expo has changed — do not trust your training data
+## Product Direction
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+This project is a React Native wallet application for dedicated Solana Seeker hardware. Priorities are performance, Seed Vault-backed security, excellent UX, and scalable offline behavior.
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+## Engineering Rules
+
+- Follow `STRUCTURE.md` for module boundaries: thin routes in `src/app`, feature-first modules in `src/features`, and all I/O behind `src/services`. Features must not import from other features.
+- Never store, log, cache, or serialize private keys, seed phrases, raw signing material, biometric prompts, or PIN data.
+- Keep Seed Vault SDK calls behind `src/services/wallet/seedVaultWallet.ts`.
+- Use `react-native-mmkv` for non-secret, synchronous key-value data: onboarding state, user preferences, cache metadata, feature flags, and queue state. It is fast and synchronous; access it through small storage modules, never directly from screens.
+- Never store secrets, Seed Vault auth tokens, PINs, seed phrases, private keys, or raw signing material in MMKV or any other app storage.
+- Prefer small modules with explicit boundaries over broad global state.
+- Keep render paths lean. Avoid expensive work in components; move IO and transforms into services/hooks.
+- Favor native/JSI-capable modules when latency matters, but keep native integration isolated behind TypeScript interfaces.
+- Any transaction-signing path must require explicit user intent and must present clear transaction context before invoking Seed Vault.
+- Do not add analytics to wallet addresses, transaction payloads, balances, or signing flows without explicit privacy review.
+
+## Performance Baseline
+
+- Use Hermes and release builds for realistic profiling.
+- Minimize initial bundle work; defer network calls until the first screen is interactive.
+- Cache RPC reads with TTLs and invalidate by account/slot-sensitive events.
+- Batch balance/token account refreshes where possible.
+- Use `@legendapp/list` for activity, token, collectible, and other long wallet lists.
+- Avoid re-render-heavy global contexts for fast-changing market, slot, or balance data.
+
+## Security Baseline
+
+- Seed Vault is the source of truth for custody.
+- App state may hold public keys and display metadata only.
+- Signing functions should accept fully prepared transaction objects and return signed/sent results; they must not expose secrets.
+- Transaction simulation and human-readable previews should happen before biometric/PIN approval.
+- Clipboard use should be explicit, temporary, and never used for secrets.
+
+## Design System & Fonts
+
+- UI primitives and tokens live under `src/design` (`foundations/`, `components/`, `theme.ts`).
+- Use `AppText`, `AppButton`, `AppCard`, and `AppScreen` with `theme` tokens. Do not hardcode colors, spacing, radii, or font families in screens.
+- Fonts: **Onest** is the primary UI font; **Rubik** is the display/numeric font. Both are embedded with the `expo-font` config plugin in `app.json` (no runtime `useFonts` gate).
+- Font files live under `assets/fonts/<Family>/static` and are named after their PostScript names so Android (file name) and iOS (PostScript name) agree.
+- Runtime font family names live only in `src/design/foundations/fonts.ts`. Feature code must not import font files or hardcode family names.
+- After adding, renaming, or removing font files, update `app.json` and rebuild the native app (config plugins do not run in Expo Go or on web).
+- Each embedded face is a single weight; do not combine it with `fontWeight` (synthetic bolding). Pick the weight with its `Fonts.*` token.
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+Bun is the only package manager and script runner. Never use npm, npx, yarn, or pnpm; `package-lock.json` must not exist (only `bun.lock`).
 
-```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
-```
+- Install dependencies: `bun install`
+- Add a dependency: `bun expo install <pkg>`
+- Start Metro: `bun start`
+- Android: `bun run android`
+- Test: `bun test`
+- Lint: `bun run lint`
+- Typecheck: `bun run typecheck`
+- Rebuild native after `app.json` changes: `bun run android`
 
-Run lint and typecheck before declaring any task done.
+## External References
 
-## Navigation & Routing
-
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
-
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
-
-## Rules
-
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+- Mobile Wallet Adapter spec: https://solana-mobile.github.io/mobile-wallet-adapter/spec/spec.html
+- Seed Vault SDK: https://github.com/solana-mobile/seed-vault-sdk
+- Solana Mobile React Native setup: https://docs.solanamobile.com/get-started/react-native/installation.md
