@@ -1,6 +1,7 @@
 import { View, type ViewProps } from 'react-native';
 
-import { Radius, Spacing } from '@/design/theme';
+import { Radius } from '@/design/foundations/radius';
+import { Spacing } from '@/design/foundations/spacing';
 import { useTheme } from '@/design/hooks/useTheme';
 
 /** Elevated surface primitive for grouped content. */

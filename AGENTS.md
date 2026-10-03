@@ -16,6 +16,7 @@ This project is a React Native wallet application for dedicated Solana Seeker ha
 - Favor native/JSI-capable modules when latency matters, but keep native integration isolated behind TypeScript interfaces.
 - Any transaction-signing path must require explicit user intent and must present clear transaction context before invoking Seed Vault.
 - Do not add analytics to wallet addresses, transaction payloads, balances, or signing flows without explicit privacy review.
+- Lint with `bun run lint` (Oxlint + the vendored anti-slop ruleset). Use `bun run lint:fix` for the spacing autofix. Never edit `tools/oxlint/anti-slop/**`; it is upstream source.
 
 ## Performance Baseline
 

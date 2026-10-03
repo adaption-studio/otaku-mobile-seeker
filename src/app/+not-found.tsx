@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
-import { Spacing } from '@/design/theme';
+import { Spacing } from '@/design/foundations/spacing';
 
 export default function NotFoundScreen() {
   return (

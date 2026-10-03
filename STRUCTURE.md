@@ -78,8 +78,9 @@ Routing is file-based via Expo Router. Rules:
 
 ## Design system (`src/design`)
 
-- `foundations/` holds framework-agnostic tokens. `theme.ts` is the import entry
-  point and applies the web token side effect (`global.css`).
+- `foundations/` holds framework-agnostic tokens. Import them directly (no
+  barrel) so bundles stay tree-shakeable. `global.css` holds the web-only custom
+  properties and is imported once in the root layout.
 - `components/` holds primitives (`AppText`, `AppScreen`, `AppButton`,
   `AppCard`). New shared UI goes here, not in features.
 - `brand/` holds brand-only visuals. `BrandSplash.tsx` / `BrandSplash.web.tsx`
@@ -197,6 +198,14 @@ belongs to that feature.
   yarn, or pnpm; only `bun.lock` exists.
 - `bun install`, `bun start` / `bun run android`, `bun run typecheck`,
   `bunx expo-doctor`.
+- Linting is **Oxlint** with the vendored **anti-slop** ruleset
+  (`tools/oxlint/anti-slop`, configured by `.oxlintrc.json`). Run
+  `bun run lint`; `bun run lint:fix` applies the spacing autofix.
+- `oxlint` and `@oxlint/plugins` are pinned to the same exact version and are
+  upgraded together with the vendored plugin. `scripts/lint.mjs` wraps oxlint and
+  enables Node type stripping so older Node versions can load the TS plugin.
+- Do not edit `tools/oxlint/anti-slop/**`; it is upstream source. See its README
+  for provenance and update steps.
 - Native config changes (`app.json`) require a rebuild; config plugins do not run
   in Expo Go or on web.
 

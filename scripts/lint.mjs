@@ -7,10 +7,14 @@ import { spawnSync } from 'node:child_process';
  * from 22.18 / 23.6 onward, so on older runtimes we enable type stripping.
  * On newer runtimes the flag is harmless.
  */
+const extraFlags = ['--experimental-strip-types', '--disable-warning=ExperimentalWarning'];
+
 const nodeOptions = process.env.NODE_OPTIONS ?? '';
 
-if (!nodeOptions.includes('--experimental-strip-types')) {
-  process.env.NODE_OPTIONS = `${nodeOptions} --experimental-strip-types`.trim();
+const missing = extraFlags.filter((flag) => !nodeOptions.includes(flag));
+
+if (missing.length > 0) {
+  process.env.NODE_OPTIONS = `${nodeOptions} ${missing.join(' ')}`.trim();
 }
 
 const result = spawnSync('oxlint', process.argv.slice(2), {

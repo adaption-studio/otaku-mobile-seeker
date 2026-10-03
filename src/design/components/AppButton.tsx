@@ -8,7 +8,8 @@ import {
 } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
-import { Radius, Spacing } from '@/design/theme';
+import { Radius } from '@/design/foundations/radius';
+import { Spacing } from '@/design/foundations/spacing';
 import { useTheme } from '@/design/hooks/useTheme';
 
 type AppButtonVariant = 'primary' | 'secondary';

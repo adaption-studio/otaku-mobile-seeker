@@ -4,7 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, useColorScheme } from 'react-native';
 
-import '@/design/theme';
+import '@/global.css';
 import { BrandSplashOverlay } from '@/design/brand/BrandSplash';
 
 SplashScreen.preventAutoHideAsync();

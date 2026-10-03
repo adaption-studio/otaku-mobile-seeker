@@ -4,7 +4,7 @@ import { AppConfig } from '@/config/app';
 import { AnimatedBrandMark } from '@/design/brand/BrandSplash';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
-import { Spacing } from '@/design/theme';
+import { Spacing } from '@/design/foundations/spacing';
 
 export default function HomeScreen() {
   return (

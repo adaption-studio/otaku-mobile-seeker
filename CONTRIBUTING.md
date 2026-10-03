@@ -38,6 +38,9 @@ Read [STRUCTURE.md](./STRUCTURE.md) first. The essentials:
   tokens from `src/design`. Never hardcode colors, spacing, radii, or family names.
 - **Typed everywhere.** `strict` TypeScript; no `any` without a comment.
 - **Imports.** Use the `@/` alias; avoid deep relative paths and barrel files.
+- **Lint.** Oxlint runs with the vendored anti-slop ruleset (`.oxlintrc.json`).
+  Run `bun run lint:fix` for the spacing autofix, then re-run `bun run lint`.
+  Do not edit `tools/oxlint/anti-slop/**`.
 
 ## Commit messages
 
