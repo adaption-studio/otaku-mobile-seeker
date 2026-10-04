@@ -11,6 +11,7 @@ import { AppLockGate } from '@/features/onboarding/components/AppLockGate';
 import { useOnboardingCompleted } from '@/features/onboarding/hooks/useOnboardingCompleted';
 import { configureNotificationHandler } from '@/services/notifications/expoNotifications';
 import { NotificationProvider } from '@/shared/providers/NotificationProvider';
+import { PushNotificationsProvider } from '@/shared/providers/PushNotificationsProvider';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -28,16 +29,18 @@ export default function RootLayout() {
           {/* System bars mount before the navigator so per-screen components win. */}
           <StatusBar style={isDark ? 'light' : 'dark'} />
           <NavigationBar style={isDark ? 'light' : 'dark'} />
-          <AppLockGate>
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Protected guard={!isOnboarded}>
-                <Stack.Screen name="(auth)" />
-              </Stack.Protected>
-              <Stack.Protected guard={isOnboarded}>
-                <Stack.Screen name="(app)" />
-              </Stack.Protected>
-            </Stack>
-          </AppLockGate>
+          <PushNotificationsProvider>
+            <AppLockGate>
+              <Stack screenOptions={{ headerShown: false }}>
+                <Stack.Protected guard={!isOnboarded}>
+                  <Stack.Screen name="(auth)" />
+                </Stack.Protected>
+                <Stack.Protected guard={isOnboarded}>
+                  <Stack.Screen name="(app)" />
+                </Stack.Protected>
+              </Stack>
+            </AppLockGate>
+          </PushNotificationsProvider>
         </NotificationProvider>
       </ThemeProvider>
     </GestureHandlerRootView>

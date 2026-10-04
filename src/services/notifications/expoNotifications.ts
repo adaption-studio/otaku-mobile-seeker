@@ -55,3 +55,29 @@ export async function getPushToken(): Promise<string | null> {
 
   return token.data;
 }
+
+/**
+ * Ensure permission, then return the Expo push token (or null). With
+ * `askPermission=false` this never prompts — used for a silent token refresh on
+ * launch. Never throws; callers treat null as "no token".
+ */
+export async function registerForPushToken(askPermission: boolean): Promise<string | null> {
+  await ensureAndroidChannel();
+
+  const { status: existing } = await Notifications.getPermissionsAsync();
+  let status = existing;
+
+  if (status !== 'granted' && askPermission) {
+    status = (await Notifications.requestPermissionsAsync()).status;
+  }
+
+  if (status !== 'granted') {
+    return null;
+  }
+
+  try {
+    return await getPushToken();
+  } catch {
+    return null;
+  }
+}

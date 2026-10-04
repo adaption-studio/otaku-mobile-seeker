@@ -386,6 +386,95 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** routes are thin wrappers around feature screens; lock gate is a
   single `AppState` listener; no polling.
 
+### 2026-10-03 — Wire backend + Solana RPC from environment
+- **What / Why:** Connect the app to the real Otaku backend and Solana RPC.
+- **How:** Added `.env` (gitignored via `.gitignore`) + `.env.example` (tracked).
+  `Env` now exposes `apiBaseUrl` (default `https://api.otakufinance.trade`) and
+  `solanaRpcUrl` (from `EXPO_PUBLIC_SOLANA_RPC_URL`, e.g. the Solami endpoint with
+  its API key). `services/referral/referralApi.ts` posts to
+  `${apiBaseUrl}/api/v1/referral/validate`; `config/solana.ts` reads the RPC URL.
+- **Security note:** `EXPO_PUBLIC_*` is inlined into the app bundle, so the RPC API
+  key is client-visible by design. For production, proxy/restrict it server-side and
+  rotate it; never put Seed Vault/signing material here.
+- **Tests:** `bun run lint` (0), `bun run typecheck` (0); `git check-ignore .env`
+  confirms the secret file is ignored.
+- **Performance:** no runtime cost; values are inlined at build time.
+
+### 2026-10-03 — Verify live backend API + fix referral parsing + add auth API
+- **What / Why:** Probe the real backend so we parse responses correctly, and port
+  the old app's referral/auth HTTP contracts (backend unchanged).
+- **Findings (live, https://api.otakufinance.trade):**
+  - `POST /api/v1/referral/validate` (`{ code }`): 200 (verified with real codes) →
+    `{ success:true, valid:true, referrer:{ referralCode } }` (no `publicKey`/
+    `message`); 400 → `{ error:"Validation Error", code:"VALIDATION_ERROR",
+    details:[{field,message}] }`; 404 → `{ valid:false, error:"Invalid referral
+    code", code:"INVALID_CODE" }`. Confirmed codes: HS895FDQ, 74VSBF8K, 2PVT8X3B,
+    YRU5MXF6.
+  - `POST /api/v1/auth/challenge` (`{ publicKey }`): 200 →
+    `{ success:true, challenge:{ nonce, timestamp, expiresAt, message } }`.
+  - `POST /api/v1/wallet/register`: requires `{ publicKey, signature, nonce }`.
+  - `GET /api/v1/health`: `{ success:true, status, checks, server, ... }`.
+- **How:** Rewrote `services/referral/referralApi.ts` to the 200/400/404 shapes
+  above and added `registerReferral(code, accessToken)` for
+  `POST /api/v1/referral/register` (auth) — used after logout/auth attribution; added
+  `services/auth/authApi.ts` (`requestChallenge`, `verifySignature`,
+  `registerWallet`, `refreshAccessToken`, `logout`) with typed DTOs matching the
+  old app (`AuthChallenge`, `AuthSession`, `WalletProfile`). Probes used
+  `--data-binary @file` (PowerShell was stripping JSON quotes).
+- **Important gap:** auth needs the wallet to **sign the challenge**, which on
+  Seeker must use **Seed Vault message signing**. The native module currently
+  exposes create/import/authorize only — `signMessage` must be added next before
+  onboarding can register with the backend.
+- **Tests:** `bun run lint` (0), `bun run typecheck` (0).
+- **Performance:** no runtime cost.
+
+### 2026-10-03 — Push notifications + backend integration
+- **What / Why:** Push permission, Expo token, and backend registration/unregistration,
+  matching the existing backend.
+- **Findings (live, https://api.otakufinance.trade):**
+  - `POST /api/v1/push/register` and `/api/v1/push/unregister` → **401**
+    `{ error:"Missing or invalid Authorization header", code:"MISSING_TOKEN",
+    requestId }` without a bearer token. Body is `{ pushToken, platform? }`.
+  - Success (per old DTO): register → `{ success:true, message, token_id?,
+    created_at?, updated_at? }`; unregister → `{ success:true, message }`.
+  - `GET /api/v1/health` remains healthy.
+- **How:**
+  - `services/notifications/pushApi.ts`: `registerPushToken(pushToken, accessToken,
+    platform?)`, `unregisterPushToken(pushToken, accessToken)` (typed, `Bearer` auth).
+  - `services/notifications/expoNotifications.ts`: added `registerForPushToken(
+    askPermission)` (channel + permission + token, never throws).
+  - `shared/providers/PushNotificationsProvider.tsx`: silent token refresh on
+    launch, notification listeners, `requestPermission()`, and backend registration
+    once an `accessToken` prop exists. Wired into the root layout.
+  - Onboarding `NotificationsScreen` now calls the provider's `requestPermission()`
+    and only marks notifications enabled when a token was obtained.
+  - `app.json`: restored `extra.eas.projectId` + `owner` (from the old app) so
+    `getExpoPushTokenAsync` can mint a token.
+- **Dependency / flag:** backend registration needs a wallet auth `accessToken`,
+  which requires Seed Vault `signMessage` (not yet in the native module) — so the
+  provider registers only once auth lands.
+- **EAS / Firebase setup (new Seeker app):** package renamed to
+  **`finance.otaku.wallet`** (old `io.hellootaku.app` collided). Created a new EAS
+  project `otaku-finance` (owner `adaption-studio`, `extra.eas.projectId
+  fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
+  production). New Firebase project **`otaku-oss`**; `google-services.json` replaced
+  for `finance.otaku.wallet`; the **FCM V1 service-account key**
+  (`otaku-oss-firebase-adminsdk-fbsvc-*.json`) was uploaded to EAS (gitignored).
+  FCM V1 push cannot work until the app is rebuilt (not Expo Go).
+- **Notifications page/permission audit:** verified `POST_NOTIFICATIONS` is declared
+  by the `expo-notifications` module and merges into `android/app`'s manifest
+  (present in `merged_manifests`), and the FCM `default_notification_icon`/`color`
+  meta-data is generated. Flow is `NotificationsScreen → provider.requestPermission()
+  → registerForPushToken(true)` (channel → permission → token), storing
+  `onboarding.notificationsEnabled` only when a token is obtained. Added a warning
+  toast when the user opts in but no token is obtained; left a TODO to route on
+  notification tap once destination screens exist.
+- **Tests:** `bun run lint` (0), `bun run typecheck` (0), `expo config` valid;
+  live 401/health probes. Push delivery needs a physical device / Play-services
+  emulator + FCM V1 credentials.
+- **Performance:** provider does one silent token fetch and two listeners on mount;
+  no polling; backend sync only on token/auth change.
+
 ### 2026-10-03 — Replace deprecated runOnJS with scheduleOnRN
 - **What / Why:** `runOnJS` from `react-native-reanimated` is deprecated; the
   supported API is `scheduleOnRN` from `react-native-worklets` (which the project

@@ -7,6 +7,35 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:420529245497:android:5d514cbb1c08508325ece8",
+        "android_client_info": {
+          "package_name": "finance.otaku.wallet"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "420529245497-8fkjopfkm1thlnh8ovqbfm9b6rolkupu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBmsG_v6GLVSgIktE4ro2Vp3dRwBl-mHA4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "420529245497-8fkjopfkm1thlnh8ovqbfm9b6rolkupu.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:420529245497:android:4b8070c44c15a9a825ece8",
         "android_client_info": {
           "package_name": "io.hellootaku.app"

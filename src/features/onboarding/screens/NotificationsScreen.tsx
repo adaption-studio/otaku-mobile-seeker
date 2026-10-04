@@ -8,11 +8,14 @@ import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Spacing } from '@/design/foundations/spacing';
-import { requestPushPermission } from '@/services/notifications/expoNotifications';
+import { usePushNotifications } from '@/shared/providers/PushNotificationsProvider';
+import { useNotification } from '@/shared/providers/NotificationProvider';
 import { onboardingRepository } from '../data/onboardingRepository';
 import { OnboardingCopy } from '../domain/onboardingCopy';
 
 export function NotificationsScreen() {
+  const { requestPermission } = usePushNotifications();
+  const { showWarning } = useNotification();
   const [enabled, setEnabled] = useState(() => onboardingRepository.hasNotificationsEnabled());
   const [isWorking, setIsWorking] = useState(false);
 
@@ -20,13 +23,21 @@ export function NotificationsScreen() {
     setIsWorking(true);
 
     try {
-      const granted = enabled ? await requestPushPermission() : false;
-      onboardingRepository.setNotificationsEnabled(granted);
+      const token = enabled ? await requestPermission() : null;
+      onboardingRepository.setNotificationsEnabled(token !== null);
+
+      if (enabled && token === null) {
+        showWarning(
+          'Notifications',
+          'Permission was not granted or push could not be registered on this device.',
+        );
+      }
+
       router.push('/(auth)/lock');
     } finally {
       setIsWorking(false);
     }
-  }, [enabled]);
+  }, [enabled, requestPermission, showWarning]);
 
   return (
     <AppScreen style={styles.screen}>
