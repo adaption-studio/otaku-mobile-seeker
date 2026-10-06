@@ -1,8 +1,7 @@
 /**
- * User-facing copy for the onboarding flow.
- *
- * Note: on Seeker the app never sees a seed phrase/private key — creation and
- * import happen inside Seed Vault — so this copy reflects delegated custody.
+ * User-facing copy for the onboarding flow (ported from the old app's English
+ * strings). Seed custody delegates to Seed Vault, so seed-phrase copy is shown as
+ * a visual shell only.
  */
 export const OnboardingCopy = {
   // Start
@@ -14,55 +13,98 @@ export const OnboardingCopy = {
 
   // Create
   create: {
-    title: 'Create your wallet',
-    subtitle:
-      'Your keys are generated and stored inside Seed Vault — the app never sees them.',
-    action: 'Create with Seed Vault',
-    errorTitle: 'Creation failed',
-    errorMessage: 'Seed Vault could not create the wallet.',
+    seedlessTitle: 'Never worry about\nlosing your assets',
+    seedlessFeatures: [
+      'No need to memorize seed phrases',
+      'Authenticate with Google',
+      'Your data is yours alone',
+    ],
+    seedlessToggle: 'Seedless',
+    continueWithGoogle: 'Continue with Google',
+    seedTitle: 'Stay fully in charge\nof your wallets',
+    seedFeatures: [
+      'Transfer wallet from & to any platform',
+      'Manage your security yourself',
+      'Keep your seed phrase safe',
+    ],
+    seedToggle: 'Use seed phrase',
+    copy: 'Copy to clipboard',
+    copied: 'Copied',
+    continueButton: "I've written them down - Continue",
+    action: 'Create Wallet',
   },
 
   // Import
   importWallet: {
-    title: 'Use an existing wallet',
-    subtitle:
-      'Import a recovery phrase inside Seed Vault. Your phrase is never shared with the app.',
-    action: 'Import with Seed Vault',
-    errorTitle: 'Import failed',
-    errorMessage: 'Seed Vault could not import the wallet.',
+    seedlessTitle: 'Import without\ntouching seed phrases',
+    seedTitle: 'Import with\nseed phrases',
+    seedlessFeatures: [
+      'Recover easily with Google',
+      'No text backups needed',
+      'Secure cloud backup',
+    ],
+    seedFeatures: [
+      'Standard 12/24 word phrase',
+      'Full custodial control',
+      'Compatible with other wallets',
+    ],
+    seedlessToggle: 'Seedless Import',
+    seedToggle: 'Use Seed/Key',
+    googleAction: 'Import with Google (Coming Soon)',
+    placeholder: 'Enter seed phrase or private key',
+    paste: 'Paste from clipboard',
+    action: 'Import Wallet',
   },
 
   // Referral
   referral: {
-    title: 'Enter a referral code',
-    subtitle: 'Optional — add a code to get rewarded.',
+    title: 'Enter referral code\nand get rewarded',
     placeholder: 'Enter or paste your referral code',
+    paste: 'Paste from clipboard',
     action: 'Continue',
-    invalid: 'Invalid referral code.',
+    invalid: 'Invalid referral code',
   },
 
   // Notifications
   notifications: {
-    title: 'Turn on notifications to stay alert all day',
+    title: 'Turn on notifications\nto stay alert all day',
     label: 'Turn on notifications',
     action: 'Continue',
   },
 
-  // Lock (device authentication)
+  // Lock setup (onboarding) — copy from the old app's "biometrics" step.
   lock: {
-    title: 'Secure your wallet',
-    subtitle: 'Choose how Otaku asks you to unlock it on this device.',
-    biometricLabel: 'Biometric + device passcode',
-    passcodeLabel: 'Device passcode only',
+    title: 'Set up mobile\nlayered security so\nyour asset stays\nprivate to only you',
+    biometricLabel: 'Turn on Biometrics Auth',
+    pinLabel: 'Turn on Security PIN',
     action: 'Continue',
-    unavailable: 'Device authentication is not set up on this device.',
+  },
+
+  // PIN setup (onboarding) — the old app's set/confirm step.
+  pin: {
+    setTitle: 'Set PIN',
+    confirmTitle: 'Confirm PIN',
+    setSubtitle: 'Create a 4-digit security PIN',
+    confirmSubtitle: 'Re-enter your PIN to confirm',
+    mismatch: 'Wrong PIN',
+    settingUp: 'Setting up your wallet',
   },
 
   // Unlock overlay
   unlock: {
-    title: 'Unlock Otaku',
-    subtitle: 'Authenticate to continue.',
-    action: 'Unlock',
+    welcomeBack: 'Welcome Back',
+    subtitle: 'Enter your 4-Digit PIN',
+    reason: 'Unlock Otaku',
+    forgotPin: 'Forgot PIN?',
+    wrongPin: 'Wrong PIN. Try again.',
     error: 'Authentication failed. Try again.',
+  },
+
+  // Reset confirmation
+  reset: {
+    title: 'Reset Application?',
+    body: 'This returns Otaku to onboarding and clears local preferences. Your Seed Vault wallets are not affected.',
+    cancel: 'Cancel',
+    confirm: 'Reset App',
   },
 } as const;

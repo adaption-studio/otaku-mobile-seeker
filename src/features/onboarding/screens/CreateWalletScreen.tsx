@@ -1,71 +1,39 @@
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useCallback } from 'react';
+import { Text, View } from 'react-native';
 
-import { AppButton } from '@/design/components/AppButton';
 import { AppScreen } from '@/design/components/AppScreen';
-import { AppText } from '@/design/components/AppText';
-import { palette } from '@/design/foundations/colors';
-import { Spacing } from '@/design/foundations/spacing';
-import { seedVaultWallet } from '@/services/wallet/seedVaultWallet';
-import { useNotification } from '@/shared/providers/NotificationProvider';
+import { FeaturePill, RedButton, styles } from '../components/onboardingUi';
 import { OnboardingCopy } from '../domain/onboardingCopy';
 
 export function CreateWalletScreen() {
-  const { showError } = useNotification();
-  const [isWorking, setIsWorking] = useState(false);
-
-  const onCreate = useCallback(async () => {
-    if (isWorking) {
-      return;
-    }
-
-    setIsWorking(true);
-
-    try {
-      await seedVaultWallet.createSeed();
-      router.push('/(auth)/referral');
-    } catch (cause) {
-      showError(
-        OnboardingCopy.create.errorTitle,
-        cause instanceof Error ? cause.message : OnboardingCopy.create.errorMessage,
-      );
-    } finally {
-      setIsWorking(false);
-    }
-  }, [isWorking, showError]);
+  const onContinue = useCallback(() => {
+    // Seed Vault trigger disabled for now:
+    //   await seedVaultWallet.createSeed();
+    router.push('/(auth)/referral');
+  }, []);
 
   return (
-    <AppScreen style={styles.screen}>
+    <AppScreen style={styles.container}>
       <View style={styles.content}>
-        <AppText variant="title" style={styles.title}>
-          {OnboardingCopy.create.title}
-        </AppText>
-        <AppText color="textSecondary">{OnboardingCopy.create.subtitle}</AppText>
-      </View>
+        <View style={styles.headerContainer}>
+          <View style={styles.titleContainer}>
+            <Text style={styles.title}>{OnboardingCopy.create.seedTitle}</Text>
+          </View>
 
-      <AppButton
-        label={OnboardingCopy.create.action}
-        onPress={onCreate}
-        loading={isWorking}
-        disabled={isWorking}
-      />
+          <View style={styles.featureContainer}>
+            {OnboardingCopy.create.seedFeatures.map((text) => (
+              <FeaturePill key={text} text={text} />
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.bottomSection}>
+          <View style={styles.actionArea}>
+            <RedButton label={OnboardingCopy.create.action} onPress={onContinue} />
+          </View>
+        </View>
+      </View>
     </AppScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    backgroundColor: palette.ink,
-    paddingHorizontal: Spacing.four,
-    paddingBottom: Spacing.five,
-  },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    gap: Spacing.three,
-  },
-  title: {
-    color: palette.cream,
-  },
-});

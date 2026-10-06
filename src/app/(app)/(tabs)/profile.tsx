@@ -4,11 +4,11 @@ import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { Spacing } from '@/design/foundations/spacing';
 
-export default function SettingsScreen() {
+export default function ProfileScreen() {
   return (
     <AppScreen style={styles.content}>
-      <AppText variant="title">Settings</AppText>
-      <AppText color="textSecondary">Preferences and security will live here.</AppText>
+      <AppText variant="title">Profile</AppText>
+      <AppText color="textSecondary">Your account and settings will live here.</AppText>
     </AppScreen>
   );
 }

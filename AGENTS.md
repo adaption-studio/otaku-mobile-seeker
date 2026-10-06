@@ -6,6 +6,7 @@ This project is a React Native wallet application for dedicated Solana Seeker ha
 
 ## Engineering Rules
 
+- **Android only.** This app targets Android/Seeker. Never add `Platform.OS` checks, iOS/web branches, `.ios.tsx`/`.web.tsx` variants, or iOS-only APIs (e.g. `DynamicColorIOS`, SF Symbols). Write Android code unconditionally.
 - Maintain `codebase-memory.md`: add an entry for every change (what/why/how/tests/performance) and keep its Current Snapshot, Native Build, and Open Items sections up to date.
 - Follow `STRUCTURE.md` for module boundaries: thin routes in `src/app`, feature-first modules in `src/features`, and all I/O behind `src/services`. Features must not import from other features.
 - Never store, log, cache, or serialize private keys, seed phrases, raw signing material, biometric prompts, or PIN data.

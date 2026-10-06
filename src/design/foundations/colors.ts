@@ -9,12 +9,22 @@ export const palette = {
   brandRed: '#FF383C',
   brandRedAlt: '#FF4245',
   cream: '#FFFAF2',
+  /** Warm sand used by onboarding titles/labels. */
+  sand: '#EDDEC7',
   creamTranslucent: 'rgba(255, 250, 242, 0.05)',
+  creamSoft: 'rgba(255, 250, 242, 0.25)',
+  creamFaint: 'rgba(255, 250, 242, 0.10)',
   ink: '#1A1A1A',
   success: '#3DD68C',
   warning: '#FFCC00',
   white: '#FFFFFF',
   black: '#000000',
+  dotEmpty: '#333333',
+  dotBorder: '#555555',
+  surfaceElevated: '#2A2A2A',
+  overlay: 'rgba(0, 0, 0, 0.5)',
+  warningSoft: 'rgba(255, 190, 63, 0.1)',
+  pinMuted: '#8A8A8A',
 } as const;
 
 export const Colors = {

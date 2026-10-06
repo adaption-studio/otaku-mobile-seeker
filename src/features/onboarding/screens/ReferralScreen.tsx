@@ -1,119 +1,126 @@
+import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Text, TextInput, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 
-import { AppButton } from '@/design/components/AppButton';
 import { AppScreen } from '@/design/components/AppScreen';
-import { AppText } from '@/design/components/AppText';
-import { palette } from '@/design/foundations/colors';
-import { Fonts } from '@/design/foundations/fonts';
-import { Radius } from '@/design/foundations/radius';
-import { Spacing } from '@/design/foundations/spacing';
 import { validateReferralCode } from '@/services/referral/referralApi';
+import { ClipboardButton, RedButton, styles } from '../components/onboardingUi';
 import { onboardingRepository } from '../data/onboardingRepository';
 import { OnboardingCopy } from '../domain/onboardingCopy';
-import { isValidReferralCodeFormat, normalizeReferralCode } from '../domain/referralCode';
 
 export function ReferralScreen() {
   const [code, setCode] = useState('');
+  const [isValidating, setIsValidating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isWorking, setIsWorking] = useState(false);
+  const translateX = useSharedValue(0);
+
+  const shake = useCallback(() => {
+    translateX.value = withSequence(
+      withTiming(-10, { duration: 50 }),
+      withTiming(10, { duration: 50 }),
+      withTiming(-10, { duration: 50 }),
+      withTiming(10, { duration: 50 }),
+      withTiming(0, { duration: 50 }),
+    );
+  }, [translateX]);
+
+  const animatedInput = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }));
 
   const onContinue = useCallback(async () => {
-    const normalized = normalizeReferralCode(code);
+    const trimmed = code.trim();
 
-    if (normalized.length === 0) {
+    if (trimmed.length === 0) {
       router.push('/(auth)/notifications');
 
       return;
     }
 
-    if (!isValidReferralCodeFormat(normalized)) {
-      setError(OnboardingCopy.referral.invalid);
-
-      return;
-    }
-
-    setIsWorking(true);
+    setIsValidating(true);
     setError(null);
 
     try {
-      const result = await validateReferralCode(normalized);
+      const result = await validateReferralCode(trimmed);
 
-      if (!result.valid) {
+      if (result.valid) {
+        onboardingRepository.setReferralCode(trimmed);
+        router.push('/(auth)/notifications');
+      } else {
         setError(result.message ?? OnboardingCopy.referral.invalid);
-
-        return;
+        shake();
       }
-
-      onboardingRepository.setReferralCode(normalized);
-      router.push('/(auth)/notifications');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : OnboardingCopy.referral.invalid);
+      shake();
     } finally {
-      setIsWorking(false);
+      setIsValidating(false);
     }
-  }, [code]);
+  }, [code, shake]);
+
+  const onPaste = useCallback(async () => {
+    const text = await Clipboard.getStringAsync();
+
+    if (text.length > 0) {
+      setCode(text.trim());
+    }
+  }, []);
 
   return (
-    <AppScreen style={styles.screen}>
-      <View style={styles.content}>
-        <AppText variant="title" style={styles.title}>
-          {OnboardingCopy.referral.title}
-        </AppText>
-        <AppText color="textSecondary">{OnboardingCopy.referral.subtitle}</AppText>
+    <AppScreen style={styles.container}>
+      <KeyboardAvoidingView behavior="height" style={styles.container}>
+        <View style={[styles.content, styles.contentTop]}>
+          <View style={styles.headerContainer}>
+            <Text style={styles.title}>{OnboardingCopy.referral.title}</Text>
+          </View>
 
-        <TextInput
-          value={code}
-          onChangeText={setCode}
-          placeholder={OnboardingCopy.referral.placeholder}
-          placeholderTextColor="rgba(255, 250, 242, 0.4)"
-          autoCapitalize="characters"
-          autoCorrect={false}
-          style={styles.input}
-        />
+          <View style={styles.bottomSection}>
+            <View style={styles.actionArea}>
+              {error !== null ? <Text style={styles.errorText}>{error}</Text> : null}
 
-        {error !== null ? (
-          <AppText variant="caption" style={styles.error}>
-            {error}
-          </AppText>
-        ) : null}
-      </View>
+              <Animated.View style={[styles.inputContainer, animatedInput]}>
+                <TextInput
+                  style={styles.input}
+                  placeholder={OnboardingCopy.referral.placeholder}
+                  placeholderTextColor="#888888"
+                  value={code}
+                  onChangeText={(text) => {
+                    setCode(text);
 
-      <AppButton
-        label={OnboardingCopy.referral.action}
-        onPress={onContinue}
-        loading={isWorking}
-        disabled={isWorking}
-      />
+                    if (error !== null) {
+                      setError(null);
+                    }
+                  }}
+                  autoCapitalize="characters"
+                  editable={!isValidating}
+                />
+              </Animated.View>
+
+              <ClipboardButton
+                label={OnboardingCopy.referral.paste}
+                onPress={() => {
+                  void onPaste();
+                }}
+              />
+
+              <RedButton
+                label={OnboardingCopy.referral.action}
+                onPress={() => {
+                  void onContinue();
+                }}
+                loading={isValidating}
+              />
+            </View>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
     </AppScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    backgroundColor: palette.ink,
-    paddingHorizontal: Spacing.four,
-    paddingBottom: Spacing.five,
-  },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    gap: Spacing.three,
-  },
-  title: {
-    color: palette.cream,
-  },
-  input: {
-    height: 56,
-    borderRadius: Radius.md,
-    paddingHorizontal: Spacing.three,
-    backgroundColor: palette.creamTranslucent,
-    color: palette.cream,
-    fontFamily: Fonts.medium,
-    fontSize: 16,
-  },
-  error: {
-    color: palette.brandRedAlt,
-  },
-});

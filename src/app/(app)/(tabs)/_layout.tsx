@@ -1,26 +1,42 @@
-import { Tabs } from 'expo-router';
+import { TabList, TabSlot, TabTrigger, Tabs } from 'expo-router/ui';
+import { StyleSheet } from 'react-native';
 
-import { palette } from '@/design/foundations/colors';
-import { Fonts } from '@/design/foundations/fonts';
+import { AppTabBar, AppTabButton } from '@/design/components/AppTabBar';
+
+const ICONS = {
+  home: require('@/assets/nav-bar/home.png'),
+  sparkles: require('@/assets/nav-bar/sparkles.png'),
+  discover: require('@/assets/nav-bar/discover.png'),
+  avatar: require('@/assets/nav-bar/avatar.png'),
+};
 
 export default function TabsLayout() {
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: palette.brandRed,
-        tabBarInactiveTintColor: 'rgba(255, 250, 242, 0.5)',
-        tabBarStyle: {
-          backgroundColor: palette.ink,
-          borderTopColor: 'rgba(255, 255, 255, 0.08)',
-        },
-        tabBarLabelStyle: {
-          fontFamily: Fonts.medium,
-          fontSize: 12,
-        },
-      }}>
-      <Tabs.Screen name="portfolio" options={{ title: 'Portfolio' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+    <Tabs style={styles.tabs}>
+      <TabSlot />
+
+      <TabList asChild>
+        <AppTabBar>
+          <TabTrigger name="home" href="/portfolio" asChild>
+            <AppTabButton label="Home" source={ICONS.home} />
+          </TabTrigger>
+          <TabTrigger name="ai" href="/ai" asChild>
+            <AppTabButton label="Agent" source={ICONS.sparkles} />
+          </TabTrigger>
+          <TabTrigger name="discover" href="/discover" asChild>
+            <AppTabButton label="Find" source={ICONS.discover} />
+          </TabTrigger>
+          <TabTrigger name="profile" href="/profile" asChild>
+            <AppTabButton label="Wallet" source={ICONS.avatar} avatar />
+          </TabTrigger>
+        </AppTabBar>
+      </TabList>
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  tabs: {
+    flex: 1,
+  },
+});

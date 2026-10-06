@@ -50,15 +50,13 @@ project is organized feature-first with explicit service boundaries.
 ├── plugins/                  # Expo config plugins (Android build/network/theme)
 ├── scripts/lint.mjs          # Oxlint wrapper (Node type-stripping for the TS plugin)
 ├── tools/oxlint/anti-slop/   # Vendored lint ruleset (do not edit; upstream)
-├── global.d.ts               # Ambient module declarations (e.g. *.css)
 ├── src/
 │   ├── app/                  # Expo Router routes ONLY
 │   ├── config/               # app.ts, environment.ts, solana.ts
 │   ├── design/               # foundations/, components/, brand/, hooks/
 │   ├── features/             # product areas (feature-first)
 │   ├── services/             # platform boundaries
-│   ├── shared/               # cross-cutting hooks/, providers/, utils/, types/
-│   └── global.css            # web-only CSS custom properties
+│   └── shared/               # cross-cutting hooks/, providers/, utils/, types/
 └── tsconfig.json             # aliases: @/* -> src/*, @/assets/* -> assets/*
 ```
 
@@ -116,8 +114,7 @@ seeds) — never from secrets.
   typography, motion). Import them directly (no barrel) for tree-shaking.
 - `components/` holds primitives (`AppText`, `AppScreen`, `AppButton`, `AppCard`,
   `AppToast`). New shared UI goes here, not in features.
-- `brand/` holds brand-only visuals (`BrandSplash.tsx` / `.web.tsx` via
-  platform-specific resolution).
+- `brand/` holds brand-only visuals (`BrandSplash.tsx`).
 - `useTheme()` returns the semantic color map for the active scheme; read semantic
   keys (`background`, `text`, `tint`), never raw palette values.
 - Font family names live only in `foundations/fonts.ts`. Faces are embedded via the

@@ -1,57 +1,84 @@
-import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppButton } from '@/design/components/AppButton';
+import { AppPinInput } from '@/design/components/AppPinInput';
+import { AppPinKeypad } from '@/design/components/AppPinKeypad';
 import { AppScreen } from '@/design/components/AppScreen';
-import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
+import { Fonts } from '@/design/foundations/fonts';
 import { Spacing } from '@/design/foundations/spacing';
-import { authenticate } from '@/services/auth/deviceAuth';
+import { LockResetDialog } from '../components/LockResetDialog';
 import { OnboardingCopy } from '../domain/onboardingCopy';
+import { useAppReset } from '../hooks/useAppReset';
+import { useUnlock } from '../hooks/useUnlock';
 
-/** Full-screen app lock. Uses OS device authentication; no passcode is stored. */
-export function UnlockScreen({ onUnlocked }: { onUnlocked: () => void }) {
-  const [isWorking, setIsWorking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+function getInitials(name: string): string {
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('');
+}
 
-  const unlock = useCallback(async () => {
-    setIsWorking(true);
-    setError(null);
+type UnlockScreenProps = {
+  onUnlocked: () => void;
+  displayName?: string;
+};
 
-    const success = await authenticate(OnboardingCopy.unlock.title);
+/** Full-screen app lock. The OS authenticates; the app stores no passcode. */
+export function UnlockScreen({ onUnlocked, displayName }: UnlockScreenProps) {
+  const { biometricAvailable, pin, appendDigit, removeDigit, unlock, error } =
+    useUnlock(onUnlocked);
 
-    if (success) {
-      onUnlocked();
-    } else {
-      setError(OnboardingCopy.unlock.error);
-    }
+  const reset = useAppReset();
+  const [showReset, setShowReset] = useState(false);
 
-    setIsWorking(false);
-  }, [onUnlocked]);
+  const greeting = displayName
+    ? `${OnboardingCopy.unlock.welcomeBack} ${displayName}`
+    : OnboardingCopy.unlock.welcomeBack;
 
-  useEffect(() => {
-    void unlock();
-  }, [unlock]);
+  const initials = displayName ? getInitials(displayName) : '';
 
   return (
     <AppScreen style={styles.screen}>
       <View style={styles.content}>
-        <AppText variant="title" style={styles.title}>
-          {OnboardingCopy.unlock.title}
-        </AppText>
-        <AppText color="textSecondary">{OnboardingCopy.unlock.subtitle}</AppText>
-        {error !== null ? (
-          <AppText variant="caption" style={styles.error}>
-            {error}
-          </AppText>
-        ) : null}
+        <View style={styles.top}>
+          <View style={styles.avatar}>
+            {initials ? (
+              <Text style={styles.avatarText}>{initials}</Text>
+            ) : (
+              <Ionicons name="person" size={26} color={palette.cream} />
+            )}
+          </View>
+
+          <Text style={styles.title}>{greeting}</Text>
+          <Text style={styles.subtitle}>{OnboardingCopy.unlock.subtitle}</Text>
+
+          <View style={styles.pin}>
+            <AppPinInput value={pin} error={error} />
+          </View>
+        </View>
+
+        <AppPinKeypad
+          onDigit={appendDigit}
+          onBackspace={removeDigit}
+          onBiometric={biometricAvailable ? () => void unlock() : undefined}
+        />
+
+        <Pressable style={styles.forgot} onPress={() => setShowReset(true)}>
+          <Text style={styles.forgotText}>{OnboardingCopy.unlock.forgotPin}</Text>
+        </Pressable>
       </View>
 
-      <AppButton
-        label={OnboardingCopy.unlock.action}
-        onPress={unlock}
-        loading={isWorking}
-        disabled={isWorking}
+      <LockResetDialog
+        visible={showReset}
+        onCancel={() => setShowReset(false)}
+        onConfirm={() => {
+          setShowReset(false);
+          reset();
+        }}
       />
     </AppScreen>
   );
@@ -65,19 +92,56 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 2000,
-    backgroundColor: palette.ink,
     paddingHorizontal: Spacing.four,
-    paddingBottom: Spacing.five,
+    backgroundColor: palette.ink,
   },
   content: {
     flex: 1,
+    width: '100%',
+    maxWidth: 400,
+    alignSelf: 'center',
+    justifyContent: 'space-between',
+    paddingTop: Spacing.six,
+    paddingBottom: Spacing.four,
+  },
+  top: {
+    alignItems: 'flex-start',
+  },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.three,
+    backgroundColor: palette.surfaceElevated,
+  },
+  avatarText: {
+    color: palette.cream,
+    fontFamily: Fonts.semibold,
+    fontSize: 18,
   },
   title: {
-    color: palette.cream,
+    marginTop: Spacing.five,
+    color: palette.sand,
+    fontFamily: Fonts.bold,
+    fontSize: 30,
   },
-  error: {
-    color: palette.brandRedAlt,
+  subtitle: {
+    marginTop: Spacing.two,
+    color: palette.pinMuted,
+    fontFamily: Fonts.regular,
+    fontSize: 16,
+  },
+  pin: {
+    marginTop: Spacing.five,
+  },
+  forgot: {
+    alignItems: 'center',
+    paddingVertical: Spacing.two,
+  },
+  forgotText: {
+    color: palette.pinMuted,
+    fontFamily: Fonts.medium,
+    fontSize: 15,
   },
 });

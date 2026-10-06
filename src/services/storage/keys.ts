@@ -11,6 +11,7 @@ export const StorageKeys = {
   onboardingNotificationsEnabled: 'onboarding.notificationsEnabled',
   lockEnabled: 'lock.enabled',
   lockMethod: 'lock.method',
+  lockPinSet: 'lock.pinSet',
 } as const;
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];
