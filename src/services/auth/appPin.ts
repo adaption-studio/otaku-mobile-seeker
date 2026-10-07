@@ -1,5 +1,5 @@
-import { sha256 } from '@noble/hashes/sha256';
-import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
+import bcrypt from 'bcryptjs';
+import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 
 import { StorageKeys } from '@/services/storage/keys';
@@ -7,39 +7,28 @@ import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
 
 const SECURE_KEY = 'otaku.appPin';
 
-function randomSalt(): string {
-  let salt = '';
+const BCRYPT_ROUNDS = 10;
 
-  for (let index = 0; index < 4; index += 1) {
-    salt += Math.floor(Math.random() * 0xffffffff)
-      .toString(16)
-      .padStart(8, '0');
-  }
-
-  return salt;
-}
-
-function hashPin(pin: string, salt: string): string {
-  return bytesToHex(sha256(utf8ToBytes(`${salt}:${pin}`)));
-}
+/**
+ * Configure bcryptjs to use expo-crypto's native PRNG for salt generation
+ * in the React Native / Hermes environment.
+ */
+bcrypt.setRandomFallback((len: number) => Array.from(Crypto.getRandomBytes(len)));
 
 /**
  * Local app-PIN boundary.
  *
- * DEVATION FROM THE NO-SECRET BASELINE: the app PIN is an additional local lock
- * (the old app had one). We store only a salted SHA-256 hash — never the PIN —
- * in the OS keystore. Seed Vault remains the sole custody/signing layer. If the
- * no-PIN baseline stands, remove this module and the `(auth)/pin` step.
+ * Uses bcrypt (10 rounds) to securely derive and verify the PIN hash stored in
+ * OS SecureStore. Seed Vault remains the sole custody/signing layer.
  */
 export function hasAppPin(): boolean {
   return nonSecretStorage.getBoolean(StorageKeys.lockPinSet) ?? false;
 }
 
 export async function setAppPin(pin: string): Promise<void> {
-  const salt = randomSalt();
-  const hash = hashPin(pin, salt);
+  const hash = await bcrypt.hash(pin, BCRYPT_ROUNDS);
 
-  await SecureStore.setItemAsync(SECURE_KEY, JSON.stringify({ salt, hash }));
+  await SecureStore.setItemAsync(SECURE_KEY, hash);
   nonSecretStorage.setBoolean(StorageKeys.lockPinSet, true);
 }
 
@@ -51,10 +40,7 @@ export async function verifyAppPin(pin: string): Promise<boolean> {
   }
 
   try {
-    // SAFETY: the value is JSON we serialized ourselves in `setAppPin`.
-    const { salt, hash } = JSON.parse(stored) as { salt: string; hash: string };
-
-    return hashPin(pin, salt) === hash;
+    return await bcrypt.compare(pin, stored);
   } catch {
     return false;
   }

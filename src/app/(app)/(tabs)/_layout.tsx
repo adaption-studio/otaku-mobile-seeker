@@ -24,10 +24,10 @@ export default function TabsLayout() {
             <AppTabButton label="Agent" source={ICONS.sparkles} />
           </TabTrigger>
           <TabTrigger name="discover" href="/discover" asChild>
-            <AppTabButton label="Find" source={ICONS.discover} />
+            <AppTabButton label="Discover" source={ICONS.discover} />
           </TabTrigger>
           <TabTrigger name="profile" href="/profile" asChild>
-            <AppTabButton label="Wallet" source={ICONS.avatar} avatar />
+            <AppTabButton label="Profile" source={ICONS.avatar} avatar />
           </TabTrigger>
         </AppTabBar>
       </TabList>

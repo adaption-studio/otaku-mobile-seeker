@@ -2,7 +2,7 @@ import { Image, type ImageProps } from 'expo-image';
 import type { TabTriggerSlotProps } from 'expo-router/ui';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { LiquidGlassAndroidView } from 'react-native-android-liquid-glass';
+import { LiquidGlassView } from 'react-native-liquid-glassmorphism';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/design/components/AppText';
@@ -21,13 +21,14 @@ const ITEM_CIRCLE = 54;
 
 const AVATAR_ACTIVE_SIZE = 42;
 
-/** Exact active pill widths from Figma component set 452:457 & 674:1350 variants. */
+/** Exact active pill widths for each tab variant. */
 const WIDE_WIDTHS = {
   Home: 115,
   Agent: 118,
+  Discover: 128,
   Find: 98,
-  Wallet: 127,
   Profile: 127,
+  Wallet: 127,
 } as const;
 
 type ActivePillLabel = keyof typeof WIDE_WIDTHS;
@@ -65,9 +66,9 @@ type AppTabButtonProps = TabTriggerSlotProps & {
 
 /**
  * A tab button matching Figma specifications:
- * - Active pill (Home: 115, Agent: 118, Find: 98, Wallet: 127): 54h floating liquid glass pill.
+ * - Active pill (Home: 115, Agent: 118, Discover: 128, Profile: 127): 54h floating liquid glass pill.
  * - Inactive icon circle: 54x54 floating liquid glass circle with 24x24 icon at 70% opacity white.
- * - Profile/Wallet avatar: 54x54 floating circle when inactive, 127x54 pill (42x42 avatar + text) when active.
+ * - Profile avatar: 54x54 floating circle when inactive, 127x54 pill (42x42 avatar + text) when active.
  */
 export function AppTabButton({
   label,
@@ -90,10 +91,11 @@ export function AppTabButton({
             styles.pressableItem,
             pressed && styles.pressed,
           ]}>
-          <LiquidGlassAndroidView
-            pointerEvents="none"
-            preset="compactControl"
-            cornerRadius={Radius.pill}
+          <LiquidGlassView
+            preset="floatingTabBar"
+            borderRadius={Radius.pill}
+            tintColor="rgba(255, 255, 255, 0.10)"
+            interactive
             style={[styles.triggerAvatarWide, { width: wideWidth }]}>
             <Image
               source={source}
@@ -101,7 +103,7 @@ export function AppTabButton({
               contentFit="cover"
             />
             <AppText style={styles.label}>{label}</AppText>
-          </LiquidGlassAndroidView>
+          </LiquidGlassView>
         </Pressable>
       );
     }
@@ -127,7 +129,7 @@ export function AppTabButton({
   }
 
   if (isFocused) {
-    // Active Tab pill (Home, Agent, Find)
+    // Active Tab pill (Home, Agent, Discover)
     return (
       <Pressable
         {...rest}
@@ -137,10 +139,11 @@ export function AppTabButton({
           styles.pressableItem,
           pressed && styles.pressed,
         ]}>
-        <LiquidGlassAndroidView
-          pointerEvents="none"
-          preset="compactControl"
-          cornerRadius={Radius.pill}
+        <LiquidGlassView
+          preset="floatingTabBar"
+          borderRadius={Radius.pill}
+          tintColor="rgba(255, 255, 255, 0.10)"
+          interactive
           style={[styles.triggerWide, { width: wideWidth }]}>
           <Image
             source={source}
@@ -149,12 +152,12 @@ export function AppTabButton({
             tintColor={palette.white}
           />
           <AppText style={styles.label}>{label}</AppText>
-        </LiquidGlassAndroidView>
+        </LiquidGlassView>
       </Pressable>
     );
   }
 
-  // Inactive Tab circle (Home, Agent, Find)
+  // Inactive Tab circle (Home, Agent, Discover)
   return (
     <Pressable
       {...rest}
@@ -164,10 +167,11 @@ export function AppTabButton({
         styles.pressableItem,
         pressed && styles.pressed,
       ]}>
-      <LiquidGlassAndroidView
-        pointerEvents="none"
-        preset="compactControl"
-        cornerRadius={Radius.pill}
+      <LiquidGlassView
+        preset="floatingTabBar"
+        borderRadius={Radius.pill}
+        tintColor="rgba(255, 255, 255, 0.05)"
+        interactive
         style={styles.triggerCircle}>
         <Image
           source={source}
@@ -175,7 +179,7 @@ export function AppTabButton({
           contentFit="contain"
           tintColor="rgba(255, 255, 255, 0.70)"
         />
-      </LiquidGlassAndroidView>
+      </LiquidGlassView>
     </Pressable>
   );
 }
@@ -212,16 +216,12 @@ const styles = StyleSheet.create({
     paddingBottom: 15,
     paddingLeft: 15,
     paddingRight: 16,
-    borderRadius: Radius.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
   },
   triggerCircle: {
     width: ITEM_CIRCLE,
     height: ITEM_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: Radius.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
   },
   triggerAvatarWide: {
     height: ITEM_HEIGHT,
@@ -233,8 +233,6 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     paddingLeft: 6,
     paddingRight: 17,
-    borderRadius: Radius.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
   },
   triggerAvatarCircle: {
     width: ITEM_CIRCLE,
