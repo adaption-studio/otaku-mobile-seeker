@@ -1,8 +1,8 @@
 import { NavigationBar } from 'expo-navigation-bar';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, useColorScheme } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { BrandSplashOverlay } from '@/design/brand/BrandSplash';
@@ -17,17 +17,16 @@ SplashScreen.preventAutoHideAsync();
 configureNotificationHandler();
 
 export default function RootLayout() {
-  const isDark = useColorScheme() === 'dark';
   const isOnboarded = useOnboardingCompleted();
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
+      <ThemeProvider value={DarkTheme}>
         <NotificationProvider>
           <BrandSplashOverlay />
-          {/* System bars mount before the navigator so per-screen components win. */}
-          <StatusBar style={isDark ? 'light' : 'dark'} />
-          <NavigationBar style={isDark ? 'light' : 'dark'} />
+          {/* System bars unconditionally light (white text/icons) on dark #1A1A1A background */}
+          <StatusBar style="light" />
+          <NavigationBar style="light" />
           <PushNotificationsProvider>
             <AppLockGate>
               <Stack screenOptions={{ headerShown: false }}>

@@ -1,15 +1,15 @@
-import { Image, type ImageProps } from 'expo-image';
-import type { TabTriggerSlotProps } from 'expo-router/ui';
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { LiquidGlassView } from 'react-native-liquid-glassmorphism';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image, type ImageProps } from "expo-image";
+import type { TabTriggerSlotProps } from "expo-router/ui";
+import type { ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { LiquidGlassView } from "react-native-liquid-glassmorphism";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AppText } from '@/design/components/AppText';
-import { palette } from '@/design/foundations/colors';
-import { Fonts } from '@/design/foundations/fonts';
-import { Radius } from '@/design/foundations/radius';
-import { Spacing } from '@/design/foundations/spacing';
+import { AppText } from "@/design/components/AppText";
+import { palette } from "@/design/foundations/colors";
+import { Fonts } from "@/design/foundations/fonts";
+import { Radius } from "@/design/foundations/radius";
+import { Spacing } from "@/design/foundations/spacing";
 
 const BAR_WIDTH = 370;
 
@@ -50,7 +50,8 @@ export function AppTabBar({ children }: { children: ReactNode }) {
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.bar, { bottom: Math.max(insets.bottom, Spacing.three) }]}>
+      style={[styles.bar, { bottom: Math.max(insets.bottom, Spacing.three) }]}
+    >
       <View pointerEvents="box-none" style={styles.row}>
         {children}
       </View>
@@ -60,12 +61,13 @@ export function AppTabBar({ children }: { children: ReactNode }) {
 
 type AppTabButtonProps = TabTriggerSlotProps & {
   label: string;
-  source: ImageProps['source'];
+  source: ImageProps["source"];
   avatar?: boolean;
 };
 
 /**
- * A tab button matching Figma specifications:
+ * A tab button matching Figma specifications using the exact liquid-glassmorphism
+ * recipe from the NFT badge (variant="clear", rim={false}, specular={false}, blurRadius={16}):
  * - Active pill (Home: 115, Agent: 118, Discover: 128, Profile: 127): 54h floating liquid glass pill.
  * - Inactive icon circle: 54x54 floating liquid glass circle with 24x24 icon at 70% opacity white.
  * - Profile avatar: 54x54 floating circle when inactive, 127x54 pill (42x42 avatar + text) when active.
@@ -90,13 +92,19 @@ export function AppTabButton({
           style={({ pressed }) => [
             styles.pressableItem,
             pressed && styles.pressed,
-          ]}>
+          ]}
+        >
           <LiquidGlassView
-            preset="floatingTabBar"
-            borderRadius={Radius.pill}
-            tintColor="rgba(255, 255, 255, 0.10)"
+            variant="clear"
+            intensity={45}
+            blurRadius={16}
+            rim={false}
+            specular={false}
+            borderRadius={27}
+            tintColor="rgba(255, 255, 255, 0.15)"
             interactive
-            style={[styles.triggerAvatarWide, { width: wideWidth }]}>
+            style={[styles.triggerAvatarWide, { width: wideWidth }]}
+          >
             <Image
               source={source}
               style={styles.avatarActive}
@@ -118,7 +126,8 @@ export function AppTabButton({
           styles.pressableItem,
           styles.triggerAvatarCircle,
           pressed && styles.pressed,
-        ]}>
+        ]}
+      >
         <Image
           source={source}
           style={styles.avatarInactive}
@@ -138,13 +147,19 @@ export function AppTabButton({
         style={({ pressed }) => [
           styles.pressableItem,
           pressed && styles.pressed,
-        ]}>
+        ]}
+      >
         <LiquidGlassView
-          preset="floatingTabBar"
-          borderRadius={Radius.pill}
-          tintColor="rgba(255, 255, 255, 0.10)"
+          variant="clear"
+          intensity={45}
+          blurRadius={16}
+          rim={false}
+          specular={false}
+          borderRadius={27}
+          tintColor="rgba(255, 255, 255, 0.15)"
           interactive
-          style={[styles.triggerWide, { width: wideWidth }]}>
+          style={[styles.triggerWide, { width: wideWidth }]}
+        >
           <Image
             source={source}
             style={styles.icon}
@@ -163,16 +178,19 @@ export function AppTabButton({
       {...rest}
       accessibilityRole="tab"
       accessibilityState={{ selected: false }}
-      style={({ pressed }) => [
-        styles.pressableItem,
-        pressed && styles.pressed,
-      ]}>
+      style={({ pressed }) => [styles.pressableItem, pressed && styles.pressed]}
+    >
       <LiquidGlassView
-        preset="floatingTabBar"
-        borderRadius={Radius.pill}
-        tintColor="rgba(255, 255, 255, 0.05)"
+        variant="clear"
+        intensity={45}
+        blurRadius={16}
+        rim={false}
+        specular={false}
+        borderRadius={27}
+        tintColor="rgba(255, 255, 255, 0.10)"
         interactive
-        style={styles.triggerCircle}>
+        style={styles.triggerCircle}
+      >
         <Image
           source={source}
           style={styles.icon}
@@ -186,10 +204,10 @@ export function AppTabButton({
 
 const styles = StyleSheet.create({
   bar: {
-    position: 'absolute',
-    alignSelf: 'center',
+    position: "absolute",
+    alignSelf: "center",
     width: BAR_WIDTH,
-    maxWidth: '94%',
+    maxWidth: "94%",
     height: BAR_HEIGHT,
     paddingTop: 10,
     paddingBottom: 10,
@@ -198,47 +216,64 @@ const styles = StyleSheet.create({
   },
   row: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   pressableItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   triggerWide: {
     height: ITEM_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 4,
     paddingTop: 15,
     paddingBottom: 15,
     paddingLeft: 15,
     paddingRight: 16,
+    borderRadius: Radius.pill,
+    overflow: "hidden",
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.20)",
   },
   triggerCircle: {
     width: ITEM_CIRCLE,
     height: ITEM_HEIGHT,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: Radius.pill,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.15)",
   },
   triggerAvatarWide: {
     height: ITEM_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: 2,
     paddingTop: 6,
     paddingBottom: 6,
     paddingLeft: 6,
     paddingRight: 17,
+    borderRadius: Radius.pill,
+    overflow: "hidden",
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.20)",
   },
   triggerAvatarCircle: {
     width: ITEM_CIRCLE,
     height: ITEM_HEIGHT,
     borderRadius: Radius.pill,
-    overflow: 'hidden',
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.15)",
   },
   icon: {
     width: 24,

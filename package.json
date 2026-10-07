@@ -4,6 +4,8 @@
   "version": "1.0.0",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
+    "@legendapp/list": "^3.6.0",
+    "@shopify/react-native-skia": "^2.14.0",
     "bcryptjs": "^3.0.3",
     "expo": "~57.0.26",
     "expo-asset": "~57.0.18",
@@ -40,12 +42,14 @@
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
+    "react-native-squircle": "^1.1.0",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "0.10.1"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.78.0",
     "@types/bcryptjs": "^3.0.0",
+    "@types/bun": "^1.4.2",
     "@types/react": "~19.2.2",
     "oxlint": "1.78.0",
     "typescript": "~6.0.3"

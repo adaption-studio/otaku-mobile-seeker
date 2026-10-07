@@ -1,0 +1,129 @@
+import { Image } from 'expo-image';
+import { memo } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { AppText } from '@/design/components/AppText';
+import { palette } from '@/design/foundations/colors';
+import { Fonts } from '@/design/foundations/fonts';
+import type { PortfolioSummary } from '@/features/portfolio/domain/portfolioTypes';
+
+const COPY_ICON = require('@/assets/home-screen/copy.svg');
+
+const HISTORY_ICON = require('@/assets/home-screen/history.svg');
+
+type PortfolioHeaderProps = {
+  summary: PortfolioSummary;
+  onCopyAddress: () => void;
+  onPressHistory?: () => void;
+};
+
+export const PortfolioHeader = memo(function PortfolioHeader({
+  summary,
+  onCopyAddress,
+  onPressHistory,
+}: PortfolioHeaderProps) {
+  return (
+    <View style={styles.container}>
+      <View style={styles.leftGroup}>
+        {/* User Profile Pill (Figma node 442:1397) */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="User profile"
+          style={({ pressed }) => [styles.profilePill, pressed && styles.pressed]}>
+          <Image
+            source={summary.avatarSource}
+            style={styles.avatar}
+            contentFit="cover"
+          />
+          <AppText style={styles.username} numberOfLines={1}>
+            {summary.username}
+          </AppText>
+        </Pressable>
+
+        {/* Copy Address Button (Figma node 442:1412) */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Copy wallet address"
+          onPress={onCopyAddress}
+          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+          <Image
+            source={COPY_ICON}
+            style={styles.icon}
+            contentFit="contain"
+          />
+        </Pressable>
+      </View>
+
+      {/* History Button (Figma node 442:1394) */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Transaction history"
+        onPress={onPressHistory}
+        style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+        <Image
+          source={HISTORY_ICON}
+          style={styles.icon}
+          contentFit="contain"
+        />
+      </Pressable>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 0,
+    paddingTop: 12,
+    paddingBottom: 16,
+  },
+  leftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  profilePill: {
+    height: 47,
+    paddingLeft: 7,
+    paddingRight: 13,
+    paddingVertical: 8,
+    borderRadius: 100,
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  avatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 100,
+  },
+  username: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 18,
+    lineHeight: 21,
+    color: palette.white,
+  },
+  iconButton: {
+    width: 47,
+    height: 47,
+    borderRadius: 100,
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  icon: {
+    width: 21,
+    height: 21,
+  },
+  pressed: {
+    opacity: 0.75,
+    transform: [{ scale: 0.96 }],
+  },
+});

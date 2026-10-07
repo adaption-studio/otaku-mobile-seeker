@@ -6,7 +6,7 @@
     "orientation": "default",
     "icon": "./assets/logo/ios-tinted.png",
     "scheme": "otakufinance",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#FF383C",

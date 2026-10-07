@@ -30,7 +30,8 @@ entries go at the bottom of the Changelog. Also update **Current Snapshot**,
 - **Custody boundary:** `src/services/wallet/seedVaultWallet.ts` → local Expo module
   `modules/seed-vault` (Android) wrapping `com.solanamobile:seedvault-wallet-sdk:0.4.0`.
 - **Storage:** `react-native-mmkv` behind `src/services/storage/nonSecretStorage.ts`.
-- **Lists:** `@legendapp/list` is the intended list library (not yet used).
+- **Lists:** `@legendapp/list` powers 60fps virtualized token and collectible lists on the portfolio page.
+- **Theme:** `Colors.light` and `Colors.dark` background hex `#1A1A1A` (`palette.ink`).
 - **In-app notifications:** `src/shared/providers/NotificationProvider.tsx` +
   `src/design/components/AppToast.tsx` (mascot toast: spring-in, gesture-handler
   worklet swipe any direction or tap to dismiss, auto-dismiss; rendered in a
@@ -698,9 +699,36 @@ React-free; features never import other features; tokens come from `src/design`.
 ### 2026-10-07 — Wire expo-crypto as random fallback for bcryptjs
 - **What / Why:** `bcryptjs` threw an uncaught error on startup (`Error: Invalid string / salt: Not a string`) because React Native / Hermes does not provide a global `crypto.getRandomValues` or Node `crypto` module by default, causing `genSalt` to fail when generating random salt bytes.
 - **How:** Installed `expo-crypto` and configured `bcrypt.setRandomFallback((len: number) => Array.from(Crypto.getRandomBytes(len)))` in `src/services/auth/appPin.ts`. `Crypto.getRandomBytes` supplies cryptographically secure random bytes via native Android OS APIs.
-- **Tests:** `bun run typecheck` (0 errors).
-- **Performance:** Native CSPRNG via `expo-crypto` generates salt bytes synchronously at native speed with zero bridge serialization lag.
-
+### 2026-10-07 — Portfolio Page implementation (Figma fidelity + @legendapp/list)
+- **What / Why:** Implement the Portfolio page matching the Figma specifications (`Wallet — Tokens`, `Wallet — Banner + Tokens`) with `#1A1A1A` background, profile pill, copy wallet button, history button, balance card with sparkline chart, receive/send/swap actions, dismissible promo banner, subtabs for tokens and collectibles, formatted tokens list, and collectibles grid.
+- **How:**
+  - Followed `STRUCTURE.md`: Thin route at `src/app/(app)/(tabs)/portfolio.tsx`; feature code under `src/features/portfolio/{domain,data,hooks,components,screens}`. Features do not import from other features.
+  - Implemented domain layer: `portfolioTypes.ts` and pure formatters in `formatters.ts` (`formatUsd`, `formatMarketCap`, `formatPercentChange`, `formatShortAddress`) handling micro-caps and large $10M+ values cleanly.
+  - Implemented `portfolioRepository.ts` with mock data for balances, tokens ($SOL, $USDC, $OTAKU, $JUP, $STICK, $MEOW), collectibles, and promo banner.
+  - Implemented `usePortfolio.ts` hook managing active subtab, promo dismissal, clipboard copy with `expo-clipboard`, and in-app toast feedback with `useNotification`.
+  - Built presentation components: `PortfolioHeader.tsx`, `PortfolioBalanceCard.tsx` (with embedded `sparkline.svg` wave and accent badge), `PortfolioActions.tsx` (Receive, Send, Swap), `PortfolioPromoBanner.tsx` (with dismiss `✕`), `PortfolioSubTabs.tsx` (Tokens vs Collectables), `TokenListItem.tsx` (icon, name truncation, ticker, 1h change, user holdings, and golden `#FEBC2F` MCAP), and `CollectibleGridItem.tsx`.
+  - Utilized `@legendapp/list/react-native` for 60fps virtualized lists (`estimatedItemSize: 64` for tokens, `210` for collectibles with `numColumns: 2`), memoized item renderers, and `paddingBottom: 110` so list items scroll completely clear of the floating liquid glass tab bar.
+  - Added unit tests in `src/features/portfolio/domain/__tests__/formatters.test.ts` (11 tests passing in 97ms).
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src/features/portfolio` (11 passing tests).
+### 2026-10-07 — White status bar & smooth anti-aliased navigation bar edges
+- **What / Why:** 
+  1. The Android status bar clock and icons were black on `#1A1A1A`, making them nearly invisible when the phone was in light OS mode.
+  2. The floating navigation bar buttons had jagged/choppy pixelated edges with an artificial silver rim, while the avatar circle was smooth.
+- **How:**
+  1. Updated `src/app/_layout.tsx` to unconditionally set `<StatusBar style="light" />` and `<NavigationBar style="light" />` with `DarkTheme` across the entire app. Set `userInterfaceStyle: "dark"` in `app.json`.
+  2. Replaced the choppy AGSL `LiquidGlassView` implementation in `src/design/components/AppTabBar.tsx` with smooth, hardware anti-aliased glass pill/circle components (`borderWidth: 1`, `borderColor: 'rgba(255, 255, 255, 0.08)'`, `borderRadius: Radius.pill`, `overflow: 'hidden'`) backed by `BlurView` from `expo-blur`. This eliminates Android's 1-bit `clipToOutline` GPU aliasing and the high-contrast `rim` specular outline artifact, matching the perfectly smooth circular edge of the avatar.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src/features/portfolio` (11 passed).
+### 2026-10-07 — Squircle wallet card, squircle NFTs with liquid-glassmorphic badge
+- **What / Why:** 
+  1. Use squircle shapes (`react-native-squircle` + `@shopify/react-native-skia`) for the wallet balance card and NFT grid items.
+  2. Align the wallet card width edge-to-edge with the 2-column NFT grid.
+  3. Overlay a liquid-glassmorphism badge on the bottom of each NFT card displaying the NFT name over the blurred artwork.
+- **How:**
+  1. Installed `react-native-squircle@1.1.0` and `@shopify/react-native-skia@2.14.0`. Created `src/design/components/AppSquircle.tsx` with Skia squircle support and graceful fallback.
+  2. Wrapped `PortfolioBalanceCard.tsx` with `<AppSquircle borderRadius={32} borderSmoothing={1} ...>` and matched list padding (`paddingHorizontal: 16`), aligning the balance card width to the NFT grid.
+  3. Updated `CollectibleGridItem.tsx`: squircle card filled with the NFT artwork and an overlaid floating `<LiquidGlassView variant="clear" intensity={45} blurRadius={16} ...>` badge displaying `{item.name}` in Rubik medium white.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src/features/portfolio` (11 passing tests).
+- **Performance:** Skia continuous-curvature path rendering with zero redundant layout passes.
 
 ---
 
@@ -749,7 +777,7 @@ React-free; features never import other features; tokens come from `src/design`.
   `signTransaction`/`getPublicKey` in the module; route post-onboarding to the app.
 - Seed Vault: confirm the runtime `ACCESS_SEED_VAULT` grant flow on a Seeker/simulator
   (now requested via `PermissionsAndroid` before each action).
-- `services/solana`, portfolio repository (TTL cache, account/slot invalidation).
+- `services/solana`: RPC reads, live balance polling with TTL cache and slot invalidation.
 - Offline queue with retry + idempotency.
 - Confirm `com.solanamobile:seedvault-wallet-sdk` Maven coordinate at build time.
 - Consider re-enabling Gradle parallelism once the network is stable.

@@ -1,0 +1,162 @@
+import { Image } from 'expo-image';
+import { memo } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { AppText } from '@/design/components/AppText';
+import { palette } from '@/design/foundations/colors';
+import { Fonts } from '@/design/foundations/fonts';
+import {
+  formatMarketCap,
+  formatPercentChange,
+  formatUsd,
+} from '@/features/portfolio/domain/formatters';
+import type { TokenItem } from '@/features/portfolio/domain/portfolioTypes';
+
+type TokenListItemProps = {
+  token: TokenItem;
+  onPress?: (token: TokenItem) => void;
+};
+
+export const TokenListItem = memo(function TokenListItem({
+  token,
+  onPress,
+}: TokenListItemProps) {
+  const isPositive = token.priceChangePercent >= 0;
+  const changeColor = isPositive ? '#27C840' : '#FF4B4B';
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${token.name} ${token.ticker}`}
+      onPress={() => onPress?.(token)}
+      style={({ pressed }) => [styles.container, pressed && styles.pressed]}>
+      {/* Token Icon (Figma node 442:1318) */}
+      <Image
+        source={token.icon}
+        style={styles.icon}
+        contentFit="cover"
+      />
+
+      {/* Middle: Token Name + Ticker & Timeframe + Change */}
+      <View style={styles.middleColumn}>
+        <View style={styles.titleRow}>
+          <AppText style={styles.tokenName} numberOfLines={1}>
+            {token.name}
+          </AppText>
+          <AppText style={styles.ticker} numberOfLines={1}>
+            {token.ticker}
+          </AppText>
+        </View>
+
+        <View style={styles.metaRow}>
+          <AppText style={styles.timeframe}>{token.timeframe}</AppText>
+          <AppText style={[styles.changePercent, { color: changeColor }]}>
+            {formatPercentChange(token.priceChangePercent)}
+          </AppText>
+        </View>
+      </View>
+
+      {/* Right Column: User Holdings & Market Cap */}
+      <View style={styles.rightColumn}>
+        <AppText style={styles.balanceText} numberOfLines={1}>
+          {formatUsd(token.balanceUsd)}
+        </AppText>
+
+        <View style={styles.mcapRow}>
+          <AppText style={styles.mcapLabel}>MCAP</AppText>
+          <AppText style={styles.mcapValue}>{formatMarketCap(token.marketCap)}</AppText>
+        </View>
+      </View>
+    </Pressable>
+  );
+});
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 0,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  icon: {
+    width: 44,
+    height: 44,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  middleColumn: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 5,
+    minWidth: 0,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    flexShrink: 1,
+  },
+  tokenName: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 16,
+    lineHeight: 19,
+    color: palette.white,
+    flexShrink: 1,
+  },
+  ticker: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 16,
+    lineHeight: 19,
+    color: 'rgba(255, 255, 255, 0.40)',
+    flexShrink: 0,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  timeframe: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 12,
+    lineHeight: 14,
+    color: palette.white,
+  },
+  changePercent: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 12,
+    lineHeight: 14,
+  },
+  rightColumn: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 5,
+    flexShrink: 0,
+  },
+  balanceText: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 16,
+    lineHeight: 19,
+    color: palette.white,
+  },
+  mcapRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  mcapLabel: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 12,
+    lineHeight: 14,
+    color: '#FEBC2F',
+  },
+  mcapValue: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 12,
+    lineHeight: 14,
+    color: '#FEBC2F',
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+});
