@@ -1,6 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { useCallback, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppScreen } from "@/design/components/AppScreen";
 import { CollectibleGridItem } from "@/features/portfolio/components/CollectibleGridItem";
@@ -15,9 +16,10 @@ import type {
   TokenItem,
 } from "@/features/portfolio/domain/portfolioTypes";
 import { usePortfolio } from "@/features/portfolio/hooks/usePortfolio";
-import { useNotification } from "@/shared/providers/NotificationProvider";
 
 export function PortfolioScreen() {
+  const insets = useSafeAreaInsets();
+
   const {
     summary,
     activeTab,
@@ -29,39 +31,32 @@ export function PortfolioScreen() {
     copyWalletAddress,
   } = usePortfolio();
 
-  const { showSuccess } = useNotification();
-
-  const handlePressHistory = useCallback(() => {
-    showSuccess("History", "Transaction history will appear here.");
-  }, [showSuccess]);
-
   const handleReceive = useCallback(() => {
-    copyWalletAddress();
+    void copyWalletAddress();
   }, [copyWalletAddress]);
 
-  const handleSend = useCallback(() => {
-    showSuccess("Send", "Select a recipient and amount.");
-  }, [showSuccess]);
+  const handleSend = useCallback(() => {}, []);
 
-  const handleSwap = useCallback(() => {
-    showSuccess("Swap", "Jupiter instant swap route.");
-  }, [showSuccess]);
+  const handleSwap = useCallback(() => {}, []);
 
-  const handlePressToken = useCallback(
-    (token: TokenItem) => {
-      showSuccess(token.name, `${token.ticker} details & chart.`);
-    },
-    [showSuccess],
-  );
+  const handlePressToken = useCallback((_token: TokenItem) => {}, []);
 
   const handlePressCollectible = useCallback(
-    (collectible: CollectibleItem) => {
-      showSuccess(collectible.name, `${collectible.collection}`);
-    },
-    [showSuccess],
+    (_collectible: CollectibleItem) => {},
+    [],
   );
 
-  // List header includes: Top header, Balance card, Action buttons, Promo banner, and Sub-tabs
+  const handlePressHistory = useCallback(() => {}, []);
+
+  const tokenKeyExtractor = useCallback((item: TokenItem) => item.id, []);
+
+  const collectibleKeyExtractor = useCallback(
+    (item: CollectibleItem) => item.id,
+    [],
+  );
+
+  // List header includes: Top header, Balance card, Action buttons, Promo banner, and Sub-tabs.
+  // It scrolls naturally with the list content so nothing scrolls under a fixed banner.
   const renderHeader = useMemo(
     () => (
       <View style={styles.headerContainer}>
@@ -117,40 +112,47 @@ export function PortfolioScreen() {
     [handlePressCollectible],
   );
 
-  const tokenKeyExtractor = useCallback((item: TokenItem) => item.id, []);
-
-  const collectibleKeyExtractor = useCallback(
-    (item: CollectibleItem) => item.id,
-    [],
-  );
-
   return (
-    <AppScreen edges={["top"]} style={styles.screen}>
-      {activeTab === "tokens" ? (
+    <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top }]}>
+      {/* Tokens List: scrolls as one continuous page with the header */}
+      <View
+        style={[
+          styles.listWrapper,
+          activeTab !== "tokens" && styles.hiddenList,
+        ]}
+      >
         <LegendList
-          key="tokens-list"
           data={tokens}
           renderItem={renderTokenItem}
           keyExtractor={tokenKeyExtractor}
           estimatedItemSize={64}
+          recycleItems={true}
           ListHeaderComponent={renderHeader}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
         />
-      ) : (
+      </View>
+
+      {/* Collectibles Grid: scrolls as one continuous page with the header */}
+      <View
+        style={[
+          styles.listWrapper,
+          activeTab !== "collectibles" && styles.hiddenList,
+        ]}
+      >
         <LegendList
-          key="collectibles-list"
           data={collectibles}
           renderItem={renderCollectibleItem}
           keyExtractor={collectibleKeyExtractor}
           estimatedItemSize={210}
           numColumns={2}
           columnWrapperStyle={styles.columnWrapper}
+          recycleItems={true}
           ListHeaderComponent={renderHeader}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
         />
-      )}
+      </View>
     </AppScreen>
   );
 }
@@ -158,7 +160,13 @@ export function PortfolioScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#1A1A1A',
+    backgroundColor: "#1A1A1A",
+  },
+  listWrapper: {
+    flex: 1,
+  },
+  hiddenList: {
+    display: "none",
   },
   headerContainer: {
     paddingBottom: 4,

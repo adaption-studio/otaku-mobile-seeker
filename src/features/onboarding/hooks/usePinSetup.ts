@@ -19,6 +19,13 @@ export function usePinSetup() {
   const [error, setError] = useState<string | null>(null);
   const [isWorking, setIsWorking] = useState(false);
   const firstPinRef = useRef('');
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const finish = useCallback(async (pin: string) => {
     setIsWorking(true);
@@ -27,7 +34,9 @@ export function usePinSetup() {
       await setAppPin(pin);
       onboardingRepository.setCompleted(true);
     } finally {
-      setIsWorking(false);
+      if (isMountedRef.current) {
+        setIsWorking(false);
+      }
     }
   }, []);
 

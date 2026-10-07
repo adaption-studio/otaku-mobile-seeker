@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   MOCK_COLLECTIBLES,
@@ -14,7 +14,6 @@ import type {
   PromoBannerItem,
   TokenItem,
 } from '@/features/portfolio/domain/portfolioTypes';
-import { useNotification } from '@/shared/providers/NotificationProvider';
 
 export type UsePortfolioResult = {
   summary: PortfolioSummary;
@@ -30,10 +29,19 @@ export type UsePortfolioResult = {
 };
 
 export function usePortfolio(): UsePortfolioResult {
-  const { showSuccess } = useNotification();
   const [activeTab, setActiveTab] = useState<PortfolioTab>('tokens');
   const [promoBanner, setPromoBanner] = useState<PromoBannerItem | null>(MOCK_PROMO_BANNER);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current !== null) {
+        clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const dismissPromoBanner = useCallback(() => {
     setPromoBanner(null);
@@ -42,17 +50,21 @@ export function usePortfolio(): UsePortfolioResult {
   const copyWalletAddress = useCallback(async () => {
     try {
       await Clipboard.setStringAsync(MOCK_SUMMARY.walletAddress);
-      showSuccess('Address copied!', 'Wallet address copied to clipboard.');
     } catch {
       // Fallback
     }
-  }, [showSuccess]);
+  }, []);
 
   const refresh = useCallback(async () => {
     setIsRefreshing(true);
-    // Simulate refresh / network read
-    setTimeout(() => {
+
+    if (refreshTimerRef.current !== null) {
+      clearTimeout(refreshTimerRef.current);
+    }
+
+    refreshTimerRef.current = setTimeout(() => {
       setIsRefreshing(false);
+      refreshTimerRef.current = null;
     }, 800);
   }, []);
 

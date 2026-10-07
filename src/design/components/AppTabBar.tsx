@@ -1,8 +1,14 @@
 import { Image, type ImageProps } from "expo-image";
 import type { TabTriggerSlotProps } from "expo-router/ui";
-import type { ReactNode } from "react";
+import { memo, useEffect, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { LiquidGlassView } from "react-native-liquid-glassmorphism";
+import Animated, {
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText } from "@/design/components/AppText";
@@ -10,6 +16,8 @@ import { palette } from "@/design/foundations/colors";
 import { Fonts } from "@/design/foundations/fonts";
 import { Radius } from "@/design/foundations/radius";
 import { Spacing } from "@/design/foundations/spacing";
+
+const AnimatedLiquidGlass = Animated.createAnimatedComponent(LiquidGlassView);
 
 const BAR_WIDTH = 370;
 
@@ -67,19 +75,34 @@ type AppTabButtonProps = TabTriggerSlotProps & {
 
 /**
  * A tab button matching Figma specifications using the exact liquid-glassmorphism
- * recipe from the NFT badge (variant="clear", rim={false}, specular={false}, blurRadius={16}):
- * - Active pill (Home: 115, Agent: 118, Discover: 128, Profile: 127): 54h floating liquid glass pill.
- * - Inactive icon circle: 54x54 floating liquid glass circle with 24x24 icon at 70% opacity white.
- * - Profile avatar: 54x54 floating circle when inactive, 127x54 pill (42x42 avatar + text) when active.
+ * recipe from the NFT badge (variant="clear", rim={false}, specular={false}, blurRadius={16}),
+ * with smooth Reanimated spring animations when switching tabs.
  */
-export function AppTabButton({
+export const AppTabButton = memo(function AppTabButton({
   label,
   source,
   avatar = false,
-  isFocused,
+  isFocused = false,
   ...rest
 }: AppTabButtonProps) {
   const wideWidth = isActivePillLabel(label) ? WIDE_WIDTHS[label] : ITEM_CIRCLE;
+  const progress = useSharedValue(isFocused ? 1 : 0);
+
+  useEffect(() => {
+    progress.value = withSpring(isFocused ? 1 : 0, {
+      damping: 20,
+      stiffness: 200,
+      mass: 0.6,
+    });
+  }, [isFocused, progress]);
+
+  const animatedWidthStyle = useAnimatedStyle(() => {
+    const width = interpolate(progress.value, [0, 1], [ITEM_CIRCLE, wideWidth]);
+
+    return {
+      width,
+    };
+  });
 
   if (avatar) {
     if (isFocused) {
@@ -94,7 +117,7 @@ export function AppTabButton({
             pressed && styles.pressed,
           ]}
         >
-          <LiquidGlassView
+          <AnimatedLiquidGlass
             variant="clear"
             intensity={45}
             blurRadius={16}
@@ -103,7 +126,7 @@ export function AppTabButton({
             borderRadius={27}
             tintColor="rgba(255, 255, 255, 0.15)"
             interactive
-            style={[styles.triggerAvatarWide, { width: wideWidth }]}
+            style={[styles.triggerAvatarWide, animatedWidthStyle]}
           >
             <Image
               source={source}
@@ -111,7 +134,7 @@ export function AppTabButton({
               contentFit="cover"
             />
             <AppText style={styles.label}>{label}</AppText>
-          </LiquidGlassView>
+          </AnimatedLiquidGlass>
         </Pressable>
       );
     }
@@ -149,7 +172,7 @@ export function AppTabButton({
           pressed && styles.pressed,
         ]}
       >
-        <LiquidGlassView
+        <AnimatedLiquidGlass
           variant="clear"
           intensity={45}
           blurRadius={16}
@@ -158,7 +181,7 @@ export function AppTabButton({
           borderRadius={27}
           tintColor="rgba(255, 255, 255, 0.15)"
           interactive
-          style={[styles.triggerWide, { width: wideWidth }]}
+          style={[styles.triggerWide, animatedWidthStyle]}
         >
           <Image
             source={source}
@@ -167,7 +190,7 @@ export function AppTabButton({
             tintColor={palette.white}
           />
           <AppText style={styles.label}>{label}</AppText>
-        </LiquidGlassView>
+        </AnimatedLiquidGlass>
       </Pressable>
     );
   }
@@ -180,7 +203,7 @@ export function AppTabButton({
       accessibilityState={{ selected: false }}
       style={({ pressed }) => [styles.pressableItem, pressed && styles.pressed]}
     >
-      <LiquidGlassView
+      <AnimatedLiquidGlass
         variant="clear"
         intensity={45}
         blurRadius={16}
@@ -189,7 +212,7 @@ export function AppTabButton({
         borderRadius={27}
         tintColor="rgba(255, 255, 255, 0.10)"
         interactive
-        style={styles.triggerCircle}
+        style={[styles.triggerCircle, animatedWidthStyle]}
       >
         <Image
           source={source}
@@ -197,10 +220,10 @@ export function AppTabButton({
           contentFit="contain"
           tintColor="rgba(255, 255, 255, 0.70)"
         />
-      </LiquidGlassView>
+      </AnimatedLiquidGlass>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   bar: {

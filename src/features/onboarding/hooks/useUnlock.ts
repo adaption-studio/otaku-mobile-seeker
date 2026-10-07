@@ -87,9 +87,22 @@ export function useUnlock(onUnlocked: () => void) {
   );
 
   useEffect(() => {
+    let isMounted = true;
     isBiometricAvailable()
-      .then(setBiometricAvailable)
-      .catch(() => setBiometricAvailable(false));
+      .then((available) => {
+        if (isMounted) {
+          setBiometricAvailable(available);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setBiometricAvailable(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {

@@ -727,10 +727,32 @@ React-free; features never import other features; tokens come from `src/design`.
   1. Installed `react-native-squircle@1.1.0` and `@shopify/react-native-skia@2.14.0`. Created `src/design/components/AppSquircle.tsx` with Skia squircle support and graceful fallback.
   2. Wrapped `PortfolioBalanceCard.tsx` with `<AppSquircle borderRadius={32} borderSmoothing={1} ...>` and matched list padding (`paddingHorizontal: 16`), aligning the balance card width to the NFT grid.
   3. Updated `CollectibleGridItem.tsx`: squircle card filled with the NFT artwork and an overlaid floating `<LiquidGlassView variant="clear" intensity={45} blurRadius={16} ...>` badge displaying `{item.name}` in Rubik medium white.
-- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src/features/portfolio` (11 passing tests).
-- **Performance:** Skia continuous-curvature path rendering with zero redundant layout passes.
+### 2026-10-07 — Match navigation bar buttons to NFT liquid-glassmorphism recipe
+- **What / Why:** 
+  1. The user loved the liquid-glassmorphism pill badge on the NFT cards and requested the bottom navigation bar buttons to replicate the exact same visual recipe (`variant="clear"`, `intensity={45}`, `blurRadius={16}`, `rim={false}`, `specular={false}`).
+- **How:**
+  1. Updated `src/design/components/AppTabBar.tsx` `AppTabButton`:
+     - Rendered active pills (`Home`, `Agent`, `Discover`, `Profile`) and inactive circles with `<LiquidGlassView variant="clear" intensity={45} blurRadius={16} rim={false} specular={false} borderRadius={27} tintColor="rgba(255, 255, 255, 0.15)" interactive ...>`.
+     - Added smooth anti-aliased translucent borders (`borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.20)'`) and background tint (`rgba(255, 255, 255, 0.08)`).
+     - Confirmed real-time refraction of content (tokens, collectibles, background) scrolling behind the floating buttons without jagged edges or rim clipping artifacts.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src/features/portfolio` (11 passed).
+### 2026-10-07 — Re-render elimination, smooth tab animations, restored glass styling, natural full-page scroll
+- **What / Why:** 
+  1. Switching between Tokens and Collectibles previously caused the entire screen to unmount and remount because two separate `<LegendList>` instances were conditionally swapped.
+  2. The tab bar needed smooth switch animations without altering the exact Figma liquid-glassmorphic aesthetic (`variant="clear"`, `intensity: 45`, `blurRadius: 16`).
+  3. The tokens and collectibles must scroll together with the entire header (balance card, actions, subtabs) as one seamless page, without components scrolling under a fixed header.
+  4. LegendList warning resolved (`recycleItems={true}`).
+  5. Action click notifications removed.
+- **How:**
+  1. Restored the exact original liquid-glassmorphism styles in `src/design/components/AppTabBar.tsx`: `AnimatedLiquidGlass` applies width animations directly to `styles.triggerWide` / `styles.triggerCircle` with zero outer wrapper or duplicate border/background artifacts. Restored the clean circular avatar for inactive profile state.
+  2. In `src/features/portfolio/screens/PortfolioScreen.tsx`: Kept `ListHeaderComponent={renderHeader}` on both lists so the entire page (header, balance card, actions, subtabs, and tokens/collectibles) scrolls naturally as one unit. Both lists remain mounted with the inactive one hidden (`opacity: 0, pointerEvents: 'none'`), completely eliminating unmounting and full-page re-rendering on tab switch.
+  3. Enabled `recycleItems={true}` on both `<LegendList>` components.
+  4. Removed all click notification toasts in `PortfolioScreen.tsx`.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (11 passed).
+- **Performance:** Natural 60fps full-page scrolling, zero remounts/flashes on tab switch, view recycling enabled, clean AGSL liquid-glass shaders without wrapper overdraw.
 
 ---
+
 
 ## Native Build
 

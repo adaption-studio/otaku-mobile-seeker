@@ -41,8 +41,10 @@ export function PushNotificationsProvider({
   const responseRef = useRef<Notifications.EventSubscription | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
+
     registerForPushToken(false).then((token) => {
-      if (token !== null) {
+      if (isMounted && token !== null) {
         setExpoPushToken(token);
       }
     });
@@ -53,6 +55,7 @@ export function PushNotificationsProvider({
     responseRef.current = Notifications.addNotificationResponseReceivedListener(() => {});
 
     return () => {
+      isMounted = false;
       receivedRef.current?.remove();
       responseRef.current?.remove();
     };
