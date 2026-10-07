@@ -19,7 +19,7 @@ import { Spacing } from "@/design/foundations/spacing";
 
 const AnimatedLiquidGlass = Animated.createAnimatedComponent(LiquidGlassView);
 
-const BAR_WIDTH = 370;
+export const BAR_WIDTH = 370;
 
 const BAR_HEIGHT = 74;
 

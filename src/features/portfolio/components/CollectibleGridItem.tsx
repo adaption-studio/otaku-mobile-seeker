@@ -32,6 +32,7 @@ export const CollectibleGridItem = memo(function CollectibleGridItem({
           source={item.image}
           style={styles.image}
           contentFit="cover"
+          contentPosition="top"
         />
 
         {/* Floating Liquid-Glassmorphism Name Badge */}

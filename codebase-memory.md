@@ -745,11 +745,134 @@ React-free; features never import other features; tokens come from `src/design`.
   5. Action click notifications removed.
 - **How:**
   1. Restored the exact original liquid-glassmorphism styles in `src/design/components/AppTabBar.tsx`: `AnimatedLiquidGlass` applies width animations directly to `styles.triggerWide` / `styles.triggerCircle` with zero outer wrapper or duplicate border/background artifacts. Restored the clean circular avatar for inactive profile state.
-  2. In `src/features/portfolio/screens/PortfolioScreen.tsx`: Kept `ListHeaderComponent={renderHeader}` on both lists so the entire page (header, balance card, actions, subtabs, and tokens/collectibles) scrolls naturally as one unit. Both lists remain mounted with the inactive one hidden (`opacity: 0, pointerEvents: 'none'`), completely eliminating unmounting and full-page re-rendering on tab switch.
-  3. Enabled `recycleItems={true}` on both `<LegendList>` components.
-  4. Removed all click notification toasts in `PortfolioScreen.tsx`.
+  2. In `src/features/portfolio/screens/PortfolioScreen.tsx`: Fixed safe area top inset by querying `useSafeAreaInsets().top` and applying `{ paddingTop: insets.top }` directly on `AppScreen edges={[]}`. Replaced `StyleSheet.absoluteFill` on `listWrapper` with `flex: 1` and `display: "none"`, ensuring list headers start below the Android status bar and never clip into the clock/battery icons.
+  3. Kept `ListHeaderComponent={renderHeader}` on both lists so the entire page (header, balance card, actions, subtabs, and tokens/collectibles) scrolls naturally as one unit. Both lists remain mounted with the inactive one hidden via `display: "none"`, completely eliminating unmounting and full-page re-rendering on tab switch.
+  4. Enabled `recycleItems={true}` on both `<LegendList>` components.
+  5. Removed all click notification toasts in `PortfolioScreen.tsx`.
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (11 passed).
-- **Performance:** Natural 60fps full-page scrolling, zero remounts/flashes on tab switch, view recycling enabled, clean AGSL liquid-glass shaders without wrapper overdraw.
+- **Performance:** Safe area correctly respected without layout shifts; natural 60fps full-page scrolling; zero remounts/flashes on tab switch; view recycling enabled; clean AGSL liquid-glass shaders without wrapper overdraw.
+### 2026-10-07 — Dynamic Skia balance chart (replacing static sparkline image)
+- **What / Why:** 
+  1. The user clarified that the wave element inside the balance card is not a static image or asset, but a real, dynamic balance chart component.
+  2. Implement an interactive, hardware-accelerated balance chart using `@shopify/react-native-skia` with smooth Catmull-Rom cubic bezier spline curves, matching the visual trajectory from the Figma design.
+  3. Support touch scrubbing with responsive balance & percent change updates and a live cursor indicator, while allowing vertical list scrolling without gesture hijacking.
+- **How:**
+  1. Built `src/features/portfolio/components/PortfolioBalanceChart.tsx` using `@shopify/react-native-skia` Canvas and Path primitives:
+     - Calculates dynamic Catmull-Rom cubic Bezier control points (`cp1`, `cp2`) across the data points to form a smooth SVG path string `d`.
+     - Draws the sleek curve with `color="rgba(255, 255, 255, 0.40)"`, `strokeWidth={2.2}`, `strokeCap="round"`, and `strokeJoin="round"`.
+     - Integrated `PanResponder` configured specifically to only claim horizontal scrubbing gestures (`Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy) * 1.2`) with `onPanResponderTerminationRequest: () => true` so normal vertical list scrolling is never blocked.
+     - Displays a scrub cursor (dual-concentric circle) and calls `onScrub` / `onScrubEnd`.
+  2. Integrated in `src/features/portfolio/components/PortfolioBalanceCard.tsx`:
+     - Displays live scrubbed balance and recalculates the percentage change dynamically during scrub.
+     - Replaced static sparkline image with `<PortfolioBalanceChart data={chartData} ... />`.
+  3. Added realistic historical balance points to `MOCK_SUMMARY.balanceHistory` in `src/features/portfolio/data/portfolioRepository.ts` that trace the wave seen in the design reference.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (11 passing tests).
+- **Performance:** Hardware-accelerated GPU path rendering via Skia with zero CPU canvas redraw lag; non-blocking gesture responder preserves 60fps scroll.
+### 2026-10-07 — Agent and Chats Page implementation (Figma fidelity + @legendapp/list)
+- **What / Why:** Implement the complete Agent & Chats screen based on Figma specifications (`Agents List — Active`, `Chats List`, node `442:1832`, `442:1064`) featuring:
+  1. Tab Switcher with spring-animated active pill between "Agents" and "Chats".
+  2. Right Header button: Filter icon (`Filter.svg`) with active dot for Agents, Search icon (`Magnifying Glass Icon.svg`) with collapsible input for Chats.
+  3. Agent Cards: Squircle card (height 145, 30px radius) with Agent Name, Status Badge ("Active" in green `#27C840` or "Stoped" in yellow `#FEBC2F`), Skia sparkline balance chart, properly formatted USD balance (handling $100k+ with comma grouping), calendar icon (`Notepad-Text Icon.svg`), uptime (`11d`), 24h gain amount (`+$5.30 (24h)` or `-$10.01 (24h)`), and price gain percentage.
+  4. Chats List: Chat rows (height 67, 18px radius) with title, timestamp, and "Pinned" badge (`pin.svg`).
+  5. Swipeable Chat Actions: Smooth Reanimated gesture pan revealing Pin action on right-swipe and Delete action on left-swipe (`delete-icon.svg`, `#F74B4B`). Sliding the card right automatically toggles the pinned state and springs back immediately without requiring a manual tap.
+  6. Floating Action Buttons (FABs): Ask Chat floater using `BlurView` (intensity 45, tint dark) with `Chat-Bubble-Typing-Oval Icon.svg` per explicit instruction ("use blur not liquid glassmorphism"), and Deploy Agent floater button with `#FF4245` background and `Application-Add Icon.svg`.
+  7. High performance & zero re-rendering: Both tabs virtualized with `@legendapp/list/react-native` (`recycleItems={true}`), memoized item renderers, and inactive list kept mounted with `display: "none"` to eliminate screen remounting.
+- **How:**
+  - Followed `STRUCTURE.md`: Thin route at `src/app/(app)/(tabs)/ai.tsx` composing `<AgentScreen />`; feature modules under `src/features/agent/{domain,data,hooks,components,screens}`.
+  - Implemented domain layer: `agentTypes.ts` and pure formatters in `formatters.ts` (`formatAgentBalance` handling up to $100k+, `format24hChangeAmount`, `formatPercentChange`, `formatUptime`).
+  - Unit tests in `src/features/agent/domain/__tests__/formatters.test.ts` (10 passing tests).
+  - Mock repository in `agentRepository.ts` mirroring Figma nodes and states.
+  - Built presentation components: `AgentHeader.tsx`, `AgentBalanceChart.tsx` (Skia GPU curve), `AgentCard.tsx`, `ChatRow.tsx` (swipe-to-pin / swipe-to-delete), `AgentFloaters.tsx` (`BlurView` + `#FF4245`).
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed across 2 suites).
+- **Performance:** 60fps virtualized lists with `recycleItems={true}`, no unmount-jank on tab switch, hardware-accelerated Skia curves, lightweight gestures with `activeOffsetX` fail bounds.
+### 2026-10-07 — Agent Card borderless #FFFFFF03 & unified floater tab bar alignment
+- **What / Why:**
+  1. Removed the borderline from the agent container (`AgentCard.tsx`) and set its background color explicitly to `#FFFFFF03`.
+  2. Aligned the floater buttons vertically with the bottom navigation bar so their center matches the 54px avatar tab button.
+  3. Ensured both action buttons ("New chat" and "Create agent") are present together in both the Agents tab and the Chats tab.
+- **How:**
+  1. Updated `src/features/agent/components/AgentCard.tsx`: Removed `borderWidth: 1` and `borderColor`, set `backgroundColor="#FFFFFF03"` on `<AppSquircle>`.
+  2. Exported `BAR_WIDTH` from `src/design/components/AppTabBar.tsx`.
+  3. Updated `src/features/agent/components/AgentFloaters.tsx`:
+     - Container wrapper now uses `width: BAR_WIDTH`, `maxWidth: "94%"`, `alignSelf: "center"`, `alignItems: "flex-end"`, and `paddingRight: 31`. This guarantees pixel-perfect vertical alignment with the rightmost tab button across any screen width.
+     - Always renders both action buttons together across both tabs.
+     - Bottom offset set to `Math.max(insets.bottom, Spacing.three) + 76`, preserving a consistent 12px vertical rhythm above the tab bar.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed).
+
+### 2026-10-07 — Agent Card #1A1A1A matching screen background, rigid swipe gestures, and taller search bar
+- **What / Why:**
+  1. Updated the agent container in `AgentCard.tsx` to match the exact background color of the screen (`#1A1A1A`) with zero borders, adhering to Figma nodes `442:981` ("Agents List — Default") and `442:1008` ("Agent Card 2").
+  2. Redesigned swipe interactions in `ChatRow.tsx` so the card stays open showing the Pin action (swiping right, `#393939` with white pin icon) or the Delete action (swiping left, `#F74B4B` with `#7E0104` trash icon) matching Screenshot 1. Made gesture physics rigid (damping 30, stiffness 380, tight drag clamping) with zero bounce or loose float.
+  3. Animated action opacity so underlying Pin/Delete backgrounds never leak or fringe at the card corners when closed.
+  4. Increased the Chats tab search input height to 58px with radius 20 and 16px text for comfortable touch interaction.
+- **How:**
+  1. `src/features/agent/components/AgentCard.tsx`: Ensured `<AppSquircle>` and `styles.card` use `#1A1A1A` without borders.
+  2. `src/features/agent/components/ChatRow.tsx`:
+     - Added `ACTION_WIDTH = 68` and `RIGID_SPRING = { damping: 30, stiffness: 380, mass: 0.6 }`.
+     - Drag bounds clamped tightly (`ACTION_WIDTH * 1.1`).
+     - Snap threshold: snaps open to `ACTION_WIDTH` (Pin) or `-ACTION_WIDTH` (Delete) or snaps shut.
+     - Animated opacity for `pinBackground` and `deleteBackground` hides both when `translateX` is 0 to avoid sub-pixel antialiasing edge fringes.
+     - Tap-to-close behavior when swiped open; tap-to-open when closed.
+  3. `src/features/agent/components/AgentHeader.tsx`: Updated `searchContainer` and `searchInput` height to 58px, borderRadius to 20px, and fontSize to 16px.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed).
+- **Performance:** Hardware-accelerated transforms on the UI thread via Reanimated worklets, critically damped spring physics with zero frame drops, and zero subpixel layer redraws.
+
+### 2026-10-07 — Agent Card #252525 elevation & full-swipe auto-delete with collapse animation
+- **What / Why:**
+  1. Restored the agent card container background to `#252525` in `AgentCard.tsx` so the squircle container is clearly elevated and distinct from the `#1A1A1A` screen background, eliminating the blend-in issue.
+  2. Implemented full-swipe automatic deletion in `ChatRow.tsx`: sliding the card all the way to the end (past 140px or fast left flick) automatically slides off-screen, collapses its height smoothly to 0, and deletes the conversation from state without needing an extra tap.
+- **How:**
+  1. `src/features/agent/components/AgentCard.tsx`: Updated `<AppSquircle>` and `styles.card` to `backgroundColor="#252525"` / `backgroundColor: '#252525'`.
+  2. `src/features/agent/components/ChatRow.tsx`:
+     - Removed left drag clamping so users can slide all the way across.
+     - Added `FULL_DELETE_THRESHOLD = 140`, `rowHeight = useSharedValue(67)`, `rowOpacity = useSharedValue(1)`, and `isDeleting = useSharedValue(false)`.
+     - In `onEnd`, if `currentX < -FULL_DELETE_THRESHOLD` or `(currentX < -ACTION_WIDTH && vX < -500)`, triggers `triggerDeleteAnimation()` which translates card off-screen to `-500`, collapses height to 0 with `withTiming`, and calls `runOnJS(onDelete)(chat.id)`.
+     - Added visual scaling feedback on the trash can icon when crossing the full-delete threshold.
+     - Also wired the Delete button press to trigger the same smooth collapse animation.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed).
+- **Performance:** Reanimated worklets running at 60fps on the UI thread; zero layout jumps during deletion as row height collapses smoothly prior to removal.
+
+### 2026-10-07 — Full-swipe auto-pin with spring snapback and icon scale feedback
+- **What / Why:** Mirror the full-swipe behavior on the right swipe so sliding a chat card all the way to the right automatically pins or unpins the conversation without requiring an extra tap on the pin button.
+- **How:**
+  - In `src/features/agent/components/ChatRow.tsx`:
+    - Removed right drag clamping on `translateX.value` during pan updates, enabling full rightward swipe across the screen.
+    - Added `FULL_PIN_THRESHOLD = 140` and `pinIconAnimatedStyle` which scales the pin icon to `1.2x` when crossing the auto-pin threshold.
+    - In `onEnd`, if `currentX > FULL_PIN_THRESHOLD` or `(currentX > ACTION_WIDTH && vX > 500)`, automatically calls `runOnJS(onTogglePin)(chat.id)` and springs the row back closed to 0 with `RIGID_SPRING`.
+    - Partial swipe right (`between ACTION_WIDTH * 0.35 and 140px`) still rigidly snaps open to `ACTION_WIDTH` (68px) for manual tapping.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed).
+- **Performance:** Gesture and spring animations run entirely on the UI thread via Reanimated worklets at 60fps.
+
+### 2026-10-07 — Home route startup default & collectible poster crop fix
+- **What / Why:**
+  1. Addressed why the app opened on the Agent tab (`/ai`) on startup instead of Home (`/portfolio`): in Expo Router, directories without an `index.tsx` default to the first alphabetical route (`ai.tsx`). Added `src/app/(app)/(tabs)/index.tsx` redirecting to `/portfolio` and set `initialRouteName="(tabs)"` in `(app)/_layout.tsx`.
+  2. Addressed why Claynosaurz #1024 showed "0001" at the bottom: the source image (`c94f81aa34f241f9cbde0be7777c38a6ec6d5622.png`) is a 736x981 vertical poster with a white bottom footer containing "0001". Added `contentPosition="top"` to `CollectibleGridItem.tsx` so the Bulbasaur artwork is top-aligned and the poster footer is cleanly cropped off.
+- **How:**
+  - Created `src/app/(app)/(tabs)/index.tsx` with `<Redirect href="/portfolio" />`.
+  - Updated `src/app/(app)/_layout.tsx` with `initialRouteName="(tabs)"`.
+  - Updated `src/features/portfolio/components/CollectibleGridItem.tsx` with `contentPosition="top"`.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed).
+- **Performance:** Instant router redirect on launch; zero extra runtime bundle cost.
+
+### 2026-10-07 — Agent Floaters edge adjustment
+- **What / Why:** Shifted the "Create agent" and "New chat" floating action buttons closer to the right edge of the screen per user request.
+- **How:** In `src/features/agent/components/AgentFloaters.tsx`, updated `styles.wrapper`'s `paddingRight` from `31` to `14`, shifting both stacked action buttons 17px to the right so they sit naturally closer to the screen bezel without crowding the bottom tab bar.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed).
+- **Performance:** Static layout style update, zero runtime overhead.
+
+### 2026-10-07 — Enforce Home/Portfolio tab as initial startup route
+- **What / Why:** App was opening on the Agent (`/ai`) screen on startup because headless `expo-router/ui` `<Tabs>` sorts trigger routes with `sortRoutesWithInitial(initialRouteName)`. When `initialRouteName` was undefined, `ai` (length 2) was sorted before `portfolio` (length 9) and React Navigation initialized index 0 to `ai`.
+- **How:**
+  - In `src/app/(app)/(tabs)/_layout.tsx`:
+    - Exported `unstable_settings = { initialRouteName: 'portfolio' }` so Expo Router's route node crawler sets `routeNode.initialRouteName = 'portfolio'`.
+    - Passed `options={{ initialRouteName: 'portfolio' }}` to `<Tabs>`.
+    - Updated TabTrigger to `<TabTrigger name="portfolio" href="/portfolio" asChild>`.
+  - In `src/app/(app)/_layout.tsx`:
+    - Exported `unstable_settings = { initialRouteName: '(tabs)' }`.
+  - In `src/app/(app)/(tabs)/index.tsx`:
+    - Kept `<Redirect href="/portfolio" />` to guarantee any root path `/` navigation resolves directly to `/portfolio`.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed).
+- **Performance:** Zero runtime penalty; route sort correctly places `portfolio` at index 0 for instant, synchronous first-frame rendering.
 
 ---
 

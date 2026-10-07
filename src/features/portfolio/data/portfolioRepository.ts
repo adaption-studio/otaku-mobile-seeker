@@ -34,6 +34,10 @@ export const MOCK_SUMMARY: PortfolioSummary = {
   username: '@uselesstrader',
   walletAddress: '7xKXtg2CW87d9aLk4fNm45Xp9Zg8hR3t4b9qSeeker',
   avatarSource: DONKEY_AVATAR,
+  balanceHistory: [
+    260.0, 256.0, 257.0, 262.0, 258.0, 255.0, 259.0, 256.0, 258.0, 253.0,
+    270.0, 263.0, 274.0, 250.0, 270.30,
+  ],
 };
 
 export const MOCK_PROMO_BANNER: PromoBannerItem = {

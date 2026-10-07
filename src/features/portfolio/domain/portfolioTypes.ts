@@ -26,6 +26,7 @@ export type PortfolioSummary = {
   username: string;
   walletAddress: string;
   avatarSource: ImageSourcePropType;
+  balanceHistory?: number[];
 };
 
 export type PortfolioTab = 'tokens' | 'collectibles';

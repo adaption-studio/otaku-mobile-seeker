@@ -10,14 +10,18 @@ const ICONS = {
   avatar: require('@/assets/nav-bar/avatar.png'),
 };
 
+export const unstable_settings = {
+  initialRouteName: 'portfolio',
+};
+
 export default function TabsLayout() {
   return (
-    <Tabs style={styles.tabs}>
+    <Tabs style={styles.tabs} options={{ initialRouteName: 'portfolio' }}>
       <TabSlot />
 
       <TabList asChild>
         <AppTabBar>
-          <TabTrigger name="home" href="/portfolio" asChild>
+          <TabTrigger name="portfolio" href="/portfolio" asChild>
             <AppTabButton label="Home" source={ICONS.home} />
           </TabTrigger>
           <TabTrigger name="ai" href="/ai" asChild>

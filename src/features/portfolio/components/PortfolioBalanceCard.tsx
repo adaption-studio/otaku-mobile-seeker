@@ -1,48 +1,77 @@
-import { Image } from 'expo-image';
-import { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { memo, useCallback, useState } from "react";
+import { StyleSheet, View } from "react-native";
 
-import { AppSquircle } from '@/design/components/AppSquircle';
-import { AppText } from '@/design/components/AppText';
-import { palette } from '@/design/foundations/colors';
-import { Fonts } from '@/design/foundations/fonts';
-import { formatPercentChange, formatUsd } from '@/features/portfolio/domain/formatters';
-import type { PortfolioSummary } from '@/features/portfolio/domain/portfolioTypes';
-
-const SPARKLINE_ICON = require('@/assets/home-screen/sparkline.svg');
+import { AppSquircle } from "@/design/components/AppSquircle";
+import { AppText } from "@/design/components/AppText";
+import { palette } from "@/design/foundations/colors";
+import { Fonts } from "@/design/foundations/fonts";
+import { PortfolioBalanceChart } from "@/features/portfolio/components/PortfolioBalanceChart";
+import {
+  formatPercentChange,
+  formatUsd,
+} from "@/features/portfolio/domain/formatters";
+import type { PortfolioSummary } from "@/features/portfolio/domain/portfolioTypes";
 
 type PortfolioBalanceCardProps = {
   summary: PortfolioSummary;
 };
 
+const DEFAULT_CHART_DATA = [
+  260.0, 256.0, 257.0, 262.0, 258.0, 255.0, 259.0, 256.0, 258.0, 253.0,
+  270.0, 263.0, 274.0, 250.0, 270.3,
+];
+
 export const PortfolioBalanceCard = memo(function PortfolioBalanceCard({
   summary,
 }: PortfolioBalanceCardProps) {
-  const isPositive = summary.changePercent >= 0;
-  const changeColor = isPositive ? '#27C840' : '#FF4B4B';
+  const [scrubbedBalance, setScrubbedBalance] = useState<number | null>(null);
+
+  const chartData = summary.balanceHistory ?? DEFAULT_CHART_DATA;
+  const displayedBalance = scrubbedBalance ?? summary.totalBalanceUsd;
+
+  const startVal = chartData[0] || summary.totalBalanceUsd;
+
+  const displayedPercent =
+    scrubbedBalance !== null
+      ? ((scrubbedBalance - startVal) / startVal) * 100
+      : summary.changePercent;
+
+  const isPositive = displayedPercent >= 0;
+  const changeColor = isPositive ? "#27C840" : "#FF4B4B";
+
+  const handleScrub = useCallback((val: number) => {
+    setScrubbedBalance(val);
+  }, []);
+
+  const handleScrubEnd = useCallback(() => {
+    setScrubbedBalance(null);
+  }, []);
 
   return (
     <AppSquircle
       borderRadius={32}
       borderSmoothing={1}
       backgroundColor="rgba(255, 255, 255, 0.01)"
-      style={styles.card}>
+      style={styles.card}
+    >
       {/* Top row: Balance and Percent Change */}
       <View style={styles.topRow}>
         <AppText style={styles.balanceText} numberOfLines={1}>
-          {formatUsd(summary.totalBalanceUsd)}
+          {formatUsd(displayedBalance)}
         </AppText>
         <AppText style={[styles.changeBadge, { color: changeColor }]}>
-          {formatPercentChange(summary.changePercent)}
+          {formatPercentChange(displayedPercent)}
         </AppText>
       </View>
 
-      {/* Center: Sparkline waveform chart */}
+      {/* Center: Dynamic Skia Balance Chart */}
       <View style={styles.chartContainer}>
-        <Image
-          source={SPARKLINE_ICON}
-          style={styles.sparkline}
-          contentFit="contain"
+        <PortfolioBalanceChart
+          data={chartData}
+          color="rgba(255, 255, 255, 0.40)"
+          strokeWidth={2.2}
+          onScrub={handleScrub}
+          onScrubEnd={handleScrubEnd}
         />
       </View>
 
@@ -54,19 +83,19 @@ export const PortfolioBalanceCard = memo(function PortfolioBalanceCard({
 
 const styles = StyleSheet.create({
   card: {
-    width: '100%',
+    width: "100%",
     height: 164,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.04)',
+    borderColor: "rgba(255, 255, 255, 0.04)",
     paddingHorizontal: 24,
     paddingTop: 16,
     paddingBottom: 16,
-    justifyContent: 'space-between',
+    justifyContent: "space-between",
   },
   topRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
   },
   balanceText: {
     fontFamily: Fonts.displayRegular,
@@ -82,13 +111,9 @@ const styles = StyleSheet.create({
   },
   chartContainer: {
     height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: '100%',
-  },
-  sparkline: {
-    width: '100%',
-    height: 33,
+    justifyContent: "center",
+    alignItems: "center",
+    width: "100%",
   },
   indicatorBadge: {
     width: 31,
