@@ -913,6 +913,36 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (32 passed across 3 test suites).
 - **Performance:** Instantaneous first-frame Skia chart rendering; eliminates layout shift and async layout-wait stalls.
 
+### 2026-10-08 — Profile / Settings screen implementation
+- **What / Why:** Implemented the complete Profile / Settings screen based on user design specifications, replacing the placeholder route with a fully functional settings management center.
+- **How:**
+  - Followed `STRUCTURE.md` feature-first architecture (`src/features/profile/`):
+    - `domain/profileTypes.ts`: defined `ProfileTab` (`general`, `notifications`, `display`), `CurrencyOption`, `ThemeOption`, `LanguageOption`, and `ProfileSettings`.
+    - `domain/settingsFormatters.ts`: pure functions `normalizeUsername`, `isValidUsername`, `getCurrencySymbol`.
+    - `domain/__tests__/settingsFormatters.test.ts`: 9 unit tests covering handle formatting and validation.
+    - `data/profileRepository.ts`: persistent synchronous reads and writes through `nonSecretStorage` (MMKV) using typed parsing functions without unsafe type assertions.
+    - `hooks/useProfileSettings.ts`: handles reactive state, tab switching, setting updates, back navigation, and session log out.
+    - `components/ProfileHeader.tsx`: circular back button with `chevron-back` icon and "Settings" display title.
+    - `components/ProfileTabs.tsx`: active white pill ("General") and dark inactive pills ("Notifications", "Display").
+    - `components/ToggleSwitch.tsx`: custom animated Reanimated switch featuring emerald green `#27C840` active state and dark track inactive state.
+    - `components/SegmentedCurrencyToggle.tsx`: pill switcher between `USD` and `SOL`.
+    - `components/ProfileSettingCard.tsx`: rounded `#202020` card container displaying title, subtitle, and control.
+    - `components/ProfileLogoutButton.tsx`: full-width red pill button (`#FF383C`) with `assets/profile/logout.svg` icon and "Log Out" text.
+    - `screens/ProfileScreen.tsx`: composed screen with safe area insets and tabbed settings panels.
+    - `src/app/(app)/(tabs)/profile.tsx`: thin route connected to `ProfileScreen`.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (41 passed across 4 test suites).
+- **Performance:** Synchronous MMKV reads; Reanimated 60fps UI-thread switch transitions; zero unnecessary re-renders.
+
+### 2026-10-08 — Remove logout button, back button, and header title from Profile tab
+- **What / Why:** Per user request, removed the header (`ProfileHeader.tsx`) containing the circular back chevron button and "Settings" title, as well as the red "Log Out" button (`ProfileLogoutButton.tsx`) across all settings tabs. The Profile screen is a root bottom navigation tab, so the back button and separate title header were redundant and consumed vertical screen space.
+- **How:**
+  - In `src/features/profile/screens/ProfileScreen.tsx`:
+    - Removed `<ProfileHeader onPressBack={handleGoBack} />` from the top of the screen; category tabs (`ProfileTabs`) now sit directly below the safe area top inset.
+    - Removed `<ProfileLogoutButton onPress={handleLogout} />` and associated callback references from `renderGeneralTab`, `renderNotificationsTab`, and `renderDisplayTab`.
+    - Removed unused imports and cleaned up hook dependencies.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (41 passed across 4 test suites).
+- **Performance:** Reduced component hierarchy depth and JSX render tree size; zero layout shifts.
+
 ---
 
 

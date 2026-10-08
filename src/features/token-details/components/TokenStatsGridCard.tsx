@@ -1,0 +1,116 @@
+import { memo } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { AppSquircle } from '@/design/components/AppSquircle';
+import { AppText } from '@/design/components/AppText';
+import { palette } from '@/design/foundations/colors';
+import { Fonts } from '@/design/foundations/fonts';
+import type { TokenStats } from '../domain/tokenTypes';
+
+type TokenStatsGridCardProps = {
+  stats: TokenStats;
+};
+
+export const TokenStatsGridCard = memo(function TokenStatsGridCard({
+  stats,
+}: TokenStatsGridCardProps) {
+  return (
+    <AppSquircle
+      borderRadius={24}
+      borderSmoothing={1}
+      backgroundColor="rgba(255, 255, 255, 0.02)"
+      style={styles.card}
+    >
+      <View style={styles.container}>
+        {/* Row 1 */}
+        <View style={styles.row}>
+          <View style={styles.cell}>
+            <AppText style={styles.cellText}>Mcap: {stats.mcap}</AppText>
+          </View>
+          <View style={styles.cell}>
+            <AppText style={styles.cellText}>Dex: {stats.dex}</AppText>
+          </View>
+        </View>
+
+        {/* Row 2 */}
+        <View style={styles.row}>
+          <View style={styles.cell}>
+            <AppText style={styles.cellText}>Top 10: {stats.top10}</AppText>
+          </View>
+          <View style={styles.cell}>
+            <AppText style={styles.cellText}>Liq: {stats.liq}</AppText>
+          </View>
+        </View>
+
+        {/* Row 3 */}
+        <View style={styles.row}>
+          <View style={styles.cell}>
+            <AppText style={styles.cellText}>Snipper: {stats.snipper}</AppText>
+          </View>
+          <View style={styles.cell}>
+            <AppText style={styles.cellText}>Holders: {stats.holders}</AppText>
+          </View>
+        </View>
+
+        {/* Row 4 */}
+        <View style={styles.row}>
+          <View style={styles.cell}>
+            <AppText style={styles.cellText}>Dev: {stats.dev}</AppText>
+          </View>
+          <View style={styles.cell}>
+            <AppText style={styles.cellText}>Risk: {stats.risk}</AppText>
+          </View>
+        </View>
+
+        {/* Row 5: 24H volume & change */}
+        <View style={[styles.row, styles.lastRow]}>
+          <View style={styles.fullCell}>
+            <AppText style={styles.cellText}>
+              24H: {stats.volume24h}{' '}
+              <AppText style={styles.volumeChangeText}>
+                {stats.volume24hChange}
+              </AppText>
+            </AppText>
+          </View>
+        </View>
+      </View>
+    </AppSquircle>
+  );
+});
+
+const styles = StyleSheet.create({
+  card: {
+    marginHorizontal: 19,
+    marginBottom: 12,
+  },
+  container: {
+    paddingVertical: 8,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 60,
+  },
+  lastRow: {
+    height: 52,
+  },
+  cell: {
+    flex: 1,
+    paddingHorizontal: 24,
+    justifyContent: 'center',
+  },
+  fullCell: {
+    flex: 1,
+    paddingHorizontal: 24,
+    justifyContent: 'center',
+  },
+  cellText: {
+    fontFamily: Fonts.displayMedium,
+    fontSize: 16,
+    lineHeight: 21,
+    color: palette.white,
+  },
+  volumeChangeText: {
+    color: '#27C840',
+  },
+});

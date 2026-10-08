@@ -1,3 +1,4 @@
+import { AppToast, type ToastVariant } from "@/design/components/AppToast";
 import {
   createContext,
   useCallback,
@@ -5,10 +6,8 @@ import {
   useMemo,
   useState,
   type ReactNode,
-} from 'react';
-import { StyleSheet, View } from 'react-native';
-
-import { AppToast, type ToastVariant } from '@/design/components/AppToast';
+} from "react";
+import { StyleSheet, View } from "react-native";
 
 type Notification = {
   id: number;
@@ -19,14 +18,21 @@ type Notification = {
 };
 
 type NotificationContextValue = {
-  showNotification: (variant: ToastVariant, title: string, message?: string, duration?: number) => void;
+  showNotification: (
+    variant: ToastVariant,
+    title: string,
+    message?: string,
+    duration?: number,
+  ) => void;
   showSuccess: (title: string, message?: string, duration?: number) => void;
   showError: (title: string, message?: string, duration?: number) => void;
   showWarning: (title: string, message?: string, duration?: number) => void;
   dismiss: () => void;
 };
 
-const NotificationContext = createContext<NotificationContextValue | null>(null);
+const NotificationContext = createContext<NotificationContextValue | null>(
+  null,
+);
 
 const DEFAULT_DURATION = 5000;
 
@@ -42,7 +48,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showNotification = useCallback(
-    (variant: ToastVariant, title: string, message?: string, duration = DEFAULT_DURATION) => {
+    (
+      variant: ToastVariant,
+      title: string,
+      message?: string,
+      duration = DEFAULT_DURATION,
+    ) => {
       setNotification({ id: Date.now(), variant, title, message, duration });
     },
     [],
@@ -52,10 +63,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     () => ({
       showNotification,
       showSuccess: (title, message, duration) =>
-        showNotification('success', title, message, duration),
-      showError: (title, message, duration) => showNotification('error', title, message, duration),
+        showNotification("success", title, message, duration),
+      showError: (title, message, duration) =>
+        showNotification("error", title, message, duration),
       showWarning: (title, message, duration) =>
-        showNotification('warning', title, message, duration),
+        showNotification("warning", title, message, duration),
       dismiss,
     }),
     [showNotification, dismiss],
@@ -84,7 +96,7 @@ const styles = StyleSheet.create({
   // Full-window overlay so the toast is always the top layer, above navigator
   // screens, while letting touches through everywhere except the toast itself.
   host: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
@@ -97,7 +109,7 @@ export function useNotification() {
   const context = useContext(NotificationContext);
 
   if (context === null) {
-    throw new Error('useNotification must be used within NotificationProvider');
+    throw new Error("useNotification must be used within NotificationProvider");
   }
 
   return context;

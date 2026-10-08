@@ -12,6 +12,20 @@ export const StorageKeys = {
   lockEnabled: 'lock.enabled',
   lockMethod: 'lock.method',
   lockPinSet: 'lock.pinSet',
+  settingsUsername: 'settings.username',
+  settingsTheme: 'settings.theme',
+  settingsLanguage: 'settings.language',
+  settingsCurrency: 'settings.currency',
+  settingsAutoRefresh: 'settings.autoRefresh',
+  settingsSoundEffects: 'settings.soundEffects',
+  settingsHapticFeedback: 'settings.hapticFeedback',
+  settingsPushNotifications: 'settings.pushNotifications',
+  settingsTransactionAlerts: 'settings.transactionAlerts',
+  settingsMarketAlerts: 'settings.marketAlerts',
+  settingsSecurityAlerts: 'settings.securityAlerts',
+  settingsHideSmallBalances: 'settings.hideSmallBalances',
+  settingsShowMarketCap: 'settings.showMarketCap',
+  settingsCompactMode: 'settings.compactMode',
 } as const;
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];
