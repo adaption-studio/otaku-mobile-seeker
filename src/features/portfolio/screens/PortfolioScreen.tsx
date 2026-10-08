@@ -114,45 +114,38 @@ export function PortfolioScreen() {
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top }]}>
-      {/* Tokens List: scrolls as one continuous page with the header */}
-      <View
-        style={[
-          styles.listWrapper,
-          activeTab !== "tokens" && styles.hiddenList,
-        ]}
-      >
-        <LegendList
-          data={tokens}
-          renderItem={renderTokenItem}
-          keyExtractor={tokenKeyExtractor}
-          estimatedItemSize={64}
-          recycleItems={true}
-          ListHeaderComponent={renderHeader}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-        />
-      </View>
-
-      {/* Collectibles Grid: scrolls as one continuous page with the header */}
-      <View
-        style={[
-          styles.listWrapper,
-          activeTab !== "collectibles" && styles.hiddenList,
-        ]}
-      >
-        <LegendList
-          data={collectibles}
-          renderItem={renderCollectibleItem}
-          keyExtractor={collectibleKeyExtractor}
-          estimatedItemSize={210}
-          numColumns={2}
-          columnWrapperStyle={styles.columnWrapper}
-          recycleItems={true}
-          ListHeaderComponent={renderHeader}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-        />
-      </View>
+      {activeTab === "tokens" ? (
+        <View style={styles.listWrapper}>
+          <LegendList
+            style={styles.list}
+            data={tokens}
+            renderItem={renderTokenItem}
+            keyExtractor={tokenKeyExtractor}
+            getFixedItemSize={() => 64}
+            estimatedItemSize={64}
+            recycleItems={true}
+            ListHeaderComponent={renderHeader}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+          />
+        </View>
+      ) : (
+        <View style={styles.listWrapper}>
+          <LegendList
+            style={styles.list}
+            data={collectibles}
+            renderItem={renderCollectibleItem}
+            keyExtractor={collectibleKeyExtractor}
+            estimatedItemSize={210}
+            numColumns={2}
+            columnWrapperStyle={styles.columnWrapper}
+            recycleItems={true}
+            ListHeaderComponent={renderHeader}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+          />
+        </View>
+      )}
     </AppScreen>
   );
 }
@@ -165,8 +158,8 @@ const styles = StyleSheet.create({
   listWrapper: {
     flex: 1,
   },
-  hiddenList: {
-    display: "none",
+  list: {
+    flex: 1,
   },
   headerContainer: {
     paddingBottom: 4,

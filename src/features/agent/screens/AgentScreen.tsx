@@ -86,42 +86,36 @@ export function AgentScreen() {
       />
 
       {/* Agents List (Figma node 442:1832) */}
-      <View
-        style={[
-          styles.listWrapper,
-          activeTab !== 'agents' && styles.hiddenList,
-        ]}
-      >
-        <LegendList
-          data={agents}
-          renderItem={renderAgentItem}
-          keyExtractor={agentKeyExtractor}
-          estimatedItemSize={153}
-          recycleItems={true}
-          ItemSeparatorComponent={renderAgentSeparator}
-          contentContainerStyle={styles.agentsListContent}
-          showsVerticalScrollIndicator={false}
-        />
-      </View>
-
-      {/* Chats List (Figma node 442:1064) */}
-      <View
-        style={[
-          styles.listWrapper,
-          activeTab !== 'chats' && styles.hiddenList,
-        ]}
-      >
-        <LegendList
-          data={chats}
-          renderItem={renderChatItem}
-          keyExtractor={chatKeyExtractor}
-          estimatedItemSize={75}
-          recycleItems={true}
-          ItemSeparatorComponent={renderChatSeparator}
-          contentContainerStyle={styles.chatsListContent}
-          showsVerticalScrollIndicator={false}
-        />
-      </View>
+      {activeTab === 'agents' ? (
+        <View style={styles.listWrapper}>
+          <LegendList
+            style={styles.list}
+            data={agents}
+            renderItem={renderAgentItem}
+            keyExtractor={agentKeyExtractor}
+            estimatedItemSize={153}
+            recycleItems={true}
+            ItemSeparatorComponent={renderAgentSeparator}
+            contentContainerStyle={styles.agentsListContent}
+            showsVerticalScrollIndicator={false}
+          />
+        </View>
+      ) : (
+        /* Chats List (Figma node 442:1064) */
+        <View style={styles.listWrapper}>
+          <LegendList
+            style={styles.list}
+            data={chats}
+            renderItem={renderChatItem}
+            keyExtractor={chatKeyExtractor}
+            estimatedItemSize={75}
+            recycleItems={true}
+            ItemSeparatorComponent={renderChatSeparator}
+            contentContainerStyle={styles.chatsListContent}
+            showsVerticalScrollIndicator={false}
+          />
+        </View>
+      )}
 
       {/* Floating Action Buttons (New Chat & Create Agent) */}
       <AgentFloaters
@@ -140,8 +134,8 @@ const styles = StyleSheet.create({
   listWrapper: {
     flex: 1,
   },
-  hiddenList: {
-    display: 'none',
+  list: {
+    flex: 1,
   },
   agentsListContent: {
     paddingHorizontal: 16,

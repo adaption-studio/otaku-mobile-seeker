@@ -3,6 +3,7 @@ import { memo, useCallback, useMemo, useState } from "react";
 import {
   PanResponder,
   StyleSheet,
+  useWindowDimensions,
   View,
   type LayoutChangeEvent,
   type StyleProp,
@@ -30,14 +31,26 @@ export const PortfolioBalanceChart = memo(function PortfolioBalanceChart({
   onScrubEnd,
   style,
 }: PortfolioBalanceChartProps) {
-  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const { width: windowWidth } = useWindowDimensions();
+  // Available width: screen minus list padding (16*2), card padding (24*2), and card border (1*2)
+  const initialWidth = Math.max(200, windowWidth - 82);
+  const [dimensions, setDimensions] = useState({ width: initialWidth, height: 36 });
   const [activePoint, setActivePoint] = useState<Point | null>(null);
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
+    const { width: layoutWidth, height: layoutHeight } = event.nativeEvent.layout;
 
-    if (width > 0 && height > 0) {
-      setDimensions({ width, height });
+    if (layoutWidth > 0 && layoutHeight > 0) {
+      setDimensions((prev) => {
+        if (
+          Math.abs(prev.width - layoutWidth) < 1 &&
+          Math.abs(prev.height - layoutHeight) < 1
+        ) {
+          return prev;
+        }
+
+        return { width: layoutWidth, height: layoutHeight };
+      });
     }
   }, []);
 
@@ -152,8 +165,8 @@ export const PortfolioBalanceChart = memo(function PortfolioBalanceChart({
       style={[styles.container, style]}
       {...panResponder.panHandlers}
     >
-      {dimensions.width > 0 && dimensions.height > 0 && chart !== null ? (
-        <Canvas style={styles.canvas}>
+      {chart !== null ? (
+        <Canvas style={{ width: dimensions.width, height: dimensions.height }}>
           <Path
             path={chart.svgPath}
             style="stroke"
@@ -189,8 +202,6 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 36,
     justifyContent: "center",
-  },
-  canvas: {
-    ...StyleSheet.absoluteFill,
+    alignSelf: "stretch",
   },
 });

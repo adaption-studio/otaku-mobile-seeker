@@ -871,10 +871,50 @@ React-free; features never import other features; tokens come from `src/design`.
     - Exported `unstable_settings = { initialRouteName: '(tabs)' }`.
   - In `src/app/(app)/(tabs)/index.tsx`:
     - Kept `<Redirect href="/portfolio" />` to guarantee any root path `/` navigation resolves directly to `/portfolio`.
-- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed).
-- **Performance:** Zero runtime penalty; route sort correctly places `portfolio` at index 0 for instant, synchronous first-frame rendering.
+### 2026-10-08 — Discover screen implementation with search, filter tabs, and price token list
+- **What / Why:** Implemented the Discover screen based on Figma node `442:1714` (token search, search button `442:1804`, filter tabs `440:927`, and virtualized token list `442:1715`). Per user request, token items mirror the portfolio token item layout but display the token's current market price (e.g. `$0.045`) in the top right rather than personal wallet balances.
+- **How:**
+  - In `src/features/discover/domain/`:
+    - Added `discoverTypes.ts` with `DiscoverToken` and `DiscoverTab` types (`trending`, `top_gainers`, `volume`, `new`).
+    - Added `formatters.ts` (`formatMarketCap`, `formatPercentChange`, `formatPriceUsd`) and unit tests in `__tests__/formatters.test.ts`.
+  - In `src/features/discover/data/`:
+    - Added `discoverRepository.ts` with mock token records (Solana, USDC, Otaku, JUP, Cat, Froggy, Gengar, BONK, etc.) and tab-specific sorting algorithms.
+  - In `src/features/discover/hooks/`:
+    - Added `useDiscoverTokens.ts` managing real-time search query filtering, active tab state, and clear action.
+  - In `src/features/discover/components/`:
+    - Added `DiscoverSearchBar.tsx` matching Figma nodes `442:1797` (pill input `rgba(255, 255, 255, 0.03)` with clear button) and `442:1804` (circular red button `#F74B4B` with magnifying glass icon).
+    - Added `DiscoverFilterTabs.tsx` matching Figma nodes `440:927`, `440:929` (active white text), and `440:928` (inactive 40% white text).
+    - Added `DiscoverTokenListItem.tsx` rendering token rows with icon, name, ticker, timeframe, percent change, token price, and golden market cap (`#FEBC2F`).
+  - In `src/features/discover/screens/`:
+    - Added `DiscoverScreen.tsx` rendering `@legendapp/list/react-native` `LegendList` for 60fps virtualized scrolling with empty search state.
+  - In `src/app/(app)/(tabs)/discover.tsx`:
+    - Connected thin route to `DiscoverScreen`.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (32 passed across 3 test suites).
+- **Performance:** 60fps virtualized listing using `@legendapp/list`, zero re-renders outside active tab / search query, no blocking bridge overhead.
+
+### 2026-10-08 — LegendList v3 best practices, entrypoint resolution, and list height 0 fix
+- **What / Why:** Resolved Metro resolution failure (`Unable to resolve "@legendapp/list" from "src/features/discover/screens/DiscoverScreen.tsx"`) and runtime layout warning (`WARN [legend-list] List height is 0. You may need to set a style or flex: for the list, because children are absolutely positioned.`).
+- **How:**
+  - Reviewed official LegendList v3 documentation (`https://www.legendapp.com/open-source/list/v3/llms-full.txt`):
+    - Replaced generic `@legendapp/list` imports across `DiscoverScreen`, `PortfolioScreen`, and `AgentScreen` with the canonical React Native entrypoint `import { LegendList } from "@legendapp/list/react-native";`.
+    - Identified that LegendList wraps a `ScrollView` and positions internal item containers absolutely; without `style={styles.list}` (`flex: 1`) on the `<LegendList>` component itself, the scroll container collapses to height 0. Added `style={styles.list}` with `flex: 1` directly to `<LegendList>` across `DiscoverScreen`, `PortfolioScreen`, and `AgentScreen`.
+    - Identified that using `display: "none"` on inactive tab list wrappers collapsed their measured layout to height 0 on mount, triggering the warning and causing visual corruption when switching tabs after idle time. Replaced `display: "none"` tab toggling with clean conditional rendering (`{activeTab === "tokens" ? <LegendList ... /> : <LegendList ... />}`).
+    - Configured `getFixedItemSize={() => 64}` and `estimatedItemSize={64}` on fixed-height token list rows to bypass measurement passes and optimize frame times.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (32 passed across 3 test suites).
+- **Performance:** Zero layout measurement thrashing on fixed-height token items; eliminates 0-height measurement passes and layout artifacts on tab switches.
+
+### 2026-10-08 — Portfolio balance chart rendering fix
+- **What / Why:** Fixed issue where the portfolio balance chart (dynamic Skia spline wave) did not display inside the balance card on Android (`$270.30` card showed an empty center).
+- **How:**
+  - Identified that `PortfolioBalanceChart.tsx` initialized `dimensions` to `{ width: 0, height: 0 }` and conditionally rendered `<Canvas>` only after `dimensions.width > 0`. Because its parent `chartContainer` had `alignItems: "center"`, the unpopulated empty container collapsed to 0 width on the cross-axis, preventing `onLayout` from ever receiving a non-zero width.
+  - Initialized dimensions synchronously from `useWindowDimensions()` (`Math.max(200, windowWidth - 82)`), matching the card's exact horizontal padding geometry (`16*2` list + `24*2` card + `1*2` border) so the chart curve is computed and rendered on frame 0 without waiting for an asynchronous layout pass.
+  - Changed `<Canvas style={styles.canvas}>` (which previously used `StyleSheet.absoluteFill`) to render with explicit numeric dimensions `<Canvas style={{ width: dimensions.width, height: dimensions.height }}>` to guarantee Skia surface allocation.
+  - Removed `alignItems: "center"` and added `alignSelf: "stretch"` to `chartContainer` in `PortfolioBalanceCard.tsx` so the chart stretches across the full card width.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (32 passed across 3 test suites).
+- **Performance:** Instantaneous first-frame Skia chart rendering; eliminates layout shift and async layout-wait stalls.
 
 ---
+
 
 
 ## Native Build

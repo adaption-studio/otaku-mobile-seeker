@@ -112,8 +112,8 @@ const styles = StyleSheet.create({
   chartContainer: {
     height: 36,
     justifyContent: "center",
-    alignItems: "center",
     width: "100%",
+    alignSelf: "stretch",
   },
   indicatorBadge: {
     width: 31,
