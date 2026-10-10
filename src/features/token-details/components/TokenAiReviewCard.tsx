@@ -22,7 +22,9 @@ export const TokenAiReviewCard = memo(function TokenAiReviewCard({
     <AppSquircle
       borderRadius={24}
       borderSmoothing={1}
-      backgroundColor="rgba(255, 255, 255, 0.02)"
+      backgroundColor="#202020"
+      borderWidth={1}
+      borderColor="rgba(255, 255, 255, 0.06)"
       style={styles.card}
     >
       <View style={styles.content}>
@@ -37,6 +39,10 @@ const styles = StyleSheet.create({
   card: {
     marginHorizontal: 19,
     marginBottom: 12,
+    backgroundColor: '#202020',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 24,
   },
   content: {
     paddingHorizontal: 24,

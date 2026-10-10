@@ -2,7 +2,7 @@ import type { TokenDetails } from '../domain/tokenTypes';
 
 const DEFAULT_TOKEN_ICON = require('@/assets/home-screen/collectible/cat.jpg');
 
-const TOKEN_ICONS: Record<string, any> = {
+const TOKEN_ICONS = {
   sol: require('@/assets/home-screen/token/solana.png'),
   usdc: require('@/assets/home-screen/token/usdc-token.png'),
   otaku: require('@/assets/home-screen/token/otaku-token.png'),
@@ -46,7 +46,7 @@ const DEFAULT_ALL_HISTORY = [
   120.0, 140.0, 135.0, 160.0, 185.0, 210.0, 230.0, 245.0, 260.0, 270.3,
 ];
 
-export const MOCK_TOKEN_DETAILS: Record<string, TokenDetails> = {
+export const MOCK_TOKEN_DETAILS = {
   bonke: {
     id: 'bonke',
     name: 'Token',
@@ -204,22 +204,32 @@ export const MOCK_TOKEN_DETAILS: Record<string, TokenDetails> = {
       x: 'https://x.com/otakufinance',
     },
   },
-};
+} satisfies Record<string, TokenDetails>;
+
+function isKnownMockKey(key: string): key is keyof typeof MOCK_TOKEN_DETAILS {
+  return Object.prototype.hasOwnProperty.call(MOCK_TOKEN_DETAILS, key);
+}
+
+function isKnownIconKey(key: string): key is keyof typeof TOKEN_ICONS {
+  return Object.prototype.hasOwnProperty.call(TOKEN_ICONS, key);
+}
 
 export const tokenRepository = {
   getTokenDetails(id: string): TokenDetails {
     const cleanId = id.toLowerCase();
 
-    if (MOCK_TOKEN_DETAILS[cleanId]) {
+    if (isKnownMockKey(cleanId)) {
       return MOCK_TOKEN_DETAILS[cleanId];
     }
+
+    const icon = isKnownIconKey(cleanId) ? TOKEN_ICONS[cleanId] : DEFAULT_TOKEN_ICON;
 
     // Fallback: Return standard template matching Figma design
     return {
       id: cleanId,
       name: cleanId.toUpperCase(),
       ticker: `$${cleanId.toUpperCase()}`,
-      icon: TOKEN_ICONS[cleanId] ?? DEFAULT_TOKEN_ICON,
+      icon,
       priceUsd: 270.3,
       changePercent: 12.06,
       changeAmountUsd: 28.09,

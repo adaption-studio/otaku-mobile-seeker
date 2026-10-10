@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { SquircleView } from 'expo-squircle-view';
 
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
@@ -30,13 +31,18 @@ export const PortfolioActions = memo(function PortfolioActions({
         accessibilityRole="button"
         accessibilityLabel="Receive tokens"
         onPress={onReceive}
-        style={({ pressed }) => [styles.actionButton, styles.wideButton, pressed && styles.pressed]}>
-        <Image
-          source={RECEIVE_ICON}
-          style={styles.icon}
-          contentFit="contain"
-        />
-        <AppText style={styles.buttonLabel}>Receive</AppText>
+        style={({ pressed }) => [styles.wideWrapper, pressed && styles.pressed]}>
+        <SquircleView
+          cornerSmoothing={100}
+          preserveSmoothing={true}
+          style={[styles.actionButton, styles.wideButton]}>
+          <Image
+            source={RECEIVE_ICON}
+            style={styles.icon}
+            contentFit="contain"
+          />
+          <AppText style={styles.buttonLabel}>Receive</AppText>
+        </SquircleView>
       </Pressable>
 
       {/* Send Button (Figma node 446:1666) */}
@@ -44,13 +50,18 @@ export const PortfolioActions = memo(function PortfolioActions({
         accessibilityRole="button"
         accessibilityLabel="Send tokens"
         onPress={onSend}
-        style={({ pressed }) => [styles.actionButton, styles.wideButton, pressed && styles.pressed]}>
-        <Image
-          source={SEND_ICON}
-          style={styles.icon}
-          contentFit="contain"
-        />
-        <AppText style={styles.buttonLabel}>Send</AppText>
+        style={({ pressed }) => [styles.wideWrapper, pressed && styles.pressed]}>
+        <SquircleView
+          cornerSmoothing={100}
+          preserveSmoothing={true}
+          style={[styles.actionButton, styles.wideButton]}>
+          <Image
+            source={SEND_ICON}
+            style={styles.icon}
+            contentFit="contain"
+          />
+          <AppText style={styles.buttonLabel}>Send</AppText>
+        </SquircleView>
       </Pressable>
 
       {/* Swap Button (Figma node 446:1672) */}
@@ -58,12 +69,17 @@ export const PortfolioActions = memo(function PortfolioActions({
         accessibilityRole="button"
         accessibilityLabel="Swap tokens"
         onPress={onSwap}
-        style={({ pressed }) => [styles.actionButton, styles.swapButton, pressed && styles.pressed]}>
-        <Image
-          source={SWAP_ICON}
-          style={styles.icon}
-          contentFit="contain"
-        />
+        style={({ pressed }) => [styles.swapWrapper, pressed && styles.pressed]}>
+        <SquircleView
+          cornerSmoothing={100}
+          preserveSmoothing={true}
+          style={[styles.actionButton, styles.swapButton]}>
+          <Image
+            source={SWAP_ICON}
+            style={styles.icon}
+            contentFit="contain"
+          />
+        </SquircleView>
       </Pressable>
     </View>
   );
@@ -78,9 +94,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     marginTop: 20,
   },
+  wideWrapper: {
+    flex: 1,
+    maxWidth: 132,
+  },
+  swapWrapper: {
+    width: 48,
+  },
   actionButton: {
     height: 48,
-    borderRadius: 100,
+    borderRadius: 24,
     backgroundColor: 'rgba(255, 255, 255, 0.03)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.05)',
@@ -89,8 +112,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   wideButton: {
-    flex: 1,
-    maxWidth: 132,
+    width: '100%',
     gap: 6,
     paddingHorizontal: 16,
   },
@@ -112,3 +134,4 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
 });
+

@@ -5,8 +5,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { TokenSocials } from '../domain/tokenTypes';
 
 const GLOBE_ICON = require('@/assets/token-details-screen/globe.svg');
+
 const TG_ICON = require('@/assets/token-details-screen/tg.svg');
+
 const DISCORD_ICON = require('@/assets/token-details-screen/discord.svg');
+
 const X_ICON = require('@/assets/token-details-screen/x-logo.svg');
 
 type TokenSocialLinksProps = {

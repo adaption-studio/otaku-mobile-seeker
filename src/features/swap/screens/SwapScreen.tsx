@@ -1,0 +1,173 @@
+import { useRouter } from 'expo-router';
+import { memo, useCallback } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AppScreen } from '@/design/components/AppScreen';
+import { AppText } from '@/design/components/AppText';
+import { Fonts } from '@/design/foundations/fonts';
+import { SwapHeader } from '../components/SwapHeader';
+import { SwapSwitchButton } from '../components/SwapSwitchButton';
+import { TokenAmountCard } from '../components/TokenAmountCard';
+import { TokenPickerModal } from '../components/TokenPickerModal';
+import { useSwapScreen } from '../hooks/useSwapScreen';
+
+interface SwapScreenProps {
+  initialTokenTicker?: string;
+}
+
+export const SwapScreen = memo(function SwapScreen({
+  initialTokenTicker,
+}: SwapScreenProps) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  const {
+    inputToken,
+    outputToken,
+    inputAmount,
+    setInputAmount,
+    outputAmount,
+    inputDollarAmount,
+    outputDollarAmount,
+    switchTokens,
+    isSwapping,
+    executeSwap,
+    pickerTarget,
+    openPicker,
+    closePicker,
+    selectToken,
+  } = useSwapScreen(initialTokenTicker);
+
+  const handleClose = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(app)/(tabs)/portfolio');
+    }
+  }, [router]);
+
+  return (
+    <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 8 }]}>
+      {/* Header (Figma node 447:2252) */}
+      <SwapHeader onClose={handleClose} />
+
+      <KeyboardAvoidingView style={styles.keyboardContainer} behavior="padding">
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 24) },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Main Swap Container */}
+          <View style={styles.swapCardsContainer}>
+            {/* Input Token Card (Figma node 447:2262) */}
+            <TokenAmountCard
+              token={inputToken}
+              amount={inputAmount}
+              onChangeAmount={setInputAmount}
+              dollarAmount={inputDollarAmount}
+              onPressTokenSelect={() => openPicker('input')}
+              isEditable={true}
+              showFeeInfo={false}
+            />
+
+            {/* Switch Button (Figma node 447:2294) */}
+            <SwapSwitchButton onPress={switchTokens} />
+
+            {/* Output Token Card (Figma node 447:2275) */}
+            <TokenAmountCard
+              token={outputToken}
+              amount={outputAmount}
+              dollarAmount={outputDollarAmount}
+              onPressTokenSelect={() => openPicker('output')}
+              isEditable={false}
+              showFeeInfo={true}
+              feeText="fees 0.1%"
+            />
+          </View>
+
+          {/* Make Swap Action Button (Figma node 447:2313) */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Make swap"
+            onPress={executeSwap}
+            disabled={isSwapping}
+            style={({ pressed }) => [
+              styles.swapButton,
+              isSwapping && styles.swapButtonDisabled,
+              pressed && styles.pressed,
+            ]}
+          >
+            {isSwapping ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <AppText style={styles.swapButtonText}>Make swap</AppText>
+            )}
+          </Pressable>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Token Selector Modal */}
+      <TokenPickerModal
+        visible={pickerTarget !== null}
+        onClose={closePicker}
+        onSelectToken={selectToken}
+        selectedTokenId={pickerTarget === 'input' ? inputToken.id : outputToken.id}
+      />
+    </AppScreen>
+  );
+});
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: '#1A1A1A',
+  },
+  keyboardContainer: {
+    flex: 1,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 24,
+    justifyContent: 'space-between',
+    flexGrow: 1,
+  },
+  swapCardsContainer: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  swapButton: {
+    width: '100%',
+    height: 57,
+    backgroundColor: '#FF4245',
+    borderRadius: 100,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 36,
+  },
+  swapButtonDisabled: {
+    opacity: 0.6,
+  },
+  swapButtonText: {
+    color: '#FFFFFF',
+    fontFamily: Fonts.displayMedium,
+    fontSize: 18,
+    lineHeight: 21,
+  },
+  pressed: {
+    opacity: 0.8,
+  },
+});

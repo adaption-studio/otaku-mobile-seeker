@@ -1,6 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native";
+import { useRouter } from "expo-router";
 import { useCallback, useMemo } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppScreen } from "@/design/components/AppScreen";
@@ -17,8 +18,17 @@ import type {
 } from "@/features/portfolio/domain/portfolioTypes";
 import { usePortfolio } from "@/features/portfolio/hooks/usePortfolio";
 
+type CollectibleRow = {
+  id: string;
+  left: CollectibleItem;
+  right?: CollectibleItem;
+};
+
 export function PortfolioScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const cardSize = Math.floor((windowWidth - 32 - 12) / 2);
 
   const {
     summary,
@@ -32,14 +42,29 @@ export function PortfolioScreen() {
   } = usePortfolio();
 
   const handleReceive = useCallback(() => {
-    void copyWalletAddress();
-  }, [copyWalletAddress]);
+    // SAFETY: Expo Router typegen will register receive route
+    router.push({
+      pathname: "/(app)/receive",
+      params: { walletAddress: summary.walletAddress },
+    } as any);
+  }, [router, summary.walletAddress]);
 
-  const handleSend = useCallback(() => {}, []);
+  const handleSend = useCallback(() => {
+    // SAFETY: Expo Router typegen will register send route
+    router.push("/(app)/send" as any);
+  }, [router]);
 
-  const handleSwap = useCallback(() => {}, []);
+  const handleSwap = useCallback(() => {
+    // SAFETY: Expo Router typegen will register swap route
+    router.push("/(app)/swap" as any);
+  }, [router]);
 
-  const handlePressToken = useCallback((_token: TokenItem) => {}, []);
+  const handlePressToken = useCallback(
+    (token: TokenItem) => {
+      router.push({ pathname: "/token/[id]", params: { id: token.id } });
+    },
+    [router],
+  );
 
   const handlePressCollectible = useCallback(
     (_collectible: CollectibleItem) => {},
@@ -48,15 +73,28 @@ export function PortfolioScreen() {
 
   const handlePressHistory = useCallback(() => {}, []);
 
-  const tokenKeyExtractor = useCallback((item: TokenItem) => item.id, []);
+  // Chunk collectibles into 2-column rows for LegendList virtualization
+  const collectibleRows = useMemo<CollectibleRow[]>(() => {
+    const rows: CollectibleRow[] = [];
 
-  const collectibleKeyExtractor = useCallback(
-    (item: CollectibleItem) => item.id,
-    [],
-  );
+    for (let i = 0; i < collectibles.length; i += 2) {
+      const left = collectibles[i];
+      const right = collectibles[i + 1];
+
+      if (left) {
+        rows.push({
+          id: left.id,
+          left,
+          right,
+        });
+      }
+    }
+
+    return rows;
+  }, [collectibles]);
 
   // List header includes: Top header, Balance card, Action buttons, Promo banner, and Sub-tabs.
-  // It scrolls naturally with the list content so nothing scrolls under a fixed banner.
+  // Kept permanently mounted across tab switches to prevent page re-render/flicker.
   const renderHeader = useMemo(
     () => (
       <View style={styles.headerContainer}>
@@ -98,54 +136,60 @@ export function PortfolioScreen() {
     ],
   );
 
-  const renderTokenItem = useCallback(
-    ({ item }: { item: TokenItem }) => (
-      <TokenListItem token={item} onPress={handlePressToken} />
-    ),
-    [handlePressToken],
+  const listData: (TokenItem | CollectibleRow)[] =
+    activeTab === "tokens" ? tokens : collectibleRows;
+
+  const renderItem = useCallback(
+    ({ item }: { item: TokenItem | CollectibleRow }) => {
+      if ("left" in item) {
+        return (
+          <View style={styles.columnWrapper}>
+            <CollectibleGridItem
+              item={item.left}
+              onPress={handlePressCollectible}
+            />
+            {item.right ? (
+              <CollectibleGridItem
+                item={item.right}
+                onPress={handlePressCollectible}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.emptySlot,
+                  { width: cardSize, height: cardSize },
+                ]}
+              />
+            )}
+          </View>
+        );
+      }
+
+      return <TokenListItem token={item} onPress={handlePressToken} />;
+    },
+    [cardSize, handlePressCollectible, handlePressToken],
   );
 
-  const renderCollectibleItem = useCallback(
-    ({ item }: { item: CollectibleItem }) => (
-      <CollectibleGridItem item={item} onPress={handlePressCollectible} />
-    ),
-    [handlePressCollectible],
+  const keyExtractor = useCallback(
+    (item: TokenItem | CollectibleRow) => item.id,
+    [],
   );
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top }]}>
-      {activeTab === "tokens" ? (
-        <View style={styles.listWrapper}>
-          <LegendList
-            style={styles.list}
-            data={tokens}
-            renderItem={renderTokenItem}
-            keyExtractor={tokenKeyExtractor}
-            getFixedItemSize={() => 64}
-            estimatedItemSize={64}
-            recycleItems={true}
-            ListHeaderComponent={renderHeader}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-          />
-        </View>
-      ) : (
-        <View style={styles.listWrapper}>
-          <LegendList
-            style={styles.list}
-            data={collectibles}
-            renderItem={renderCollectibleItem}
-            keyExtractor={collectibleKeyExtractor}
-            estimatedItemSize={210}
-            numColumns={2}
-            columnWrapperStyle={styles.columnWrapper}
-            recycleItems={true}
-            ListHeaderComponent={renderHeader}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-          />
-        </View>
-      )}
+      <View style={styles.listWrapper}>
+        <LegendList
+          style={styles.list}
+          data={listData}
+          renderItem={renderItem}
+          keyExtractor={keyExtractor}
+          estimatedItemSize={activeTab === "tokens" ? 64 : cardSize + 12}
+          recycleItems={false}
+          ListHeaderComponent={renderHeader}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        />
+      </View>
     </AppScreen>
   );
 }
@@ -169,6 +213,10 @@ const styles = StyleSheet.create({
     paddingBottom: 110,
   },
   columnWrapper: {
+    flexDirection: "row",
     gap: 12,
+  },
+  emptySlot: {
+    marginBottom: 12,
   },
 });

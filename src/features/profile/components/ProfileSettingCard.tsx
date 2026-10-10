@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
@@ -20,7 +21,14 @@ export const ProfileSettingCard = memo(function ProfileSettingCard({
   onPress,
 }: ProfileSettingCardProps) {
   const content = (
-    <View style={styles.card}>
+    <AppSquircle
+      borderRadius={24}
+      borderSmoothing={1}
+      backgroundColor="#202020"
+      borderWidth={1}
+      borderColor="rgba(255, 255, 255, 0.03)"
+      style={styles.card}
+    >
       <View style={styles.textColumn}>
         <AppText style={styles.title} numberOfLines={1}>
           {title}
@@ -31,7 +39,7 @@ export const ProfileSettingCard = memo(function ProfileSettingCard({
       </View>
 
       <View style={styles.actionColumn}>{children}</View>
-    </View>
+    </AppSquircle>
   );
 
   if (onPress) {
@@ -52,16 +60,12 @@ export const ProfileSettingCard = memo(function ProfileSettingCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#202020',
-    borderRadius: 20,
     paddingHorizontal: 20,
     paddingVertical: 18,
     marginBottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.03)',
   },
   textColumn: {
     flex: 1,

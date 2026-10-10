@@ -1,8 +1,9 @@
 import { memo, useCallback } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
+import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
@@ -41,7 +42,14 @@ export const ProfileScreen = memo(function ProfileScreen() {
           title="Username"
           subtitle="Your display name in the app"
         >
-          <View style={styles.usernameInputWrapper}>
+          <AppSquircle
+            borderRadius={14}
+            borderSmoothing={1}
+            backgroundColor="#2A2A2A"
+            borderWidth={1}
+            borderColor="rgba(255, 255, 255, 0.06)"
+            style={styles.usernameInputWrapper}
+          >
             <TextInput
               style={styles.usernameInput}
               value={settings.username}
@@ -52,7 +60,7 @@ export const ProfileScreen = memo(function ProfileScreen() {
               autoCorrect={false}
               selectionColor={palette.brandRed}
             />
-          </View>
+          </AppSquircle>
         </ProfileSettingCard>
 
         {/* Theme */}
@@ -276,10 +284,6 @@ const styles = StyleSheet.create({
     paddingBottom: 110,
   },
   usernameInputWrapper: {
-    backgroundColor: '#2A2A2A',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     minWidth: 130,

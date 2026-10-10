@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
@@ -28,11 +29,9 @@ type ChatRowProps = {
 
 const ACTION_WIDTH = 68;
 
-const FULL_DELETE_THRESHOLD = 140;
+const TRIGGER_THRESHOLD = 45;
 
-const FULL_PIN_THRESHOLD = 140;
-
-const RIGID_SPRING = { damping: 30, stiffness: 380, mass: 0.6 };
+const RIGID_SPRING = { damping: 28, stiffness: 320, mass: 0.6 };
 
 export const ChatRow = memo(function ChatRow({
   chat,
@@ -69,14 +68,22 @@ export const ChatRow = memo(function ChatRow({
     .onUpdate((event) => {
       if (isDeleting.value) return;
 
-      const nextX = startX.value + event.translationX;
+      const rawX = startX.value + event.translationX;
 
-      if (nextX > 0) {
-        // Swiping right allows sliding all the way to the end to pin
-        translateX.value = nextX;
+      if (rawX > 0) {
+        // Swiping right (Pin): apply rubber band resistance past ACTION_WIDTH
+        if (rawX <= ACTION_WIDTH) {
+          translateX.value = rawX;
+        } else {
+          translateX.value = ACTION_WIDTH + (rawX - ACTION_WIDTH) * 0.25;
+        }
       } else {
-        // Swiping left allows sliding all the way to the end to delete
-        translateX.value = nextX;
+        // Swiping left (Delete): apply rubber band resistance past -ACTION_WIDTH
+        if (rawX >= -ACTION_WIDTH) {
+          translateX.value = rawX;
+        } else {
+          translateX.value = -ACTION_WIDTH + (rawX + ACTION_WIDTH) * 0.25;
+        }
       }
     })
     .onEnd((event) => {
@@ -85,48 +92,23 @@ export const ChatRow = memo(function ChatRow({
       const currentX = translateX.value;
       const vX = event.velocityX;
 
-      // When slid to the end, delete and disappear automatically
-      if (
-        currentX < -FULL_DELETE_THRESHOLD ||
-        (currentX < -ACTION_WIDTH && vX < -500)
-      ) {
+      // Swiping left: a little swipe or flick triggers delete
+      if (currentX < -TRIGGER_THRESHOLD || vX < -200) {
         triggerDeleteAnimation();
 
         return;
       }
 
-      // When slid to the end, pin and snap back automatically
-      if (
-        currentX > FULL_PIN_THRESHOLD ||
-        (currentX > ACTION_WIDTH && vX > 500)
-      ) {
+      // Swiping right: a little swipe or flick triggers pin
+      if (currentX > TRIGGER_THRESHOLD || vX > 200) {
         translateX.value = withSpring(0, RIGID_SPRING);
         runOnJS(onTogglePin)(chat.id);
 
         return;
       }
 
-      if (startX.value === 0) {
-        if (currentX > ACTION_WIDTH * 0.35 || vX > 250) {
-          translateX.value = withSpring(ACTION_WIDTH, RIGID_SPRING);
-        } else if (currentX < -ACTION_WIDTH * 0.35 || vX < -250) {
-          translateX.value = withSpring(-ACTION_WIDTH, RIGID_SPRING);
-        } else {
-          translateX.value = withSpring(0, RIGID_SPRING);
-        }
-      } else if (startX.value > 0) {
-        if (currentX < ACTION_WIDTH * 0.65 || vX < -200) {
-          translateX.value = withSpring(0, RIGID_SPRING);
-        } else {
-          translateX.value = withSpring(ACTION_WIDTH, RIGID_SPRING);
-        }
-      } else {
-        if (currentX > -ACTION_WIDTH * 0.65 || vX > 200) {
-          translateX.value = withSpring(0, RIGID_SPRING);
-        } else {
-          translateX.value = withSpring(-ACTION_WIDTH, RIGID_SPRING);
-        }
-      }
+      // Otherwise cancel and snap back to closed
+      translateX.value = withSpring(0, RIGID_SPRING);
     });
 
   const animatedContainerStyle = useAnimatedStyle(() => ({
@@ -149,7 +131,7 @@ export const ChatRow = memo(function ChatRow({
   const pinIconAnimatedStyle = useAnimatedStyle(() => ({
     transform: [
       {
-        scale: translateX.value > FULL_PIN_THRESHOLD ? 1.2 : 1,
+        scale: translateX.value > TRIGGER_THRESHOLD ? 1.15 : 1,
       },
     ],
   }));
@@ -157,7 +139,7 @@ export const ChatRow = memo(function ChatRow({
   const deleteIconAnimatedStyle = useAnimatedStyle(() => ({
     transform: [
       {
-        scale: translateX.value < -FULL_DELETE_THRESHOLD ? 1.2 : 1,
+        scale: translateX.value < -TRIGGER_THRESHOLD ? 1.15 : 1,
       },
     ],
   }));
@@ -234,36 +216,43 @@ export const ChatRow = memo(function ChatRow({
 
       {/* Front Content Card (Figma node 522:2175) */}
       <GestureDetector gesture={panGesture}>
-        <Animated.View style={[styles.frontCard, animatedContentStyle]}>
-          <Pressable
-            onPress={handlePressRow}
-            style={({ pressed }) => [
-              styles.cardPressable,
-              pressed && styles.pressed,
-            ]}
+        <Animated.View style={[styles.frontCardWrapper, animatedContentStyle]}>
+          <AppSquircle
+            borderRadius={20}
+            borderSmoothing={1}
+            backgroundColor="#252525"
+            style={styles.frontCard}
           >
-            {/* Top row: Chat Title & Pinned Badge */}
-            <View style={styles.topRow}>
-              <AppText style={styles.title} numberOfLines={1}>
-                {chat.title}
-              </AppText>
+            <Pressable
+              onPress={handlePressRow}
+              style={({ pressed }) => [
+                styles.cardPressable,
+                pressed && styles.pressed,
+              ]}
+            >
+              {/* Top row: Chat Title & Pinned Badge */}
+              <View style={styles.topRow}>
+                <AppText style={styles.title} numberOfLines={1}>
+                  {chat.title}
+                </AppText>
 
-              {chat.isPinned ? (
-                <View style={styles.pinnedBadge}>
-                  <AppText style={styles.pinnedText}>Pinned</AppText>
-                  <Image
-                    source={PIN_ICON}
-                    style={styles.pinnedIcon}
-                    contentFit="contain"
-                    tintColor="rgba(255, 255, 255, 0.70)"
-                  />
-                </View>
-              ) : null}
-            </View>
+                {chat.isPinned ? (
+                  <View style={styles.pinnedBadge}>
+                    <AppText style={styles.pinnedText}>Pinned</AppText>
+                    <Image
+                      source={PIN_ICON}
+                      style={styles.pinnedIcon}
+                      contentFit="contain"
+                      tintColor="rgba(255, 255, 255, 0.70)"
+                    />
+                  </View>
+                ) : null}
+              </View>
 
-            {/* Bottom row: Timestamp */}
-            <AppText style={styles.timestamp}>{chat.timestamp}</AppText>
-          </Pressable>
+              {/* Bottom row: Timestamp */}
+              <AppText style={styles.timestamp}>{chat.timestamp}</AppText>
+            </Pressable>
+          </AppSquircle>
         </Animated.View>
       </GestureDetector>
     </Animated.View>
@@ -274,14 +263,14 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     height: 67,
-    borderRadius: 18,
+    borderRadius: 20,
     position: 'relative',
     overflow: 'hidden',
   },
   pinBackground: {
     ...StyleSheet.absoluteFill,
     backgroundColor: '#393939',
-    borderRadius: 18,
+    borderRadius: 20,
   },
   pinPressable: {
     width: ACTION_WIDTH,
@@ -296,7 +285,7 @@ const styles = StyleSheet.create({
   deleteBackground: {
     ...StyleSheet.absoluteFill,
     backgroundColor: '#F74B4B',
-    borderRadius: 18,
+    borderRadius: 20,
     alignItems: 'flex-end',
   },
   deletePressable: {
@@ -309,11 +298,13 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
   },
+  frontCardWrapper: {
+    width: '100%',
+    height: 67,
+  },
   frontCard: {
     width: '100%',
     height: 67,
-    backgroundColor: '#252525',
-    borderRadius: 18,
   },
   cardPressable: {
     flex: 1,

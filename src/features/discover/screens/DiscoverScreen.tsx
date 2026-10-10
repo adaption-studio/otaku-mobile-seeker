@@ -1,4 +1,5 @@
 import { LegendList } from '@legendapp/list/react-native';
+import { useRouter } from 'expo-router';
 import { memo, useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +14,7 @@ import type { DiscoverToken } from '../domain/discoverTypes';
 import { useDiscoverTokens } from '../hooks/useDiscoverTokens';
 
 export const DiscoverScreen = memo(function DiscoverScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
 
   const {
@@ -24,9 +26,12 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
     clearSearch,
   } = useDiscoverTokens();
 
-  const handlePressToken = useCallback((_token: DiscoverToken) => {
-    // Nav or token details callback
-  }, []);
+  const handlePressToken = useCallback(
+    (token: DiscoverToken) => {
+      router.push({ pathname: '/token/[id]', params: { id: token.id } });
+    },
+    [router],
+  );
 
   const renderTokenItem = useCallback(
     ({ item }: { item: DiscoverToken }) => (

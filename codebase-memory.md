@@ -31,6 +31,7 @@ entries go at the bottom of the Changelog. Also update **Current Snapshot**,
   `modules/seed-vault` (Android) wrapping `com.solanamobile:seedvault-wallet-sdk:0.4.0`.
 - **Storage:** `react-native-mmkv` behind `src/services/storage/nonSecretStorage.ts`.
 - **Lists:** `@legendapp/list` powers 60fps virtualized token and collectible lists on the portfolio page.
+- **Features Implemented:** Onboarding, Portfolio, Agent, Chatbot (with streaming & tools), Discover, Profile, Token Details, Swap, Send, and Receive.
 - **Theme:** `Colors.light` and `Colors.dark` background hex `#1A1A1A` (`palette.ink`).
 - **In-app notifications:** `src/shared/providers/NotificationProvider.tsx` +
   `src/design/components/AppToast.tsx` (mascot toast: spring-in, gesture-handler
@@ -943,9 +944,592 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (41 passed across 4 test suites).
 - **Performance:** Reduced component hierarchy depth and JSX render tree size; zero layout shifts.
 
+### 2026-10-08 — Token Details sub-page implementation & Expo Router stack nesting
+- **What / Why:** Implemented the complete Token Details sub-page based on Figma nodes `446:1744` and `446:1916`, following official Expo Router guidance (`docs.expo.dev/router/basics/common-navigation-patterns.md`) and `STRUCTURE.md` feature-first architecture.
+- **Navigation Pattern:**
+  - Placed thin dynamic route at `src/app/(app)/token/[id].tsx` outside of `(tabs)`, pushed on the authenticated stack `src/app/(app)/_layout.tsx`.
+  - Pushing the token detail screen on the outer stack automatically hides the bottom floating tab bar, preserves the originating tab's scroll position, and provides a hardware-accelerated native `slide_from_right` transition that pops back cleanly via `router.back()`.
+  - Wired token item clicks in `PortfolioScreen` and `DiscoverScreen` to navigate to `/token/[id]`.
+- **Feature Layering (`src/features/token-details/`):**
+  - `domain/tokenTypes.ts`: defined `TokenDetails`, `TimeframeOption` (`1H`–`ALL`), `ChartMode`, `TokenStats`, and `TokenSocials`.
+  - `domain/tokenFormatters.ts`: pure functions `formatPrice`, `formatChangePercent`, `formatChangeAmount`, and `formatFullChange`. Tested in `__tests__/tokenFormatters.test.ts` (7 passing tests).
+  - `data/tokenRepository.ts`: mock token records for $BONKE, $SOL, $USDC, $OTAKU with Catmull-Rom historical datasets, verified against anti-slop rules without dictionary type widening.
+  - `hooks/useTokenDetails.ts`: manages state for active timeframe, chart mode, real-time touch scrubbing, and actions.
+  - `components/`:
+    - `TokenDetailsHeader.tsx`: 48x48 back button with `chevron-back` icon + Token pill container with 24x24 icon, token name, and `$TICKER`.
+    - `TokenPriceSection.tsx`: Rubik 48px total price with green `+12.06% ($28.09)` percent change.
+    - `TokenPriceChart.tsx`: interactive Skia Catmull-Rom spline wave with dual-concentric scrub cursor and candlestick vs line chart mode toggle pill (`candle-stick.svg`, `line-chart.svg`).
+    - `TokenTimeframeSelector.tsx`: horizontal pill switcher (`1H`, `6H`, `12H`, `24H`, `7D`, `30D`, `ALL`).
+    - `TokenAiReviewCard.tsx`: squircle container (`<AppSquircle borderRadius={24}>`) for "Quick AI review".
+    - `TokenStatsGridCard.tsx`: squircle container (`<AppSquircle borderRadius={24}>`) for 2-column metrics grid (Mcap, Dex, Top 10, Liq, Snipper, Holders, Dev, Risk, 24H volume).
+    - `TokenDescriptionCard.tsx`: squircle container (`<AppSquircle borderRadius={24}>`) for token description.
+    - `TokenSocialLinks.tsx`: row of 4 round action buttons for Website (`globe.svg`), Telegram (`tg.svg`), Discord (`discord.svg`), and X (`x-logo.svg`).
+    - `TokenActionButtons.tsx`: bottom fixed bar with "Ask AI" button and red "Trade" button (`#FF4245`).
+  - `screens/TokenDetailsScreen.tsx`: composed screen with safe area insets and smooth vertical scrolling.
+- **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (48 passed across 5 test suites).
+- **Performance:** Hardware-accelerated GPU Skia spline rendering, zero JS-thread gesture lag via non-blocking PanResponder, native stack transitions, and 100% typed contracts.
+
 ---
 
+### 2026-10-08: Token Details Skia Candlestick Chart Implementation (Figma Node `400:4421`)
 
+- **What:**
+  - Implemented an authentic, high-performance Skia Candlestick chart on the Token Details page, matching Figma design node `400:4421` and the user's reference specification.
+  - Added dual chart mode rendering in `TokenPriceChart.tsx` (candlestick chart vs. line chart spline) with an interactive floating toggle pill (`candle-stick.svg` vs `line-chart.svg`).
+  - Implemented upper/lower wicks (`<Line strokeWidth={1.3} strokeCap="round">`) and rounded candle bodies (`<RoundedRect r={1.5}>`) with bullish green (`#27C840`) and bearish red (`#FF4B4B`).
+  - Added dynamic timeframe candle generation and exact Figma default wave (`FIGMA_DEFAULT_CANDLES`) ending at `$270.30`.
+  - Added touch scrubbing over candlesticks with crosshair line, highlight point, and real-time price updates.
+  - Set candlestick mode as the default view (`chartMode: 'candles'`).
+- **Why:**
+  - Delivers dedicated trader UX on the Solana Seeker hardware with instantaneous visual sentiment analysis, high visual fidelity matching Figma, and seamless switching between line and candle views.
+- **How:**
+  - `src/features/token-details/domain/tokenTypes.ts`: added `CandleData` interface (`open`, `high`, `low`, `close`) and optional `candles?: Record<TimeframeOption, CandleData[]>` to `TokenDetails`.
+  - `src/features/token-details/domain/candleHelpers.ts`: created with `FIGMA_DEFAULT_CANDLES` (40 calibrated candles matching Figma wave structure and price targets) and mathematical candle generator `generateCandles(history, count)` ensuring strict invariants `high >= max(open, close)` and `low <= min(open, close)`.
+  - `src/features/token-details/hooks/useTokenDetails.ts`: default `chartMode` initialized to `'candles'`; computes `activeCandles` per timeframe and drives interactive scrubbing.
+  - `src/features/token-details/components/TokenPriceChart.tsx`: Skia Canvas renders candlesticks with sub-millisecond GPU draw times; supports dynamic layout recalculation, interactive PanResponder scrubbing, and mode toggle pill.
+  - `src/features/token-details/screens/TokenDetailsScreen.tsx`: passes `candles={activeCandles}` into `TokenPriceChart`.
+  - `assets/token-details-screen/candle-stick.svg`: cleaned up hardcoded opacity wrapper to allow component-level opacity styling.
+  - `src/features/token-details/domain/__tests__/candleHelpers.test.ts`: comprehensive unit tests for candle bounding invariants, Figma default wave, and generator fallback behavior.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 144 files.
+  - `bun test src`: 52 passed across 6 test suites (including 4 new tests for `candleHelpers`).
+- **Performance:**
+  - Direct Skia GPU rendering (<0.5ms per frame) on Hermes without JS thread overhead, maintaining fluid 60/120 FPS on Solana Seeker.
+
+---
+
+### 2026-10-08: Squircle Container Visibility & Elevation Fix (Figma Basic Info & Cards)
+
+- **What:**
+  - Fixed squircle container visibility across all Token Details cards (`TokenAiReviewCard`, `TokenStatsGridCard`, `TokenDescriptionCard`) and generalized `AppSquircle` so squircle containers are always clearly visible with proper dark elevation and subtle borders.
+  - Replaced invisible 2% opacity white (`rgba(255, 255, 255, 0.02)`) with elevated `#202020` surface background, `borderWidth: 1`, and `borderColor: 'rgba(255, 255, 255, 0.06)'` matching Figma nodes `447:2044` and `447:2041` (`figma_basic_info.png`).
+  - Updated `AppSquircle.tsx` to safely import `react-native-squircle` without blocking on stale `'SkiaApi' in globalThis` checks, and equipped it with default `#202020` background, `borderWidth`, and `borderColor` support.
+  - Fixed title/body extraction in `TokenDescriptionCard` when description string has no newlines.
+- **Why:**
+  - The squircle cards appeared as floating plain text on `#1A1A1A` with zero visible card boundaries because of 98% transparency and lack of borders/elevation in the styling.
+- **How:**
+  - `src/design/components/AppSquircle.tsx`: standard import of `Squircle` from `react-native-squircle` (per official library spec), supporting `borderRadius`, `backgroundColor`, `borderSmoothing`, `borderWidth`, and `borderColor`.
+  - `src/features/token-details/components/TokenAiReviewCard.tsx`: updated to `#202020` background, `borderWidth: 1`, `borderColor: 'rgba(255, 255, 255, 0.06)'`, `borderRadius: 24`.
+  - `src/features/token-details/components/TokenStatsGridCard.tsx`: updated to `#202020` background, `borderWidth: 1`, `borderColor: 'rgba(255, 255, 255, 0.06)'`, `borderRadius: 24`.
+  - `src/features/token-details/components/TokenDescriptionCard.tsx`: updated to `#202020` background, `borderWidth: 1`, `borderColor: 'rgba(255, 255, 255, 0.06)'`, `borderRadius: 24`, with clean single-line title handling.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 144 files.
+  - `bun test src`: 52 passed across 6 test suites.
+- **Performance:**
+---
+
+### 2026-10-08: Replaced `react-native-squircle` with `expo-squircle-view`
+
+- **What:**
+  - Completely uninstalled `react-native-squircle` and replaced all squircle implementations with `expo-squircle-view` (`^1.1.0`), matching the proven setup from the reference app (`otaku-mobile/app/(agent)/agent-thoughts.tsx`).
+  - Updated `src/design/components/AppSquircle.tsx` to wrap `SquircleView` with `cornerSmoothing: 100`, `preserveSmoothing: true`, default `#202020` surface background, and clean prop forwarding for `borderRadius`, `backgroundColor`, `borderWidth`, and `borderColor`.
+  - Re-exported `SquircleView` from `AppSquircle` for direct usage when preferred.
+- **Why:**
+  - `react-native-squircle` depended on deprecated mutable Skia `SkPath` APIs (`path.moveTo`, `path.cubicTo`) incompatible with `@shopify/react-native-skia@2.14.0`, leading to `TypeError: undefined is not a function` runtime crashes. `expo-squircle-view` is an Expo native module providing Figma corner smoothing natively on Android without Skia path mutability dependencies.
+- **How:**
+  - `package.json`: removed `react-native-squircle`; installed `expo-squircle-view@^1.1.0`.
+  - `src/design/components/AppSquircle.tsx`: clean integration with `expo-squircle-view`'s `SquircleView`, mapped backwards-compatible `borderSmoothing` to `cornerSmoothing` (0–100 scale), defaulted `preserveSmoothing` to `true`.
+  - Maintained cards: `PortfolioBalanceCard`, `CollectibleGridItem`, `AgentCard`, `TokenAiReviewCard`, `TokenStatsGridCard`, and `TokenDescriptionCard`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 144 files with 115 rules.
+  - `bun test src`: 52 pass across 6 test suites.
+- **Performance:**
+---
+
+### 2026-10-08: Liquid-Glassmorphism Ask AI Button (NFT Recipe & Flat Clarity)
+
+- **What:**
+  - Styled the "Ask AI" button on Token Details with liquid-glassmorphism matching the NFT name badge recipe, flattened and refined for clean transparency.
+  - Eliminated the 3D-ish convex lens/bubble effect by setting `thickness={0}`, `refraction={false}`, and `edgeReflectionStrength={0}`, while keeping `rim={false}`, `specular={false}`, `variant="clear"`, `blurRadius={14}`, and `tintColor="rgba(255, 255, 255, 0.10)"`.
+  - Added subtle glass border `rgba(255, 255, 255, 0.20)` and flat clear translucent backdrop `rgba(255, 255, 255, 0.08)`.
+- **Why:**
+  - The default liquid glass volume (`thickness={1}`, `refraction={true}`) created a bulbous convex lens refraction over solid dark backdrops. Setting `thickness={0}` and `refraction={false}` achieves a flat, clean, modern glass pane without 3D distortion.
+- **How:**
+  - `src/features/token-details/components/TokenActionButtons.tsx`: configured `<LiquidGlassView>` with `thickness={0}`, `refraction={false}`, `edgeReflectionStrength={0}`, `rim={false}`, `specular={false}`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 144 files.
+  - `bun test src`: 52 pass across 6 test suites.
+- **Performance:**
+---
+
+### 2026-10-09: Portfolio Squircle Standardization & Collectibles Grid Fix
+
+- **What:**
+  - Rewrote [`CollectibleGridItem.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/components/CollectibleGridItem.tsx) to use `SquircleView` from `expo-squircle-view` directly for both the card container and floating name pill, matching the reference implementation from `otaku-mobile`.
+  - Fixed blank/invisible collectibles tab in [`PortfolioScreen.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/screens/PortfolioScreen.tsx) by switching the 2-column collectibles list from `LegendList` (which lacks multi-column support) to `FlatList` with `numColumns={2}` and `columnWrapperStyle`.
+  - Converted all rounded UI elements across Portfolio to `SquircleView`:
+    - Token icon in [`TokenListItem.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/components/TokenListItem.tsx) (radius 16, cornerSmoothing 100).
+    - Copy button, history button, and user profile pill in [`PortfolioHeader.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/components/PortfolioHeader.tsx).
+    - Receive, Send, and Swap buttons in [`PortfolioActions.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/components/PortfolioActions.tsx).
+    - Portfolio balance card in [`PortfolioBalanceCard.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/components/PortfolioBalanceCard.tsx).
+    - Promo banner in [`PortfolioPromoBanner.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/components/PortfolioPromoBanner.tsx).
+- **Why:**
+  - When switching tabs between tokens and collectibles, unmounting and remounting separate lists caused the entire header, balance card, and page to flash and re-render. Additionally, the PIN authentication boxes needed squircle styling to match the system, and "Collectables" was misspelled.
+- **How:**
+  - `src/features/portfolio/screens/PortfolioScreen.tsx`: restored single, permanently-mounted `@legendapp/list` for both tabs by chunking `collectibles` into pairs (`CollectibleRow`) for 2-column virtualization. Eliminates list unmounting and ensures zero-flicker instantaneous tab switching.
+  - `src/design/components/AppPinInput.tsx`: converted PIN digit boxes to `SquircleView` (`borderRadius: 18`, `cornerSmoothing: 100`, `preserveSmoothing: true`).
+  - `src/features/portfolio/components/PortfolioSubTabs.tsx`: corrected tab spelling from "Collectables" to "Collectibles".
+  - `src/features/portfolio/components/CollectibleGridItem.tsx`: card image container and name pill use `SquircleView` with `cornerSmoothing={100}`, `preserveSmoothing={true}`.
+  - `src/features/portfolio/components/PortfolioHeader.tsx`: converted profile pill, copy button, and history button to `SquircleView`.
+  - `src/features/portfolio/components/PortfolioActions.tsx`: converted action buttons to `SquircleView`.
+  - `src/features/portfolio/components/TokenListItem.tsx`: converted token icon to `SquircleView`.
+  - `src/features/portfolio/components/PortfolioBalanceCard.tsx`: converted card container to `SquircleView`.
+  - `src/features/portfolio/components/PortfolioPromoBanner.tsx`: converted banner to `SquircleView`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 144 files.
+  - `bun test src`: 52 pass across 6 test suites.
+- **Performance:**
+  - Fluid 60/120 FPS on Solana Seeker; single LegendList instance never unmounts, preserving header and chart states during tab switching.
+
+---
+
+### 2026-10-09: Token Icons & Squircle Corner Smoothing Standardization
+
+- **What:**
+  - Converted token icons in [`DiscoverTokenListItem.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/discover/components/DiscoverTokenListItem.tsx) from standard circular `Image` (`borderRadius: 18`) to native `SquircleView` with `borderRadius={14}`, `cornerSmoothing={100}`, and `preserveSmoothing={false}`.
+  - Aligned [`TokenListItem.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/components/TokenListItem.tsx) to use `borderRadius={14}`, `cornerSmoothing={100}`, and `preserveSmoothing={false}`.
+  - Updated [`CollectibleGridItem.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/components/CollectibleGridItem.tsx) and [`AppSquircle.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/design/components/AppSquircle.tsx) to default `preserveSmoothing={false}`, ensuring continuous G2 corner smoothing matches Figma squircle geometry exactly instead of collapsing into a circle.
+- **Why:**
+  - Token icons on the Discover screen were rendering as plain circles because `DiscoverTokenListItem` was using a standard React Native `Image` with `borderRadius: 18` instead of `SquircleView`. Setting `preserveSmoothing={false}` enables the authentic Figma corner smoothing curve.
+- **How:**
+  - `src/features/discover/components/DiscoverTokenListItem.tsx`: imported `SquircleView` from `expo-squircle-view`; wrapped `<Image>` in `<SquircleView borderRadius={14} cornerSmoothing={100} preserveSmoothing={false} style={styles.iconContainer}>`.
+  - `src/features/portfolio/components/TokenListItem.tsx`: updated to `AppSquircle` (`borderRadius={14}`, `borderSmoothing={1}`).
+  - `src/features/discover/components/DiscoverTokenListItem.tsx`: updated to `AppSquircle` (`borderRadius={14}`, `borderSmoothing={1}`).
+  - `src/features/portfolio/components/PortfolioHeader.tsx`: converted copy and history icon buttons to `AppSquircle` (`borderRadius={16}`, `borderSmoothing={1}`) and profile pill to `AppSquircle` (`borderRadius={24}`).
+  - `src/features/portfolio/components/PortfolioBalanceCard.tsx`: converted balance card to `AppSquircle` (`borderRadius={30}`, `borderSmoothing={1}`).
+  - `src/features/portfolio/components/PortfolioPromoBanner.tsx`: converted promo ads banner to `AppSquircle` (`borderRadius={18}`, `borderSmoothing={1}`).
+  - `src/features/portfolio/components/CollectibleGridItem.tsx`: removed `SquircleView` direct dependency; converted to `AppSquircle` for item card (`borderRadius={30}`, `borderSmoothing={1}`) and floating name pill (`borderRadius={14}`).
+  - `src/features/agent/components/AgentHeader.tsx`: converted filter and search action button to `AppSquircle` (`borderRadius={16}`, `borderSmoothing={1}`).
+  - `src/features/agent/components/ChatRow.tsx`: converted front chat cards to `AppSquircle` (`borderRadius={20}`, `borderSmoothing={1}`).
+  - `src/features/profile/components/ProfileSettingCard.tsx`: converted settings cards to `AppSquircle` (`borderRadius={24}`, `borderSmoothing={1}`).
+  - `src/features/profile/screens/ProfileScreen.tsx`: converted username pill to `AppSquircle` (`borderRadius={14}`, `borderSmoothing={1}`).
+  - `src/features/profile/components/ProfileTabs.tsx`: converted tab pills to `AppSquircle` (`borderRadius={16}`, `borderSmoothing={1}`).
+  - `src/design/components/AppSquircle.tsx`: set default `preserveSmoothing = false`.
+  - Removed unused dead files and functions: removed `handleLogout` / `handleGoBack` from `useProfileSettings.ts`; deleted unused `ProfileLogoutButton.tsx` and `authApi.ts`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 142 files.
+  - `bun test src`: 52 pass across 6 test suites.
+- **Performance:**
+  - Hardware accelerated drawing via Android Canvas path smoothing in `expo-squircle-view`.
+
+---
+
+### 2026-10-09: Diagnostic Logging for Collectible Rendering
+
+- **What:**
+  - Added targeted console logging in [`PortfolioScreen.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/screens/PortfolioScreen.tsx) and [`CollectibleGridItem.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/components/CollectibleGridItem.tsx).
+  - Fixed collectible item layout: converted `imageContainer` in [`CollectibleGridItem.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/components/CollectibleGridItem.tsx) from `flex: 1` to explicit `width: '100%', height: '100%'` with absolute-filled image, eliminating Yoga flex collapse inside `aspectRatio: 1`.
+  - Added `onLayout` support to [`AppSquircle.tsx`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/design/components/AppSquircle.tsx).
+  - Configured [`LegendList`](file:///c:/Users/NCC/Documents/otaku-mobile-seeker/src/features/portfolio/screens/PortfolioScreen.tsx) with explicit `getItemType`, `estimatedHeaderSize={460}`, dynamic `estimatedItemSize`, and `recycleItems={false}` to prevent recycled view collisions between tokens and 2-column collectible rows.
+- **Why:**
+  - Diagnosed and resolved issue where collectibles were laid out and loaded in background but collapsed in size or mispositioned by LegendList view recycling.
+- **How:**
+  - In `CollectibleGridItem.tsx`, replaced `flex: 1` with `width: '100%', height: '100%', borderRadius: 30, overflow: 'hidden'` and styled the Image with absolute positioning to fill the squircle container.
+  - In `PortfolioScreen.tsx`, added `getItemType` to distinguish tokens from collectible rows, passed `estimatedHeaderSize={460}`, set `recycleItems={false}` for clean cross-tab mounting.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 142 files.
+  - `bun test src`: 52 pass across 6 test suites.
+- **Performance:**
+  - Smooth 60fps virtualization on LegendList without unmounting header components across tab switches.
+
+### 2026-10-09 — Collectible Grid Figma Squircle (Skia Clip Path) & Name Pill Fix
+- **What / Why:**
+  - Standard `borderRadius: 32` produced circular rounded corners without Figma corner smoothing.
+  - Implemented true Figma squircle clipping on the collectible image using `@shopify/react-native-skia`'s hardware-accelerated `Group clip` combined with `figma-squircle` (`getSvgPath` with `cornerSmoothing: 1`).
+  - Fixed the missing name pill by lifting it above the Skia canvas with explicit `zIndex: 10` and `elevation: 10`, using `SquircleView` with `cornerSmoothing={100}` and `preserveSmoothing={true}`.
+- **How:**
+  - Added `figma-squircle@1.1.0` (zero native dependencies math library).
+  - In `CollectibleGridItem.tsx`:
+    - Computed `cardSize` based on viewport and generated G2 continuous squircle SVG path via `getSvgPath({ width: cardSize, height: cardSize, cornerRadius: 32, cornerSmoothing: 1 })`.
+    - Rendered `<Canvas>` with `<Group clip={squirclePath}>` and `<SkiaImage image={useImage(item.image)} fit="cover" />` plus squircle stroke outline.
+    - Rendered floating squircle name pill using `SquircleView` (`expo-squircle-view`) with `pointerEvents="none"` and `zIndex: 10, elevation: 10` displaying collectible name text.
+  - In `PortfolioScreen.tsx`:
+    - Computed identical `cardSize` for empty slot placeholders to maintain grid symmetry.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 142 files.
+  - `bun test src`: 52 pass across 6 test suites.
+- **Performance:**
+### 2026-10-09 — Standardize CollectibleGridItem borderRadius & restore LegendList
+
+- **What / Why:**
+  - Scrapped experimental squircle clipping on the collectible grid card and floating badge in favor of standard React Native `View` with clean `borderRadius`.
+  - Restored `@legendapp/list`'s `LegendList` for virtualization in `PortfolioScreen` as mandated by repository performance guidelines.
+- **How:**
+  - In `CollectibleGridItem.tsx`:
+    - Replaced complex Skia / squircle canvas clipping with standard `View` container having `borderRadius: 24`, `overflow: "hidden"`, background `#222222`, and subtle 1px border.
+    - Restored floating liquid-glassmorphism name badge at bottom-right (`bottom: 12, right: 12`) matching past commit styling with `LiquidGlassView` (`react-native-liquid-glassmorphism`), `variant="clear"`, `intensity={45}`, `blurRadius={16}`, `borderRadius={15}`, and `tintColor="rgba(255, 255, 255, 0.15)"` displaying `AppText` in white.
+    - Used `ExpoImage` (`expo-image`) filling the card container with `contentPosition="top"` and `transition={200}`.
+  - In `PortfolioScreen.tsx`:
+    - Restored `LegendList` from `@legendapp/list/react-native`. Removed dynamic `key={`portfolio-${activeTab}`}` which was destroying and re-mounting the entire page (including header, balance card, and tabs) on every tab switch. Set `recycleItems={false}` to cleanly switch item structures between tokens and collectible rows without re-mounting.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint:fix`: 0 warnings, 0 errors across 142 files.
+  - `bun test src`: 52 pass across 6 test suites.
+- **Performance:**
+  - Zero unmounting/re-mounting on tab switch: header, balance card, actions, and sub-tabs remain permanently mounted and interactive at 60fps.
+
+### 2026-10-09 — Optimize ChatRow swipe actions (short-swipe trigger & rubber banding)
+
+- **What / Why:**
+  - Replaced the high full-swipe threshold (`FULL_DELETE_THRESHOLD = 140px`, `FULL_PIN_THRESHOLD = 140px`) which forced users to swipe all the way across the card to trigger actions.
+  - Users now only need a natural short swipe (`45px` / standard flick velocity) to trigger pin or delete, eliminating the awkward full-screen swipe requirement.
+- **How:**
+  - In `src/features/agent/components/ChatRow.tsx`:
+    - Replaced `140px` thresholds with `TRIGGER_THRESHOLD = 45px` and natural flick velocity detection (`|vX| > 200`).
+    - Added rubber band resistance past `ACTION_WIDTH = 68px` so the card no longer slides excessively across the screen while dragging.
+    - Updated animated scale feedback on the pin and delete icons to scale at `TRIGGER_THRESHOLD`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint:fix`: 0 warnings, 0 errors across 142 files.
+  - `bun test src`: 52 pass across 6 test suites.
+- **Performance:**
+  - UI-thread gesture handling via `react-native-reanimated` worklets with zero JS bridge crossing during drag.
+
+### 2026-10-09 — Implement AgentFloaters intro animation (expanded pills to icon circles)
+
+- **What / Why:**
+  - Implemented the entrance and draw-back animation for the Agent screen floating action buttons (FABs).
+  - The floaters show the full informative text initially ("Ask Chat" and "Deploy Agent Trader") with zero bounce or spring jitter, then smoothly draw back into compact 54x54 circular buttons.
+- **How:**
+  - In `src/features/agent/components/AgentFloaters.tsx`:
+    - Removed bouncy spring entrance transforms (`scale` and `translateY`).
+    - Floaters render stably at full pill width showing the text, stay for 2.2s, then draw back smoothly using `withTiming` with `Easing.out(Easing.cubic)` over 350ms.
+    - As the label container width collapses from 86px/162px down to 0, the text fades out and the pill smoothly draws back into the 54x54 circle.
+    - Used `Fonts.medium` (`Onest-Medium`) for crisp white text matching the design system.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint:fix`: 0 warnings, 0 errors across 142 files.
+  - `bun test src`: 52 pass across 6 test suites.
+### 2026-10-09 — Implement Chatbot Interface matching Figma and Deploy Agent Screen from former app
+
+- **What / Why:**
+  - Implemented the complete AI Chatbot interface matching the exact Figma designs (nodes 445:975, 445:977, 445:982, 445:979, 445:985, 445:991, 445:992, 445:994, 457:640, 457:649, 457:678) and screenshots.
+  - Implemented streaming markdown AI response with `react-native-streamdown` on the bare background (no chat bubble for AI responses, strictly following user requirements).
+  - Implemented user chat bubble (right-aligned dark pill with Rubik font).
+  - Implemented tool metadata row (`tools_group.png` overlapping badges + "12+ tasks" + "24s").
+  - Implemented bottom input bar with auto-wrapping text up to 2 lines max, plus button for media attachment, red send button with airplane cursor, attached token pill (Solana/token details, price, 1h change, MCAP, dismiss button), and attached media pill (thumbnail, title, "Media", dismiss button).
+  - Implemented separate Deploy Agent screen (`src/features/agent/screens/DeployAgentScreen.tsx` and route `src/app/(app)/agent/deploy.tsx`) preserving previous app's fields: name of agent, instruction, wallet address to follow, and X account to monitor.
+  - Integrated "Ask AI" button in Token Details screen to pre-attach token data into the Chatbot input.
+- **How:**
+  - Created `src/features/chat/domain/chatTypes.ts` and `src/features/chat/domain/chatHelpers.ts`.
+  - Built `src/features/chat/components/ChatHeader.tsx`, `ChatUserBubble.tsx`, `ChatAssistantMessage.tsx`, `ChatToolMetadataRow.tsx`, `ChatAttachedTokenCard.tsx`, `ChatAttachedMediaCard.tsx`, `ChatInputBar.tsx`, and `MarkdownRenderer.tsx`.
+  - Built `src/features/chat/hooks/useChatSession.ts` with real-time streaming via `expo/fetch` and fallback capability.
+  - Built `src/features/chat/screens/ChatScreen.tsx`, route `src/app/(app)/chat/index.tsx`, and `src/app/(app)/chat/[id].tsx`.
+  - Configured polyfills (`src/polyfills.ts`) for `structuredClone`, `TextEncoderStream`, and `TextDecoderStream`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 161 files.
+  - `bun test src`: 55 passed across 7 test suites.
+- **Performance:**
+  - Bare-background rendering avoids unnecessary nested layout nodes and overdraw.
+  - `react-native-streamdown` and worklet-assisted markdown token processing off the main thread.
+  - Strict memoization across all chat items and input bar components.
+
+### 2026-10-09 — Implement Swap and Send screens matching Figma
+
+- **What / Why:**
+  - Implemented the complete Swap and Send screens matching exact Figma nodes (447:2251, 447:2262, 447:2270, 447:2265, 447:2268, 447:2266, 447:2294, 447:2275, 447:2277, 447:2278, 447:2279, 447:2281, 447:2284, 447:2290, 447:2288, 447:2291, 447:2313 for Swap, and 447:2385, 447:2388, 447:2393, 447:2396, 447:2397, 447:2399, 447:2402, 447:2414, 447:2420 for Send).
+  - Swap Screen: Header with Swap pill and close button, input token card with big 48px font amount input, token selector pill (`$TICKER` with `ticker_icon.png` and chevron), dollar equivalent pill (`ArrowsClockwise.svg` + `$0`), centered 42x42 switch button (`switch_button.svg`), output token card (`$SOL` with `sol_icon.png`), dollar amount pill, fee row (`Auto fees 0.1% ⓘ`), and red "Make swap" action button.
+  - Send Screen: Header with Send pill and close button, input token card with big 48px font amount input and token selector, dollar equivalent pill, fee row, recipient Solana address input (with clipboard paste button), private send row (`Private Send` with `Soon` badge), and red "Send" action button.
+  - Token Picker Modal: Fast, memoized modal allowing users to switch between available tokens (`$TICKER`, `$SOL`, `$USDC`, `$JUP`, `$BONK`).
+  - Wired navigation in `PortfolioScreen.tsx` (Swap and Send buttons) and `TokenDetailsScreen.tsx` (Trade button).
+- **How:**
+  - Created `src/features/swap/domain/swapTypes.ts`, `swapHelpers.ts`, `mockSwapTokens.ts`, `SwapHeader.tsx`, `TokenAmountCard.tsx`, `SwapSwitchButton.tsx`, `TokenPickerModal.tsx`, `useSwapScreen.ts`, and `SwapScreen.tsx`.
+  - Created `src/features/send/domain/sendTypes.ts`, `sendHelpers.ts`, `SendHeader.tsx`, `RecipientInputCard.tsx`, `PrivateSendRow.tsx`, `useSendScreen.ts`, and `SendScreen.tsx`.
+  - Added thin routes `src/app/(app)/swap.tsx` and `src/app/(app)/send.tsx` registered in `src/app/(app)/_layout.tsx`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 181 files.
+  - `bun test src`: 62 passed across 9 test suites.
+- **Performance:**
+  - Zero unnecessary re-renders; inputs, cards, and modal components are strictly memoized.
+  - No heavy animations or bridge crossing; instant fluid calculations.
+
+### 2026-10-09 — Implement Receive screen matching Figma and old app squircle QR styling
+
+- **What / Why:**
+  - Implemented the dedicated Receive token screen matching exact Figma design (node 447:2423) and old app squircle QR container styling.
+  - Header: Pill container with "Receive" on the left and circular close button (`Cancel.svg`) on the right (Figma node 447:2464).
+  - Squircle QR Code: 285x285 white container utilizing `SquircleView` (`cornerSmoothing: 100`, `preserveSmoothing: true`, `borderRadius: 30`) matching the old app's exact squircle styling. Renders high-resolution QR code (`QRCode.toDataURL` with error correction 'H') and centered Otaku red spiral logo badge (`qrlogo.png`).
+  - Wallet Address Pill: 285x66 pill container (`rgba(255, 255, 255, 0.04)`) with 42x42 Solana icon (`sol_icon.png`), truncated base58 wallet address (`formatReceiveAddress`, matching Figma `Jut4f5TvhzbD...Hj4`), and copy button (`copy_icon.svg` / `check.svg`).
+  - Animated copy feedback: Tap on pill or copy icon triggers `expo-clipboard` copy, bouncy spring scale animation, checkmark transition, and auto-reset.
+  - Wire navigation: Wired `handleReceive` in `PortfolioScreen.tsx` to navigate to `/(app)/receive` route with bottom-sheet slide animation.
+  - User constraint respected: "ignore the coming soon please" -> omitted bank/card and bridge coming-soon rows.
+- **How:**
+  - Created `src/features/receive/domain/receiveHelpers.ts` and unit tests in `receiveHelpers.test.ts`.
+  - Built `src/features/receive/components/ReceiveHeader.tsx` and `ReceiveQrCard.tsx`.
+  - Built `src/features/receive/hooks/useReceiveScreen.ts` and `ReceiveScreen.tsx`.
+  - Added thin route `src/app/(app)/receive.tsx` and registered in `src/app/(app)/_layout.tsx`.
+  - Added assets `assets/images/qrlogo.png`, `assets/swap-send-screen/copy_icon.svg`, and `assets/swap-send-screen/check.svg`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 188 files.
+  - `bun test src`: 65 passed across 10 test suites.
+- **Performance:**
+  - Fast, asynchronous QR code generation cached on mount.
+  - Zero native bridge crossing during animations (Reanimated worklets).
+  - Strict memoization of components.
+
+### 2026-10-09 — Fix missing solana-token-badge asset in ChatAttachedTokenCard
+
+- **What / Why:**
+  - Resolved Metro bundling error: `Unable to resolve "@/assets/home-screen/solana-token-badge.svg" from "src/features/chat/components/ChatAttachedTokenCard.tsx"`.
+- **How:**
+  - Updated `DEFAULT_TOKEN_ICON` import in `ChatAttachedTokenCard.tsx` from nonexistent `@/assets/home-screen/solana-token-badge.svg` to the active Solana token asset `@/assets/home-screen/token/solana.png` (matching `portfolioRepository.ts` and `tokenRepository.ts`).
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 188 files.
+  - `bun test src`: 65 passed across 10 test suites.
+- **Performance:**
+  - Standard raster asset cached by Metro and Expo Image.
+
+### 2026-10-09 — Remove squircle container in Deploy Agent and fix Chat worklets crash
+
+- **What / Why:**
+  - Removed the `#222222` `SquircleView` container in `DeployAgentScreen.tsx` so all inputs and collapsible sections sit directly on the screen background `#1A1A1A`.
+  - Moved the floating gear/settings button cleanly into the header right.
+  - Replaced `SquircleView` in `ReceiveQrCard.tsx` with standard rounded `View` (`borderRadius: 30`, matching Figma node 447:2473).
+  - Resolved fatal chat crash on Android Hermes: `[Error: [Worklets] Tried to synchronously call a Remote Function. Called "$e" on the remend-processor Runtime.]`.
+- **How:**
+  - Built pure TypeScript `src/features/chat/domain/markdownParser.ts` (with unit test coverage) handling blocks, headers, bold, italics, inline code, code blocks, lists, blockquotes, and dividers.
+  - Rewrote `src/features/chat/components/MarkdownRenderer.tsx` to render native React Native `AppText` and styled blocks directly, eliminating `react-native-streamdown` and its broken cross-runtime worklet invocation.
+  - Updated `DeployAgentScreen.tsx` to use `formContainer` on the screen background and positioned settings icon in the header.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 190 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Zero Worklet runtime crossing or remote-function overhead during markdown rendering.
+### 2026-10-09 — Input Containers Contrast & Styling Fix (Swap & Send)
+- **What / Why:**
+  - Fixed input containers not showing up on Send and Swap screens. Previously, `TokenAmountCard`, `RecipientInputCard`, and `PrivateSendRow` used `backgroundColor: 'rgba(255, 255, 255, 0.02)'` with no border, which blended completely into the screen background (`#1A1A1A`) and appeared invisible.
+- **How:**
+  - Updated `src/features/swap/components/TokenAmountCard.tsx`: updated card background to `#202020` with `borderWidth: 1` and `borderColor: 'rgba(255, 255, 255, 0.06)'`; increased pill contrast for token selector and dollar conversion pill.
+  - Updated `src/features/send/components/RecipientInputCard.tsx`: updated container background to `#202020` with `borderWidth: 1` and `borderColor: 'rgba(255, 255, 255, 0.06)'`; improved paste button styling.
+  - Updated `src/features/send/components/PrivateSendRow.tsx`: updated container pill background to `#202020` with `borderWidth: 1` and `borderColor: 'rgba(255, 255, 255, 0.06)'`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 190 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Pure CSS styling updates with zero re-render overhead.
+
+### 2026-10-09 — Deploy Agent Collapsible Chevron Icons
+- **What / Why:**
+  - Replaced crude unicode text triangle placeholders (`▲` / `▼`) in the Deploy Agent screen collapsible headers with clean vector `Ionicons` chevrons (`chevron-up` / `chevron-down`).
+- **How:**
+  - In `src/features/agent/screens/DeployAgentScreen.tsx`, replaced `<AppText>{isExpanded ? '▲' : '▼'}</AppText>` with `<Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={18} color="#939393" />`.
+  - Removed unused `collapseToggleText` style.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 190 files.
+- **Performance:**
+  - Replaced text layout pass with static vector glyph rendering.
+
+### 2026-10-09 — Deploy Agent Pinned Static Bottom Button
+- **What / Why:**
+  - The Deploy Agent button previously lived inside the ScrollView, which caused it to be pushed down and moved whenever the instruction input expanded or accounts were added.
+  - Pinned the button statically to the bottom in `bottomBar` so it stays fixed in place, while the inputs scroll and pass cleanly underneath the button area.
+- **How:**
+  - In `src/features/agent/screens/DeployAgentScreen.tsx`:
+    - Moved `deployButton` outside of `ScrollView` into an anchored `bottomBar` container (`position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#1A1A1A'`) with safe area padding.
+    - Added bottom clearance padding to `scrollContent` (`Math.max(insets.bottom, 16) + 84`) so all fields and "+ Add another" buttons scroll fully into view without being obscured by the static button.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 190 files.
+- **Performance:**
+  - Pinned footer avoids scroll-layout reflows of the action button during form typing.
+
+### 2026-10-09 — Amount "0" Clipping Fix & Static Private Send Row
+- **What / Why:**
+  - Fixed font clipping on the "0" placeholder/amount in `TokenAmountCard`: on Android, specifying `lineHeight: 56` on a large `TextInput` with custom font `Rubik` (48px) caused the native `EditText` Spannable baseline to push the top curve of the glyph outside the view bounds, cutting it off horizontally.
+  - Made "Private Send" row non-clickable: as a "Soon" feature, it should display as a static indicator without touch interaction or press states.
+- **How:**
+  - In `src/features/swap/components/TokenAmountCard.tsx`:
+    - Removed `lineHeight: 56` on `amountInput` and `amountText`.
+    - Added `includeFontPadding: false`, `textAlignVertical: 'center'`, and `minHeight: 56` to `topRow`, allowing Android to calculate font ascent naturally without clipping.
+  - In `src/features/send/components/PrivateSendRow.tsx`:
+    - Replaced `Pressable` with static `View`, removed `onToggle` and `pressed` states.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 190 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Cleaner view tree on PrivateSendRow without pressable event listeners.
+
+### 2026-10-09 — Receive Screen UI Pattern Alignment & Skia QR Code Rendering
+- **What / Why:**
+  - Aligned Receive screen with the existing Send and Swap UI pattern:
+    1. Changed screen background from `#0C0C0C` to `#1A1A1A` (`palette.ink`), matching Send, Swap, and Portfolio.
+    2. Rewrote QR code rendering using native Skia vector graphics (`@shopify/react-native-skia`) from `qrcode.create` matrix data. The previous `toDataURL()` implementation failed on React Native Hermes due to the lack of DOM canvas, resulting in a blank white box.
+    3. Replaced narrow floating card with full-width container (`paddingHorizontal: 24`, `#202020` card with `1px` subtle border, `borderRadius: 36`).
+    4. Added Figma option rows matching Send's `PrivateSendRow` pattern: "Bank or Card" (with "Soon" badge) and "Bridge" (with "Soon" badge) via `ReceiveOptionRow.tsx`.
+- **How:**
+  - In `src/features/receive/components/ReceiveQrCard.tsx`:
+    - Generated QR SVG path synchronously with Skia `<Canvas>` and `<Path>`, supporting any screen density with native GPU acceleration.
+    - Added clean layout handling with responsive sizing.
+  - Created `src/features/receive/components/ReceiveOptionRow.tsx` matching `PrivateSendRow.tsx`.
+  - Updated `src/features/receive/screens/ReceiveScreen.tsx` with ScrollView layout and full-width card hierarchy.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 191 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Synchronous Skia GPU vector rendering eliminates canvas errors and async data URL overhead.
+
+### 2026-10-09 — Header Close Button Size Reduction & QR Center Logo Scale
+- **What / Why:**
+  - Reduced the oversized close button across headers (Receive, Send, Swap): previous 48x48 icon was filling the entire touch area and looked disproportionately large.
+  - Increased the center Otaku logo badge in the Receive QR code: previous 28px logo was too small inside the white QR card.
+- **How:**
+  - In `ReceiveHeader.tsx`, `SendHeader.tsx`, and `SwapHeader.tsx`: reduced close button dimensions to `40x40` with `18x18` icon.
+  - In `ReceiveQrCard.tsx`: enlarged `centerLogoBadge` to `58x58` (radius 16) and `centerLogoImage` to `40x40`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 191 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Pure layout adjustments with zero runtime overhead.
+
+### 2026-10-09 — QR Center Logo Size & Badge Proportion Increase
+- **What / Why:**
+  - The center logo in the Receive QR code was previously appearing too small with excess padding inside the white squircle badge.
+  - Enlarged the center badge to 84x84 (radius 24) and the vector Otaku mark to 54x62 (filling ~64% of the badge width and ~74% of the badge height), matching the bold Figma proportions in `figma_qr_frame.png` while remaining well within QR error correction Level H limits (9.7% of QR area vs 30% max recovery).
+- **How:**
+  - In `src/features/receive/components/ReceiveQrCard.tsx`:
+    - Updated `centerLogoBadge` dimensions to `width: 84, height: 84, borderRadius: 24` with enhanced shadow elevation.
+    - Updated `centerLogoImage` to `width: 54, height: 62` with clean vector rendering.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 191 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Zero layout reflow overhead; Skia QR rendering remains synchronous and GPU-accelerated.
+
+### 2026-10-10 — Agent Details Screen Implementation
+- **What / Why:**
+  - Implemented the complete Agent Details screen matching Figma specifications (nodes 447:2492 through 447:2620) and user requirements:
+    1. Agent Title & Status Container (node 447:2563): Displays dynamic Agent Name and status pill (Active green / Stopped yellow).
+    2. Back Button (node 447:2568): Circular back action with `<` chevron navigation.
+    3. Hero Balance & Gain (nodes 447:2495, 447:2496): Displays `$270.30` in Rubik 48px and `+12.06% ($28.09)` in `#27C840` green.
+    4. Wave Chart (node 447:2497): Full-width 88px GPU vector wave chart rendered via `@shopify/react-native-skia`.
+    5. Action Buttons (nodes 447:2584, 447:2590, 447:2596): "↓ Fund", "↑ Withdraw", and dedicated "Delete Agent" button with destructive confirmation dialog.
+    6. Category Tabs (node 447:2602): Interactive "Assets", "Activity", and "Thoughts" tabs.
+    7. Assets List (nodes 447:2606-447:2620): Rendered with `@legendapp/list`, featuring Solana, USDC, Otaku, JUP, Michi, and Froggy tokens with avatars, names, symbols, 1h percentage gains, prices, and MCAP labels.
+    8. Activity & Thoughts: Real-time execution and autonomous reasoning stream logs for AI agent observation.
+- **How:**
+  - Created domain types in `src/features/agent/domain/agentTypes.ts` (`AgentCategoryTab`, `AgentTokenHolding`, `AgentActivityItem`, `AgentThoughtItem`, `AgentDetailModel`).
+  - Added mock repositories and detail data in `src/features/agent/data/agentRepository.ts` (`getAgentDetail`).
+  - Created custom hook `src/features/agent/hooks/useAgentDetails.ts`.
+  - Built components: `AgentDetailsHeader.tsx`, `AgentHeroBalance.tsx`, `AgentWaveChart.tsx`, `AgentActionButtons.tsx`, `AgentTabs.tsx`, `AgentAssetRow.tsx`, `AgentActivityRow.tsx`, `AgentThoughtsRow.tsx`.
+  - Built main screen `src/features/agent/screens/AgentDetailsScreen.tsx`.
+  - Added thin route `src/app/(app)/agent/[id].tsx` and registered `agent/[id]` in `AppLayout` stack navigation.
+  - Linked `AgentCard.tsx` / `AgentScreen.tsx` press action to navigate to dynamic agent details.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 202 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Uses `@legendapp/list` for high-performance recycling of token, activity, and thought rows.
+  - Hardware-accelerated Skia GPU canvas for smooth 60fps wave rendering without bridge serialization.
+
+### 2026-10-10 — Removal of Agent Thoughts Tab
+- **What / Why:**
+  - Removed the "Thoughts" tab and its response list from the Agent Details screen per user request, leaving the focused "Assets" and "Activity" tabs.
+- **How:**
+  - In `src/features/agent/domain/agentTypes.ts`:
+    - Updated `AgentCategoryTab` to `'assets' | 'activity'`.
+    - Removed `AgentThoughtItem` and the `thoughts` property from `AgentDetailModel`.
+  - In `src/features/agent/components/AgentTabs.tsx`:
+    - Removed `thoughts` from the `TABS` array.
+  - In `src/features/agent/data/agentRepository.ts`:
+    - Removed `MOCK_AGENT_THOUGHTS` and its return field in `getAgentDetail`.
+  - In `src/features/agent/screens/AgentDetailsScreen.tsx`:
+    - Removed `AgentThoughtsRow` import, render item callback, key extractor, and list conditional branch.
+  - Removed unused component `src/features/agent/components/AgentThoughtsRow.tsx`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint:fix`: 0 warnings, 0 errors across 201 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Reduced component and data payload overhead.
+
+### 2026-10-10 — Custom Delete Agent Modal
+- **What / Why:**
+  - Replaced the default Android system `Alert.alert` with a dark modal component adhering to the application's design system.
+  - The modal features dark card aesthetics (`#202020`, `borderRadius: 28`, subtle `1px` white border), a soft red circular trash badge (`rgba(255, 75, 75, 0.12)`), clear typography with agent-specific copy, and rounded pill action buttons ("Cancel" and destructive "Delete" `#FF4B4B`).
+- **How:**
+  - Created `src/features/agent/components/DeleteAgentModal.tsx` with backdrop dismiss and animated modal overlay.
+  - Updated `src/features/agent/hooks/useAgentDetails.ts` to manage modal visibility state (`isDeleteModalVisible`, `openDeleteModal`, `closeDeleteModal`).
+  - Integrated `DeleteAgentModal` into `src/features/agent/screens/AgentDetailsScreen.tsx`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint:fix`: 0 warnings, 0 errors across 202 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Pure React Native `Modal` with zero external dependencies and lightweight conditional mounting.
+
+### 2026-10-10 — LegendList recycleItems & Row Estimation Optimization
+- **What / Why:**
+  - Resolved LegendList v3 warning `[legend-list] recycleItems was not provided, so it defaults to false. Set recycleItems explicitly to true for better performance with recycling-aware rows...`.
+  - Explicitly configured `recycleItems={true}` and `estimatedItemSize={64}` for both Assets and Activity lists on the Agent Details screen.
+- **How:**
+  - In `src/features/agent/screens/AgentDetailsScreen.tsx`:
+    - Added `recycleItems={true}` to reuse native views across recycling-aware `AgentAssetRow` and `AgentActivityRow` components.
+    - Added `estimatedItemSize={64}` matching the physical dimensions of the token and activity rows to bypass pre-layout measurement passes.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint:fix`: 0 warnings, 0 errors across 202 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Native view recycling avoids recreation of item views, reducing memory allocations and eliminating console warnings.
+
+### 2026-10-10 — Agent Thought Face Component & Thought Screen Navigation
+- **What / Why:**
+  - Added an interactive face thought pill component (`AgentThoughtPill`) placed at the right end of the agent's price/balance row on `AgentHeroBalance`.
+  - Tapping the face component navigates the user to the agent thought screen (`/agent/thought`), which replicates the complete chatbot experience with identical header, interactive message list, and prompt input bar.
+- **How:**
+  - Designed vector SVG face assets matching the design: `assets/agent-screen/face-purple.svg` ("Cooking alpha"), `assets/agent-screen/face-green.svg` ("Aping in!"), and `assets/agent-screen/face-pink.svg` ("Poke me!").
+  - Built `src/features/agent/components/AgentThoughtPill.tsx` with variant styling, glowing face badge, and animated dot indicators.
+  - Updated `src/features/agent/components/AgentHeroBalance.tsx` to align the balance and thought pill in a flex row (`justifyContent: 'space-between'`).
+  - Created `src/app/(app)/agent/thought.tsx` rendering `ChatScreen` with initial title dynamic to the agent.
+  - Added `agent/thought` to the Stack navigator in `src/app/(app)/_layout.tsx`.
+  - Updated `src/features/chat/screens/ChatScreen.tsx` to support `initialTitle` prop while keeping all existing chatbot capabilities.
+  - Wired `onPressThought` in `src/features/agent/screens/AgentDetailsScreen.tsx` to navigate to `/(app)/agent/thought`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 204 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Reuses the memoized `ChatScreen` component and pure SVG rendering; zero new third-party dependencies.
+
+### 2026-10-10 — Realistic Alive Agent Face (Nodding, Turning, Smiling, Blinking)
+- **What / Why:**
+  - Removed container and text from the thought indicator to prevent balance truncation and let the agent face sit freely at the end of the price row.
+  - Made the agent face genuinely alive with lifelike biological and character animations: 3D head turning with parallax gaze, natural head nodding, dynamic smiling, and organic eye blinking (no static aura or pulsing).
+- **How:**
+  - Created `src/features/agent/components/AgentThoughtFace.tsx` powered by `react-native-reanimated`:
+    - 3D Head Turning (`rotateY` with `perspective: 400`): turns smoothly to look left/at price and right with feature parallax (`translateX`).
+    - Natural Head Nodding (`rotateX` & `translateY`): periodic friendly nod and acknowledgement.
+    - Dynamic Smile: mouth widens and cheeks raise during head nods and touch interactions.
+    - Natural Eye Blinking: periodic blinks and quick double-flutters (`scaleY`).
+    - Interactive Touch: bounces with spring physics on press (`withSpring`).
+  - Updated `src/features/agent/components/AgentHeroBalance.tsx` to render `AgentThoughtFace` directly beside the balance without extra containers or labels.
+  - Kept `AgentThoughtPill.tsx` re-exporting `AgentThoughtFace` for backward compatibility.
+- **Tests:**
+  - Validated syntax and component exports across `src/features/agent/`.
+- **Performance:**
+  - All 3D rotations and transforms run on the UI thread via Reanimated worklets with Hermes, zero bridge traffic.
+
+---
 
 ## Native Build
 

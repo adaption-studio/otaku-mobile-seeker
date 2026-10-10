@@ -49,9 +49,11 @@ export const PortfolioBalanceCard = memo(function PortfolioBalanceCard({
 
   return (
     <AppSquircle
-      borderRadius={32}
+      borderRadius={30}
       borderSmoothing={1}
-      backgroundColor="rgba(255, 255, 255, 0.01)"
+      backgroundColor="#202020"
+      borderWidth={1}
+      borderColor="rgba(255, 255, 255, 0.04)"
       style={styles.card}
     >
       {/* Top row: Balance and Percent Change */}
@@ -85,8 +87,6 @@ const styles = StyleSheet.create({
   card: {
     width: "100%",
     height: 164,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.04)",
     paddingHorizontal: 24,
     paddingTop: 16,
     paddingBottom: 16,

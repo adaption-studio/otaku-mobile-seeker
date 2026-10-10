@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { LiquidGlassView } from 'react-native-liquid-glassmorphism';
 
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
@@ -22,7 +23,21 @@ export const TokenActionButtons = memo(function TokenActionButtons({
         onPress={onAskAi}
         style={({ pressed }) => [styles.askAiButton, pressed && styles.buttonPressed]}
       >
-        <AppText style={styles.buttonText}>Ask AI</AppText>
+        <LiquidGlassView
+          variant="clear"
+          intensity={40}
+          blurRadius={14}
+          thickness={0}
+          refraction={false}
+          edgeReflectionStrength={0}
+          rim={false}
+          specular={false}
+          borderRadius={33}
+          tintColor="rgba(255, 255, 255, 0.10)"
+          style={styles.askAiGlass}
+        >
+          <AppText style={styles.buttonText}>Ask AI</AppText>
+        </LiquidGlassView>
       </Pressable>
 
       <Pressable
@@ -47,10 +62,17 @@ const styles = StyleSheet.create({
   askAiButton: {
     flex: 1,
     height: 66,
+  },
+  askAiGlass: {
+    width: '100%',
+    height: 66,
     borderRadius: 33,
-    backgroundColor: '#252525',
+    overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.20)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   tradeButton: {
     flex: 1,
@@ -71,3 +93,4 @@ const styles = StyleSheet.create({
     color: palette.white,
   },
 });
+

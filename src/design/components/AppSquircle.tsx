@@ -1,70 +1,53 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import type { ColorValue, LayoutChangeEvent, StyleProp, ViewStyle } from 'react-native';
+import { SquircleView } from 'expo-squircle-view';
 
-const hasSkia = 'SkiaApi' in globalThis;
-
-type AppSquircleProps = {
+export type AppSquircleProps = {
   borderRadius?: number;
-  backgroundColor?: string;
+  backgroundColor?: ColorValue;
   borderSmoothing?: number;
+  cornerSmoothing?: number;
+  preserveSmoothing?: boolean;
+  borderWidth?: number;
+  borderColor?: ColorValue;
   style?: StyleProp<ViewStyle>;
+  onLayout?: (event: LayoutChangeEvent) => void;
   children?: ReactNode;
 };
 
-let SquircleComponent: React.ComponentType<{
-  borderRadius?: number;
-  backgroundColor?: string;
-  borderSmoothing?: number;
-  style?: StyleProp<ViewStyle>;
-  children?: ReactNode;
-}> | null = null;
-
-if (hasSkia) {
-  try {
-    SquircleComponent = require('react-native-squircle').default;
-  } catch {
-    SquircleComponent = null;
-  }
-}
-
 export function AppSquircle({
   borderRadius = 24,
-  backgroundColor = 'transparent',
-  borderSmoothing = 1,
+  backgroundColor = '#202020',
+  borderSmoothing,
+  cornerSmoothing,
+  preserveSmoothing = false,
+  borderWidth,
+  borderColor,
   style,
+  onLayout,
   children,
 }: AppSquircleProps) {
-  if (SquircleComponent !== null) {
-    const Component = SquircleComponent;
-
-    return (
-      <Component
-        borderRadius={borderRadius}
-        backgroundColor={backgroundColor}
-        borderSmoothing={borderSmoothing}
-        style={style}>
-        {children}
-      </Component>
-    );
-  }
+  const resolvedSmoothing = cornerSmoothing !== undefined
+    ? cornerSmoothing
+    : borderSmoothing !== undefined
+      ? Math.round(borderSmoothing * 100)
+      : 100;
 
   return (
-    <View
-      style={[
-        styles.fallback,
-        {
-          borderRadius,
-          backgroundColor,
-        },
-        style,
-      ]}>
+    <SquircleView
+      borderRadius={borderRadius}
+      backgroundColor={backgroundColor}
+      cornerSmoothing={resolvedSmoothing}
+      preserveSmoothing={preserveSmoothing}
+      borderWidth={borderWidth}
+      borderColor={borderColor}
+      style={style}
+      onLayout={onLayout}
+    >
       {children}
-    </View>
+    </SquircleView>
   );
 }
 
-const styles = StyleSheet.create({
-  fallback: {
-    overflow: 'hidden',
-  },
-});
+export { SquircleView };
+

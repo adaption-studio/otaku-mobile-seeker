@@ -13,15 +13,20 @@ type TokenDescriptionCardProps = {
 export const TokenDescriptionCard = memo(function TokenDescriptionCard({
   description,
 }: TokenDescriptionCardProps) {
-  const lines = description.split('\n');
-  const title = lines[0] ?? 'Description';
-  const body = lines.slice(1).join('\n') || description;
+  const hasMultipleLines = description.includes('\n');
+  const title = hasMultipleLines ? description.split('\n')[0] : 'Description';
+
+  const body = hasMultipleLines
+    ? description.split('\n').slice(1).join('\n')
+    : description;
 
   return (
     <AppSquircle
       borderRadius={24}
       borderSmoothing={1}
-      backgroundColor="rgba(255, 255, 255, 0.02)"
+      backgroundColor="#202020"
+      borderWidth={1}
+      borderColor="rgba(255, 255, 255, 0.06)"
       style={styles.card}
     >
       <View style={styles.content}>
@@ -36,6 +41,10 @@ const styles = StyleSheet.create({
   card: {
     marginHorizontal: 19,
     marginBottom: 16,
+    backgroundColor: '#202020',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 24,
   },
   content: {
     paddingHorizontal: 24,

@@ -100,8 +100,11 @@ src/app/
     (tabs)/
       _layout.tsx          # tab navigator
       portfolio.tsx
-      settings.tsx
-      ...
+      ai.tsx
+      discover.tsx
+      profile.tsx
+    token/
+      [id].tsx             # Token detail sub-page pushed over tabs
   +not-found.tsx
 ```
 
@@ -113,7 +116,7 @@ seeds) — never from secrets.
 - `foundations/` holds framework-agnostic tokens (colors, spacing, radius, fonts,
   typography, motion). Import them directly (no barrel) for tree-shaking.
 - `components/` holds primitives (`AppText`, `AppScreen`, `AppButton`, `AppCard`,
-  `AppToast`). New shared UI goes here, not in features.
+  `AppToast`, `AppSquircle`). New shared UI goes here, not in features.
 - `brand/` holds brand-only visuals (`BrandSplash.tsx`).
 - `useTheme()` returns the semantic color map for the active scheme; read semantic
   keys (`background`, `text`, `tint`), never raw palette values.
@@ -164,12 +167,8 @@ features/<name>/
 - Domain never imports React / React Native.
 - A feature imports from `design`, `config`, `services`, `shared` — never another feature.
 
-Implemented: `onboarding`. Planned: `portfolio`, `wallet`, `activity`, `dapp`,
-`browser`, `trading`, `settings`, `agent`.
-
-> Current gap: the placeholder `(tabs)/portfolio.tsx` and `(tabs)/settings.tsx`
-> contain UI inline. Move them to `features/portfolio/screens` and
-> `features/settings/screens` so routes stay thin.
+Implemented: `onboarding`, `portfolio`, `agent`, `discover`, `profile`, `token-details`. Planned: `wallet`, `activity`, `dapp`,
+`browser`, `trading`.
 
 ## Shared (`src/shared`)
 

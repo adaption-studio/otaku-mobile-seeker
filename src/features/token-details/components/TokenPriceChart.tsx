@@ -1,4 +1,4 @@
-import { Canvas, Circle, Path } from '@shopify/react-native-skia';
+import { Canvas, Circle, Line, Path, RoundedRect } from '@shopify/react-native-skia';
 import { Image } from 'expo-image';
 import { memo, useCallback, useMemo, useState } from 'react';
 import {
@@ -10,15 +10,28 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import type { ChartMode } from '../domain/tokenTypes';
+import type { CandleData, ChartMode } from '../domain/tokenTypes';
 
 const CANDLE_STICK_ICON = require('@/assets/token-details-screen/candle-stick.svg');
+
 const LINE_CHART_ICON = require('@/assets/token-details-screen/line-chart.svg');
 
 type Point = { x: number; y: number };
 
+type CandleItemRender = {
+  x: number;
+  highY: number;
+  lowY: number;
+  bodyY: number;
+  bodyHeight: number;
+  bodyWidth: number;
+  color: string;
+  candle: CandleData;
+};
+
 type TokenPriceChartProps = {
   data: number[];
+  candles?: CandleData[];
   isPositive?: boolean;
   chartMode: ChartMode;
   onToggleChartMode: (mode: ChartMode) => void;
@@ -28,6 +41,7 @@ type TokenPriceChartProps = {
 
 export const TokenPriceChart = memo(function TokenPriceChart({
   data,
+  candles,
   isPositive = true,
   chartMode,
   onToggleChartMode,
@@ -36,8 +50,9 @@ export const TokenPriceChart = memo(function TokenPriceChart({
 }: TokenPriceChartProps) {
   const { width: windowWidth } = useWindowDimensions();
   const initialWidth = Math.max(260, windowWidth - 38);
-  const [dimensions, setDimensions] = useState({ width: initialWidth, height: 110 });
+  const [dimensions, setDimensions] = useState({ width: initialWidth, height: 115 });
   const [activePoint, setActivePoint] = useState<Point | null>(null);
+  const [activeCandleIndex, setActiveCandleIndex] = useState<number | null>(null);
 
   const strokeColor = isPositive ? '#27C840' : '#FF4B4B';
 
@@ -58,7 +73,8 @@ export const TokenPriceChart = memo(function TokenPriceChart({
     }
   }, []);
 
-  const chart = useMemo<{ svgPath: string; points: Point[] } | null>(() => {
+  // 1. Line chart spline path
+  const lineChart = useMemo<{ svgPath: string; points: Point[] } | null>(() => {
     const { width, height } = dimensions;
 
     if (width <= 0 || height <= 0 || !data || data.length < 2) {
@@ -68,7 +84,7 @@ export const TokenPriceChart = memo(function TokenPriceChart({
     const min = Math.min(...data);
     const max = Math.max(...data);
     const range = max - min || 1;
-    const paddingY = 8;
+    const paddingY = 10;
     const usableHeight = height - paddingY * 2;
 
     const points: Point[] = data.map((val, idx) => ({
@@ -96,33 +112,104 @@ export const TokenPriceChart = memo(function TokenPriceChart({
     return { svgPath: d, points };
   }, [data, dimensions]);
 
+  // 2. Candlestick layout calculation
+  const candleChart = useMemo<CandleItemRender[] | null>(() => {
+    if (!candles || candles.length === 0) {
+      return null;
+    }
+
+    const { width, height } = dimensions;
+
+    if (width <= 0 || height <= 0) {
+      return null;
+    }
+
+    const min = Math.min(...candles.map((c) => c.low));
+    const max = Math.max(...candles.map((c) => c.high));
+    const range = max - min || 1;
+    const paddingY = 8;
+    const usableHeight = height - paddingY * 2;
+
+    const count = candles.length;
+    const slotWidth = width / count;
+    const bodyWidth = Math.max(3.2, Math.min(6.5, slotWidth * 0.72));
+
+    return candles.map((c, i) => {
+      const x = i * slotWidth + slotWidth / 2;
+      const highY = height - paddingY - ((c.high - min) / range) * usableHeight;
+      const lowY = height - paddingY - ((c.low - min) / range) * usableHeight;
+
+      const upperVal = Math.max(c.open, c.close);
+      const lowerVal = Math.min(c.open, c.close);
+      const bodyTopY = height - paddingY - ((upperVal - min) / range) * usableHeight;
+      const bodyBottomY = height - paddingY - ((lowerVal - min) / range) * usableHeight;
+      const bodyHeight = Math.max(2.5, bodyBottomY - bodyTopY);
+
+      const isBullish = c.close >= c.open;
+      const color = isBullish ? '#27C840' : '#FF4B4B';
+
+      return {
+        x,
+        highY,
+        lowY,
+        bodyY: bodyTopY,
+        bodyHeight,
+        bodyWidth,
+        color,
+        candle: c,
+      };
+    });
+  }, [candles, dimensions]);
+
+  // Scrub handler
   const updateScrubFromX = useCallback(
     (touchX: number) => {
-      if (!chart || chart.points.length < 2 || !onScrub) {
+      if (!onScrub) {
         return;
       }
 
-      const clampedX = Math.max(0, Math.min(touchX, dimensions.width));
-      const normalizedRatio = clampedX / dimensions.width;
-      const rawIndex = normalizedRatio * (data.length - 1);
-      const lowerIndex = Math.floor(rawIndex);
-      const upperIndex = Math.min(lowerIndex + 1, data.length - 1);
-      const fraction = rawIndex - lowerIndex;
+      if (chartMode === 'candles' && candleChart && candleChart.length > 0) {
+        const clampedX = Math.max(0, Math.min(touchX, dimensions.width));
+        const slotWidth = dimensions.width / candleChart.length;
 
-      const scrubbedValue =
-        data[lowerIndex] + (data[upperIndex] - data[lowerIndex]) * fraction;
+        const index = Math.max(
+          0,
+          Math.min(Math.floor(clampedX / slotWidth), candleChart.length - 1),
+        );
 
-      const pLower = chart.points[lowerIndex];
-      const pUpper = chart.points[upperIndex];
-      const scrubPoint: Point = {
-        x: clampedX,
-        y: pLower.y + (pUpper.y - pLower.y) * fraction,
-      };
+        const item = candleChart[index];
 
-      setActivePoint(scrubPoint);
-      onScrub(scrubbedValue);
+        setActiveCandleIndex(index);
+        setActivePoint({ x: item.x, y: item.bodyY });
+        onScrub(item.candle.close);
+
+        return;
+      }
+
+      if (lineChart && lineChart.points.length >= 2) {
+        const clampedX = Math.max(0, Math.min(touchX, dimensions.width));
+        const normalizedRatio = clampedX / dimensions.width;
+        const rawIndex = normalizedRatio * (data.length - 1);
+        const lowerIndex = Math.floor(rawIndex);
+        const upperIndex = Math.min(lowerIndex + 1, data.length - 1);
+        const fraction = rawIndex - lowerIndex;
+
+        const scrubbedValue =
+          data[lowerIndex] + (data[upperIndex] - data[lowerIndex]) * fraction;
+
+        const pLower = lineChart.points[lowerIndex];
+        const pUpper = lineChart.points[upperIndex];
+
+        const scrubPoint: Point = {
+          x: clampedX,
+          y: pLower.y + (pUpper.y - pLower.y) * fraction,
+        };
+
+        setActivePoint(scrubPoint);
+        onScrub(scrubbedValue);
+      }
     },
-    [chart, data, dimensions.width, onScrub],
+    [chartMode, candleChart, lineChart, data, dimensions.width, onScrub],
   );
 
   const panResponder = useMemo(
@@ -140,10 +227,12 @@ export const TokenPriceChart = memo(function TokenPriceChart({
         },
         onPanResponderRelease: () => {
           setActivePoint(null);
+          setActiveCandleIndex(null);
           onScrubEnd?.();
         },
         onPanResponderTerminate: () => {
           setActivePoint(null);
+          setActiveCandleIndex(null);
           onScrubEnd?.();
         },
         onPanResponderTerminationRequest: () => true,
@@ -154,58 +243,89 @@ export const TokenPriceChart = memo(function TokenPriceChart({
   return (
     <View style={styles.container} onLayout={handleLayout}>
       <View style={styles.chartInteractiveArea} {...panResponder.panHandlers}>
-        {chart && dimensions.width > 0 && (
+        {dimensions.width > 0 && dimensions.height > 0 && (
           <Canvas style={{ width: dimensions.width, height: dimensions.height }}>
-            <Path
-              path={chart.svgPath}
-              color={strokeColor}
-              style="stroke"
-              strokeWidth={2.8}
-              strokeCap="round"
-              strokeJoin="round"
-            />
-            {activePoint && (
+            {chartMode === 'candles' && candleChart ? (
               <>
-                <Circle
-                  cx={activePoint.x}
-                  cy={activePoint.y}
-                  r={8}
-                  color={strokeColor}
-                  opacity={0.3}
-                />
-                <Circle
-                  cx={activePoint.x}
-                  cy={activePoint.y}
-                  r={4.5}
-                  color="#FFFFFF"
-                />
+                {/* Render Candlesticks */}
+                {candleChart.map((c, i) => (
+                  <Line
+                    key={`wick-${i}`}
+                    p1={{ x: c.x, y: c.highY }}
+                    p2={{ x: c.x, y: c.lowY }}
+                    color={c.color}
+                    strokeWidth={1.3}
+                    strokeCap="round"
+                  />
+                ))}
+
+                {candleChart.map((c, i) => (
+                  <RoundedRect
+                    key={`body-${i}`}
+                    x={c.x - c.bodyWidth / 2}
+                    y={c.bodyY}
+                    width={c.bodyWidth}
+                    height={c.bodyHeight}
+                    r={1.5}
+                    color={c.color}
+                  />
+                ))}
+
+                {/* Active scrub candle indicator */}
+                {activeCandleIndex !== null && candleChart[activeCandleIndex] && (
+                  <>
+                    <Line
+                      p1={{ x: candleChart[activeCandleIndex].x, y: 0 }}
+                      p2={{ x: candleChart[activeCandleIndex].x, y: dimensions.height }}
+                      color="rgba(255, 255, 255, 0.15)"
+                      strokeWidth={1}
+                    />
+                    <Circle
+                      cx={candleChart[activeCandleIndex].x}
+                      cy={candleChart[activeCandleIndex].bodyY}
+                      r={4}
+                      color="#FFFFFF"
+                    />
+                  </>
+                )}
               </>
-            )}
+            ) : lineChart ? (
+              <>
+                {/* Render Line Chart */}
+                <Path
+                  path={lineChart.svgPath}
+                  color={strokeColor}
+                  style="stroke"
+                  strokeWidth={2.8}
+                  strokeCap="round"
+                  strokeJoin="round"
+                />
+
+                {activePoint && (
+                  <>
+                    <Circle
+                      cx={activePoint.x}
+                      cy={activePoint.y}
+                      r={8}
+                      color={strokeColor}
+                      opacity={0.3}
+                    />
+                    <Circle
+                      cx={activePoint.x}
+                      cy={activePoint.y}
+                      r={4.5}
+                      color="#FFFFFF"
+                    />
+                  </>
+                )}
+              </>
+            ) : null}
           </Canvas>
         )}
       </View>
 
       {/* Mode toggle overlay: Candlestick vs Line */}
       <View style={styles.modeToggle}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Line chart"
-          onPress={() => onToggleChartMode('line')}
-          style={[
-            styles.modeButton,
-            chartMode === 'line' && styles.modeButtonActive,
-          ]}
-        >
-          <Image
-            source={LINE_CHART_ICON}
-            style={[
-              styles.modeIcon,
-              chartMode === 'line' && styles.modeIconActive,
-            ]}
-            contentFit="contain"
-          />
-        </Pressable>
-
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Candlestick chart"
@@ -224,6 +344,25 @@ export const TokenPriceChart = memo(function TokenPriceChart({
             contentFit="contain"
           />
         </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Line chart"
+          onPress={() => onToggleChartMode('line')}
+          style={[
+            styles.modeButton,
+            chartMode === 'line' && styles.modeButtonActive,
+          ]}
+        >
+          <Image
+            source={LINE_CHART_ICON}
+            style={[
+              styles.modeIcon,
+              chartMode === 'line' && styles.modeIconActive,
+            ]}
+            contentFit="contain"
+          />
+        </Pressable>
       </View>
     </View>
   );
@@ -232,20 +371,20 @@ export const TokenPriceChart = memo(function TokenPriceChart({
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 19,
-    height: 120,
-    marginBottom: 10,
+    height: 125,
+    marginBottom: 8,
     position: 'relative',
     justifyContent: 'center',
   },
   chartInteractiveArea: {
     width: '100%',
-    height: 110,
+    height: 115,
     justifyContent: 'center',
   },
   modeToggle: {
     position: 'absolute',
     right: 19,
-    bottom: -2,
+    bottom: -4,
     width: 72,
     height: 33,
     backgroundColor: 'rgba(255, 255, 255, 0.05)',

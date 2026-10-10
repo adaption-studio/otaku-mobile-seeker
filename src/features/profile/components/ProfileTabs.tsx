@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
@@ -32,20 +33,23 @@ export const ProfileTabs = memo(function ProfileTabs({
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
             onPress={() => onSelectTab(tab.id)}
-            style={({ pressed }) => [
-              styles.tabPill,
-              isActive ? styles.activePill : styles.inactivePill,
-              pressed && styles.pressedPill,
-            ]}
+            style={({ pressed }) => pressed && styles.pressedPill}
           >
-            <AppText
-              style={[
-                styles.tabText,
-                isActive ? styles.activeTabText : styles.inactiveTabText,
-              ]}
+            <AppSquircle
+              borderRadius={16}
+              borderSmoothing={1}
+              backgroundColor={isActive ? palette.white : '#252525'}
+              style={styles.tabPill}
             >
-              {tab.label}
-            </AppText>
+              <AppText
+                style={[
+                  styles.tabText,
+                  isActive ? styles.activeTabText : styles.inactiveTabText,
+                ]}
+              >
+                {tab.label}
+              </AppText>
+            </AppSquircle>
           </Pressable>
         );
       })}
@@ -64,13 +68,6 @@ const styles = StyleSheet.create({
   tabPill: {
     paddingHorizontal: 16,
     paddingVertical: 9,
-    borderRadius: 20,
-  },
-  activePill: {
-    backgroundColor: palette.white,
-  },
-  inactivePill: {
-    backgroundColor: '#252525',
   },
   pressedPill: {
     opacity: 0.8,

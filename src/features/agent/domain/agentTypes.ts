@@ -22,3 +22,29 @@ export type ChatItem = {
 export type AgentTabType = 'agents' | 'chats';
 
 export type AgentFilterType = 'all' | 'active' | 'stopped';
+
+export type AgentCategoryTab = 'assets' | 'activity';
+
+export type AgentTokenHolding = {
+  id: string;
+  name: string;
+  symbol: string;
+  avatar: any;
+  change1hPercent: number;
+  priceUsd: number;
+  marketCapUsd: string;
+};
+
+export type AgentActivityItem = {
+  id: string;
+  type: 'swap' | 'buy' | 'sell' | 'rebalance';
+  description: string;
+  timestamp: string;
+  amountUsd: string;
+  status: 'confirmed' | 'pending';
+};
+
+export type AgentDetailModel = AgentItem & {
+  holdings: AgentTokenHolding[];
+  activities: AgentActivityItem[];
+};

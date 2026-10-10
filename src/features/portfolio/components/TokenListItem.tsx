@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
@@ -31,11 +32,17 @@ export const TokenListItem = memo(function TokenListItem({
       onPress={() => onPress?.(token)}
       style={({ pressed }) => [styles.container, pressed && styles.pressed]}>
       {/* Token Icon (Figma node 442:1318) */}
-      <Image
-        source={token.icon}
-        style={styles.icon}
-        contentFit="cover"
-      />
+      <AppSquircle
+        borderRadius={14}
+        borderSmoothing={1}
+        backgroundColor="rgba(255, 255, 255, 0.05)"
+        style={styles.iconContainer}>
+        <Image
+          source={token.icon}
+          style={styles.icon}
+          contentFit="cover"
+        />
+      </AppSquircle>
 
       {/* Middle: Token Name + Ticker & Timeframe + Change */}
       <View style={styles.middleColumn}>
@@ -79,11 +86,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     gap: 10,
   },
-  icon: {
+  iconContainer: {
     width: 44,
     height: 44,
-    borderRadius: 18,
+    borderRadius: 14,
+    overflow: 'hidden',
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  icon: {
+    width: '100%',
+    height: '100%',
   },
   middleColumn: {
     flex: 1,

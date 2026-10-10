@@ -1,8 +1,6 @@
-import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Vibration } from 'react-native';
+import { Vibration } from 'react-native';
 
-import { useNotification } from '@/shared/providers/NotificationProvider';
 import { profileRepository } from '../data/profileRepository';
 import type {
   CurrencyOption,
@@ -13,9 +11,6 @@ import type {
 } from '../domain/profileTypes';
 
 export function useProfileSettings() {
-  const router = useRouter();
-  const { showSuccess } = useNotification();
-
   const [activeTab, setActiveTab] = useState<ProfileTab>('general');
 
   const [settings, setSettings] = useState<ProfileSettings>(() =>
@@ -96,32 +91,6 @@ export function useProfileSettings() {
     profileRepository.setCompactMode(val);
   }, []);
 
-  const handleLogout = useCallback(() => {
-    Alert.alert(
-      'Log Out',
-      'Are you sure you want to log out of your wallet session?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Log Out',
-          style: 'destructive',
-          onPress: () => {
-            showSuccess('Logged Out', 'Successfully logged out of your wallet session.');
-            router.replace('/(auth)');
-          },
-        },
-      ],
-    );
-  }, [router, showSuccess]);
-
-  const handleGoBack = useCallback(() => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(app)/(tabs)/portfolio');
-    }
-  }, [router]);
-
   return {
     activeTab,
     setActiveTab,
@@ -140,7 +109,5 @@ export function useProfileSettings() {
     setHideSmallBalances,
     setShowMarketCap,
     setCompactMode,
-    handleLogout,
-    handleGoBack,
   };
 }

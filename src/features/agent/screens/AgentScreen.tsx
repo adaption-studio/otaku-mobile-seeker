@@ -1,4 +1,5 @@
 import { LegendList } from '@legendapp/list/react-native';
+import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,15 +30,29 @@ export function AgentScreen() {
     deleteChat,
   } = useAgentScreen();
 
-  const handlePressAgent = useCallback((_agent: AgentItem) => {}, []);
+  const router = useRouter();
 
-  const handlePressChat = useCallback((_chat: ChatItem) => {}, []);
+  const handlePressAgent = useCallback(
+    (agent: AgentItem) => {
+      // SAFETY: Expo Router typegen will register dynamic agent detail route
+      router.push(`/(app)/agent/${agent.id}` as any);
+    },
+    [router],
+  );
+
+  const handlePressChat = useCallback((chat: ChatItem) => {
+    // SAFETY: Expo Router typegen will register dynamic chat detail route
+    router.push(`/(app)/chat/${chat.id}` as any);
+  }, [router]);
 
   const handleFloaterChat = useCallback(() => {
-    setActiveTab('chats');
-  }, [setActiveTab]);
+    // SAFETY: Expo Router typegen will register static chat route
+    router.push('/(app)/chat' as any);
+  }, [router]);
 
-  const handleFloaterDeploy = useCallback(() => {}, []);
+  const handleFloaterDeploy = useCallback(() => {
+    router.push('/(app)/agent/deploy');
+  }, [router]);
 
   const agentKeyExtractor = useCallback((item: AgentItem) => item.id, []);
   const chatKeyExtractor = useCallback((item: ChatItem) => item.id, []);

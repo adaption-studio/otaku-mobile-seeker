@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
@@ -29,15 +30,23 @@ export const PortfolioHeader = memo(function PortfolioHeader({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="User profile"
-          style={({ pressed }) => [styles.profilePill, pressed && styles.pressed]}>
-          <Image
-            source={summary.avatarSource}
-            style={styles.avatar}
-            contentFit="cover"
-          />
-          <AppText style={styles.username} numberOfLines={1}>
-            {summary.username}
-          </AppText>
+          style={({ pressed }) => pressed && styles.pressed}>
+          <AppSquircle
+            borderRadius={24}
+            borderSmoothing={1}
+            backgroundColor="rgba(255, 255, 255, 0.03)"
+            borderWidth={1}
+            borderColor="rgba(255, 255, 255, 0.05)"
+            style={styles.profilePill}>
+            <Image
+              source={summary.avatarSource}
+              style={styles.avatar}
+              contentFit="cover"
+            />
+            <AppText style={styles.username} numberOfLines={1}>
+              {summary.username}
+            </AppText>
+          </AppSquircle>
         </Pressable>
 
         {/* Copy Address Button (Figma node 442:1412) */}
@@ -45,12 +54,20 @@ export const PortfolioHeader = memo(function PortfolioHeader({
           accessibilityRole="button"
           accessibilityLabel="Copy wallet address"
           onPress={onCopyAddress}
-          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-          <Image
-            source={COPY_ICON}
-            style={styles.icon}
-            contentFit="contain"
-          />
+          style={({ pressed }) => pressed && styles.pressed}>
+          <AppSquircle
+            borderRadius={16}
+            borderSmoothing={1}
+            backgroundColor="rgba(255, 255, 255, 0.03)"
+            borderWidth={1}
+            borderColor="rgba(255, 255, 255, 0.05)"
+            style={styles.iconButton}>
+            <Image
+              source={COPY_ICON}
+              style={styles.icon}
+              contentFit="contain"
+            />
+          </AppSquircle>
         </Pressable>
       </View>
 
@@ -59,12 +76,20 @@ export const PortfolioHeader = memo(function PortfolioHeader({
         accessibilityRole="button"
         accessibilityLabel="Transaction history"
         onPress={onPressHistory}
-        style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-        <Image
-          source={HISTORY_ICON}
-          style={styles.icon}
-          contentFit="contain"
-        />
+        style={({ pressed }) => pressed && styles.pressed}>
+        <AppSquircle
+          borderRadius={16}
+          borderSmoothing={1}
+          backgroundColor="rgba(255, 255, 255, 0.03)"
+          borderWidth={1}
+          borderColor="rgba(255, 255, 255, 0.05)"
+          style={styles.iconButton}>
+          <Image
+            source={HISTORY_ICON}
+            style={styles.icon}
+            contentFit="contain"
+          />
+        </AppSquircle>
       </Pressable>
     </View>
   );
@@ -89,13 +114,9 @@ const styles = StyleSheet.create({
     paddingLeft: 7,
     paddingRight: 13,
     paddingVertical: 8,
-    borderRadius: 100,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
   },
   avatar: {
     width: 30,
@@ -111,10 +132,6 @@ const styles = StyleSheet.create({
   iconButton: {
     width: 47,
     height: 47,
-    borderRadius: 100,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
     alignItems: 'center',
     justifyContent: 'center',
   },

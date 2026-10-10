@@ -24,6 +24,13 @@ export type TokenSocials = {
   x?: string;
 };
 
+export type CandleData = {
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+};
+
 export type TokenDetails = {
   id: string;
   name: string;
@@ -33,6 +40,7 @@ export type TokenDetails = {
   changePercent: number;
   changeAmountUsd: number;
   history: Record<TimeframeOption, number[]>;
+  candles?: Record<TimeframeOption, CandleData[]>;
   quickAiReview: string;
   stats: TokenStats;
   description: string;

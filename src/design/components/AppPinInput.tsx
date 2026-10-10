@@ -6,9 +6,9 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { SquircleView } from 'expo-squircle-view';
 
 import { palette } from '@/design/foundations/colors';
-import { Radius } from '@/design/foundations/radius';
 import { Spacing } from '@/design/foundations/spacing';
 
 const BOX_SIZE = 60;
@@ -27,7 +27,7 @@ type AppPinInputProps = {
 };
 
 /**
- * Fixed-length PIN display: one rounded box per digit with a shake on error.
+ * Fixed-length PIN display: one rounded squircle box per digit with a shake on error.
  * Pass `onChange` for keyboard entry; omit it for display-only use driven by
  * `AppPinKeypad`. The app never stores the entered digits here.
  */
@@ -61,12 +61,26 @@ export function AppPinInput({ value, length = 4, error, onChange, autoFocus = tr
         const filled = value.length > index;
         const active = value.length === index;
 
+        const borderColor = error
+          ? palette.brandRedAlt
+          : active
+            ? palette.cream
+            : palette.dotBorder;
+
+        const borderWidth = active ? 2 : 1;
+
         return (
-          <View
+          <SquircleView
             key={index}
-            style={[styles.box, active && styles.boxActive, error ? styles.boxError : null]}>
+            cornerSmoothing={100}
+            preserveSmoothing={true}
+            borderRadius={18}
+            borderWidth={borderWidth}
+            borderColor={borderColor}
+            backgroundColor="transparent"
+            style={styles.box}>
             {filled ? <View style={styles.dot} /> : null}
-          </View>
+          </SquircleView>
         );
       })}
 
@@ -94,19 +108,9 @@ const styles = StyleSheet.create({
   box: {
     width: BOX_SIZE,
     height: BOX_SIZE,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: palette.dotBorder,
-    backgroundColor: 'transparent',
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  boxActive: {
-    borderWidth: 2,
-    borderColor: palette.cream,
-  },
-  boxError: {
-    borderColor: palette.brandRedAlt,
   },
   dot: {
     width: DOT_SIZE,

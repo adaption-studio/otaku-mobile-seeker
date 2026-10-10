@@ -33,6 +33,7 @@ export const TokenDetailsScreen = memo(function TokenDetailsScreen({
     chartMode,
     setChartMode,
     activeHistory,
+    activeCandles,
     currentPrice,
     currentChangePercent,
     currentChangeAmount,
@@ -78,6 +79,7 @@ export const TokenDetailsScreen = memo(function TokenDetailsScreen({
         {/* Dynamic Skia Chart */}
         <TokenPriceChart
           data={activeHistory}
+          candles={activeCandles}
           isPositive={isPositive}
           chartMode={chartMode}
           onToggleChartMode={setChartMode}

@@ -89,7 +89,7 @@ export const PortfolioSubTabs = memo(function PortfolioSubTabs({
           </Animated.View>
         </Pressable>
 
-        {/* Collectables Tab (Figma node 442:1409) */}
+        {/* Collectibles Tab (Figma node 442:1409) */}
         <Pressable
           accessibilityRole="tab"
           accessibilityState={{ selected: !isTokens }}
@@ -98,7 +98,7 @@ export const PortfolioSubTabs = memo(function PortfolioSubTabs({
           style={styles.tabItem}
         >
           <Animated.View style={collectiblesStyle}>
-            <AppText style={styles.tabLabel}>Collectables</AppText>
+            <AppText style={styles.tabLabel}>Collectibles</AppText>
           </Animated.View>
         </Pressable>
       </View>

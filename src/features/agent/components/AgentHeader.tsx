@@ -7,6 +7,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
@@ -103,26 +104,33 @@ export const AgentHeader = memo(function AgentHeader({
           accessibilityRole="button"
           accessibilityLabel={isAgents ? `Filter agents (${filter})` : 'Search chats'}
           onPress={isAgents ? onPressFilter : onPressSearch}
-          style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+          style={({ pressed }) => pressed && styles.pressed}
         >
-          {isAgents ? (
-            <>
+          <AppSquircle
+            borderRadius={16}
+            borderSmoothing={1}
+            backgroundColor="rgba(255, 255, 255, 0.05)"
+            style={styles.actionButton}
+          >
+            {isAgents ? (
+              <>
+                <Image
+                  source={FILTER_ICON}
+                  style={styles.actionIcon}
+                  contentFit="contain"
+                  tintColor={filter !== 'all' ? '#27C840' : 'rgba(255, 255, 255, 0.80)'}
+                />
+                {filter !== 'all' ? <View style={styles.filterDot} /> : null}
+              </>
+            ) : (
               <Image
-                source={FILTER_ICON}
+                source={SEARCH_ICON}
                 style={styles.actionIcon}
                 contentFit="contain"
-                tintColor={filter !== 'all' ? '#27C840' : 'rgba(255, 255, 255, 0.80)'}
+                tintColor={isSearchActive ? '#27C840' : 'rgba(255, 255, 255, 0.80)'}
               />
-              {filter !== 'all' ? <View style={styles.filterDot} /> : null}
-            </>
-          ) : (
-            <Image
-              source={SEARCH_ICON}
-              style={styles.actionIcon}
-              contentFit="contain"
-              tintColor={isSearchActive ? '#27C840' : 'rgba(255, 255, 255, 0.80)'}
-            />
-          )}
+            )}
+          </AppSquircle>
         </Pressable>
       </View>
 
@@ -187,8 +195,6 @@ const styles = StyleSheet.create({
   actionButton: {
     width: 47,
     height: 47,
-    borderRadius: 100,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
