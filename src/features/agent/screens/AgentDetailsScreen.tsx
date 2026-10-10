@@ -1,10 +1,10 @@
 import { LegendList } from '@legendapp/list/react-native';
-import { useRouter } from 'expo-router';
 import { memo, useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
+import { useSafeRouter } from '@/shared/hooks/useSafeRouter';
 import { AgentActionButtons } from '../components/AgentActionButtons';
 import { AgentActivityRow } from '../components/AgentActivityRow';
 import { AgentAssetRow } from '../components/AgentAssetRow';
@@ -26,7 +26,7 @@ type AgentDetailsScreenProps = {
 export const AgentDetailsScreen = memo(function AgentDetailsScreen({
   agentId,
 }: AgentDetailsScreenProps) {
-  const router = useRouter();
+  const router = useSafeRouter();
   const insets = useSafeAreaInsets();
 
   const {

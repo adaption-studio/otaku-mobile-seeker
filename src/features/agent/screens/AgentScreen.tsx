@@ -1,10 +1,10 @@
 import { LegendList } from '@legendapp/list/react-native';
-import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
+import { useSafeRouter } from '@/shared/hooks/useSafeRouter';
 import { AgentCard } from '../components/AgentCard';
 import { AgentFloaters } from '../components/AgentFloaters';
 import { AgentHeader } from '../components/AgentHeader';
@@ -30,7 +30,7 @@ export function AgentScreen() {
     deleteChat,
   } = useAgentScreen();
 
-  const router = useRouter();
+  const router = useSafeRouter();
 
   const handlePressAgent = useCallback(
     (agent: AgentItem) => {

@@ -1576,6 +1576,26 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:**
   - Zero background color recalculations on the UI thread.
 
+### 2026-10-10 — Idempotent Navigation & Request Deduplication Patterns
+- **What / Why:**
+  - Resolved duplicate screen navigation (e.g. tapping an agent card twice pushes duplicate screens onto the navigation stack) and prevented duplicate concurrent requests.
+  - Aligned with Expo and React Native best practices by introducing standard idempotent routing and request throttling.
+- **How:**
+  - Created `src/shared/utils/navigationLock.ts`:
+    - Pure TypeScript lock enforcing `isNavigationAllowed(cooldownMs)` (defaults to 600ms, matching native Android screen transition duration).
+  - Created `src/shared/hooks/useSafeRouter.ts`:
+    - Drop-in replacement for `useRouter` that guards `push`, `navigate`, and `replace` with leading-edge idempotency.
+  - Created `src/shared/hooks/useIdempotentCallback.ts`:
+    - Hook and `createIdempotentHandler` helper with leading-edge execution, double-tap dropping, and in-flight Promise locking to eliminate duplicate concurrent network/RPC requests.
+  - Updated `AgentScreen.tsx` and `AgentDetailsScreen.tsx` to use `useSafeRouter()`.
+  - Added unit test suites `useIdempotentCallback.test.ts` and `useSafeRouter.test.ts`.
+- **Tests:**
+  - `bun test src`: 79 passed across 13 test suites (including 9 new unit tests for idempotency & navigation locks).
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint:fix`: 0 warnings, 0 errors across 210 files.
+- **Performance:**
+  - Zero delay on the first tap (0ms leading-edge execution); drops rapid secondary calls without rendering or re-mounting screens.
+
 ---
 
 ## Native Build
