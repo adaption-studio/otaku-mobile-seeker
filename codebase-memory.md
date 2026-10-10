@@ -1529,6 +1529,53 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:**
   - All 3D rotations and transforms run on the UI thread via Reanimated worklets with Hermes, zero bridge traffic.
 
+### 2026-10-10 — Automatic Face Switching & Mood Transitions
+- **What / Why:**
+  - Enabled dynamic automatic switching between the agent's 3 face expressions/variants (purple: thoughtful smirk & eyebrow, green: excited open smile, pink: playful wink).
+  - Tapping or idling on the screen cycles smoothly through the moods with animated color morphing and feature crossfading.
+- **How:**
+  - Updated `src/features/agent/components/AgentThoughtFace.tsx`:
+    - Added `AGENT_FACE_VARIANTS` cycling array and `autoSwitch` interval (default: 5000ms).
+    - Added smooth color interpolation (`interpolateColor`) from current to next mood color.
+    - Added feature crossfade opacities for eyebrow, winking vs circular eye, and curved vs open smile.
+    - Added immediate mood advance on press in `handlePress`.
+  - Updated `src/features/agent/components/AgentHeroBalance.tsx` to pass `autoSwitchVariants={true}` without forcing static purple.
+  - Updated `src/features/agent/screens/AgentDetailsScreen.tsx` to remove hardcoded `thoughtVariant="purple"`.
+- **Tests:**
+  - Validated syntax and state updates across `src/features/agent/`.
+- **Performance:**
+  - Color transitions and feature crossfades execute using Reanimated worklets on the native thread.
+
+### 2026-10-10 — Fix Reanimated Worklet Warning with Shared Values
+- **What / Why:**
+  - Resolved `[Worklets] Tried to modify key 'current' of an object which has been already passed to a worklet`.
+  - Replaced mutable `useRef` instances (`prevColorRef`, `targetColorRef`) captured by worklets with proper `useSharedValue` instances (`fromColor`, `toColor`).
+- **How:**
+  - In `src/features/agent/components/AgentThoughtFace.tsx`:
+    - Replaced `useRef` with `fromColor = useSharedValue<string>(initialColor)` and `toColor = useSharedValue<string>(initialColor)`.
+    - Directly interpolated between `fromColor.value` and `toColor.value` inside `animatedHeadStyle`.
+    - Removed `useRef` import entirely.
+- **Tests:**
+  - `bun run lint:fix`: 0 warnings, 0 errors across 205 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Eliminates serializable object cloning and object-freeze overhead across the worklet runtime bridge.
+
+### 2026-10-10 — Single Signature Color for Agent Face
+- **What / Why:**
+  - Removed multi-color shifting (purple/green/pink color cycling) and fixed the face disc to a single clean signature color (`#8B5CF6`).
+  - Preserved the rich 3D turning, friendly nodding, dynamic smiling, biological blinking, and expressive facial transitions without changing background colors.
+- **How:**
+  - In `src/features/agent/components/AgentThoughtFace.tsx`:
+    - Removed `fromColor`, `toColor`, and color interpolation logic.
+    - Added `AGENT_FACE_COLOR = '#8B5CF6'` as the single background color.
+    - Face features (raised eyebrow, winking/round eyes, and happy/curved smile) transition on the constant single-color face.
+- **Tests:**
+  - `bun run lint:fix`: 0 warnings, 0 errors across 205 files.
+  - `bun test src`: 70 passed across 11 test suites.
+- **Performance:**
+  - Zero background color recalculations on the UI thread.
+
 ---
 
 ## Native Build

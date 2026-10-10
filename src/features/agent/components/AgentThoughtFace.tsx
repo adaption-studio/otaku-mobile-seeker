@@ -1,4 +1,4 @@
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -11,19 +11,59 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-export type AgentFaceVariant = 'purple' | 'green' | 'pink';
+export type AgentFaceExpression = 'thoughtful' | 'happy' | 'playful';
+
+export type AgentFaceVariant =
+  | 'purple'
+  | 'green'
+  | 'pink'
+  | AgentFaceExpression;
+
+export const AGENT_EXPRESSIONS: AgentFaceExpression[] = [
+  'thoughtful',
+  'happy',
+  'playful',
+];
+
+// Single signature color for the face
+export const AGENT_FACE_COLOR = '#8B5CF6';
 
 export type AgentThoughtFaceProps = {
   onPress: () => void;
   variant?: AgentFaceVariant;
+  color?: string;
+  autoSwitch?: boolean;
+  switchIntervalMs?: number;
   size?: number;
+};
+
+const mapVariantToExpression = (
+  variant?: AgentFaceVariant,
+): AgentFaceExpression => {
+  if (variant === 'green' || variant === 'happy') {
+    return 'happy';
+  }
+
+  if (variant === 'pink' || variant === 'playful') {
+    return 'playful';
+  }
+
+  return 'thoughtful';
 };
 
 export const AgentThoughtFace = memo(function AgentThoughtFace({
   onPress,
-  variant = 'purple',
+  variant,
+  color = AGENT_FACE_COLOR,
+  autoSwitch = true,
+  switchIntervalMs = 5000,
   size = 38,
 }: AgentThoughtFaceProps) {
+  // Active expression state (cycles through thoughtful -> happy -> playful)
+  const [activeExpression, setActiveExpression] = useState<AgentFaceExpression>(
+    () => mapVariantToExpression(variant),
+  );
+
   // Head turn in 3D perspective (yaw: looking left & right)
   const turnY = useSharedValue(0);
 
@@ -47,6 +87,89 @@ export const AgentThoughtFace = memo(function AgentThoughtFace({
   // Interactive touch spring
   const pressScale = useSharedValue(1);
 
+  // Crossfade opacities for distinct facial features on the single-color face
+  const eyebrowOpacity = useSharedValue(
+    mapVariantToExpression(variant) === 'thoughtful' ? 1 : 0,
+  );
+
+  const winkOpacity = useSharedValue(
+    mapVariantToExpression(variant) === 'playful' ? 1 : 0,
+  );
+
+  const regularLeftEyeOpacity = useSharedValue(
+    mapVariantToExpression(variant) === 'playful' ? 0 : 1,
+  );
+
+  const happyMouthOpacity = useSharedValue(
+    mapVariantToExpression(variant) === 'happy' ? 1 : 0,
+  );
+
+  const curvedMouthOpacity = useSharedValue(
+    mapVariantToExpression(variant) === 'happy' ? 0 : 1,
+  );
+
+  // Update activeExpression if controlled variant prop changes
+  useEffect(() => {
+    if (variant) {
+      setActiveExpression(mapVariantToExpression(variant));
+    }
+  }, [variant]);
+
+  // Automatic periodic expression switching
+  useEffect(() => {
+    if (!autoSwitch) {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setActiveExpression((current) => {
+        const currentIndex = AGENT_EXPRESSIONS.indexOf(current);
+
+        const nextIndex = (currentIndex + 1) % AGENT_EXPRESSIONS.length;
+
+        return AGENT_EXPRESSIONS[nextIndex];
+      });
+    }, switchIntervalMs);
+
+    return () => clearInterval(timer);
+  }, [autoSwitch, switchIntervalMs]);
+
+  // Crossfade facial features smoothly when activeExpression changes
+  useEffect(() => {
+    eyebrowOpacity.value = withTiming(
+      activeExpression === 'thoughtful' ? 1 : 0,
+      { duration: 350 },
+    );
+
+    winkOpacity.value = withTiming(
+      activeExpression === 'playful' ? 1 : 0,
+      { duration: 350 },
+    );
+
+    regularLeftEyeOpacity.value = withTiming(
+      activeExpression === 'playful' ? 0 : 1,
+      { duration: 350 },
+    );
+
+    happyMouthOpacity.value = withTiming(
+      activeExpression === 'happy' ? 1 : 0,
+      { duration: 350 },
+    );
+
+    curvedMouthOpacity.value = withTiming(
+      activeExpression === 'happy' ? 0 : 1,
+      { duration: 350 },
+    );
+  }, [
+    activeExpression,
+    eyebrowOpacity,
+    winkOpacity,
+    regularLeftEyeOpacity,
+    happyMouthOpacity,
+    curvedMouthOpacity,
+  ]);
+
+  // Lifelike character animations: blinking, turning, nodding, smiling
   useEffect(() => {
     // 1. Natural eye blinking: periodic blink + occasional quick double-flutter
     eyeScaleY.value = withRepeat(
@@ -247,11 +370,29 @@ export const AgentThoughtFace = memo(function AgentThoughtFace({
     transform: [{ scaleY: eyeScaleY.value }],
   }));
 
-  const animatedEyebrowStyle = useAnimatedStyle(() => ({
+  const animatedEyebrowWrapperStyle = useAnimatedStyle(() => ({
+    opacity: eyebrowOpacity.value,
     transform: [{ translateY: eyebrowLift.value }],
   }));
 
-  const animatedMouthStyle = useAnimatedStyle(() => ({
+  const animatedWinkStyle = useAnimatedStyle(() => ({
+    opacity: winkOpacity.value,
+  }));
+
+  const animatedRegularLeftEyeStyle = useAnimatedStyle(() => ({
+    opacity: regularLeftEyeOpacity.value,
+  }));
+
+  const animatedHappyMouthStyle = useAnimatedStyle(() => ({
+    opacity: happyMouthOpacity.value,
+    transform: [
+      { scaleX: 1 + smileProgress.value * 0.22 },
+      { translateY: -smileProgress.value * 0.8 },
+    ],
+  }));
+
+  const animatedCurvedMouthStyle = useAnimatedStyle(() => ({
+    opacity: curvedMouthOpacity.value,
     transform: [
       { scaleX: 1 + smileProgress.value * 0.22 },
       { translateY: -smileProgress.value * 0.8 },
@@ -260,37 +401,41 @@ export const AgentThoughtFace = memo(function AgentThoughtFace({
 
   const handlePressIn = () => {
     pressScale.value = withSpring(0.9, { damping: 12, stiffness: 220 });
+
     nodX.value = withTiming(16, { duration: 150 });
+
     smileProgress.value = withTiming(1, { duration: 150 });
   };
 
   const handlePressOut = () => {
     pressScale.value = withSpring(1.0, { damping: 10, stiffness: 240 });
+
     nodX.value = withTiming(0, { duration: 200 });
   };
 
-  const baseColor = (() => {
-    switch (variant) {
-      case 'green':
-        return '#00C076';
+  const handlePress = () => {
+    if (autoSwitch) {
+      // Advance to next expression on press as well
+      setActiveExpression((current) => {
+        const currentIndex = AGENT_EXPRESSIONS.indexOf(current);
 
-      case 'pink':
-        return '#EC4899';
+        const nextIndex = (currentIndex + 1) % AGENT_EXPRESSIONS.length;
 
-      case 'purple':
-      default:
-        return '#8B5CF6';
+        return AGENT_EXPRESSIONS[nextIndex];
+      });
     }
-  })();
+
+    onPress();
+  };
 
   const scaleRatio = size / 38;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Agent thoughts"
+      accessibilityLabel={`Agent thought face (${activeExpression})`}
       hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-      onPress={onPress}
+      onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       style={styles.touchArea}
@@ -302,7 +447,7 @@ export const AgentThoughtFace = memo(function AgentThoughtFace({
             width: size,
             height: size,
             borderRadius: size / 2,
-            backgroundColor: baseColor,
+            backgroundColor: color,
           },
           animatedHeadStyle,
         ]}
@@ -314,22 +459,20 @@ export const AgentThoughtFace = memo(function AgentThoughtFace({
             animatedFeaturesStyle,
           ]}
         >
-          {/* Eyebrow for purple variant */}
-          {variant === 'purple' && (
-            <Animated.View
-              style={[
-                styles.eyebrowArc,
-                {
-                  top: 9 * scaleRatio,
-                  left: 10 * scaleRatio,
-                  width: 7 * scaleRatio,
-                  height: 4 * scaleRatio,
-                  borderTopWidth: 2 * scaleRatio,
-                },
-                animatedEyebrowStyle,
-              ]}
-            />
-          )}
+          {/* Eyebrow for thoughtful expression: smoothly fades in/out */}
+          <Animated.View
+            style={[
+              styles.eyebrowArc,
+              {
+                top: 9 * scaleRatio,
+                left: 10 * scaleRatio,
+                width: 7 * scaleRatio,
+                height: 4 * scaleRatio,
+                borderTopWidth: 2 * scaleRatio,
+              },
+              animatedEyebrowWrapperStyle,
+            ]}
+          />
 
           {/* Eyes (natural blinking) */}
           <Animated.View
@@ -342,21 +485,15 @@ export const AgentThoughtFace = memo(function AgentThoughtFace({
               animatedEyesStyle,
             ]}
           >
-            {variant === 'pink' ? (
-              // Pink winking left eye
-              <View
-                style={[
-                  styles.winkEye,
-                  {
-                    width: 6.5 * scaleRatio,
-                    height: 3.5 * scaleRatio,
-                    borderTopWidth: 2 * scaleRatio,
-                  },
-                ]}
-              />
-            ) : (
-              // Standard circular left eye
-              <View
+            {/* Left Eye spot: smoothly crossfades between circular dot and wink */}
+            <View
+              style={{
+                width: 6.5 * scaleRatio,
+                height: 4.5 * scaleRatio,
+                justifyContent: 'center',
+              }}
+            >
+              <Animated.View
                 style={[
                   styles.eyeDot,
                   {
@@ -364,9 +501,23 @@ export const AgentThoughtFace = memo(function AgentThoughtFace({
                     height: 4.5 * scaleRatio,
                     borderRadius: 2.25 * scaleRatio,
                   },
+                  animatedRegularLeftEyeStyle,
                 ]}
               />
-            )}
+
+              <Animated.View
+                style={[
+                  styles.winkEye,
+                  {
+                    position: 'absolute',
+                    width: 6.5 * scaleRatio,
+                    height: 3.5 * scaleRatio,
+                    borderTopWidth: 2 * scaleRatio,
+                  },
+                  animatedWinkStyle,
+                ]}
+              />
+            </View>
 
             {/* Circular right eye */}
             <View
@@ -381,45 +532,43 @@ export const AgentThoughtFace = memo(function AgentThoughtFace({
             />
           </Animated.View>
 
-          {/* Mouth (dynamic realistic smile) */}
-          <Animated.View
+          {/* Mouth: smoothly crossfades between curved smile and happy open smile */}
+          <View
             style={[
               styles.mouthContainer,
               { top: 22 * scaleRatio },
-              animatedMouthStyle,
             ]}
           >
-            {variant === 'green' ? (
-              // Green happy open smile
-              <View
-                style={[
-                  styles.greenOpenSmile,
-                  {
-                    width: 13 * scaleRatio,
-                    height: 6.5 * scaleRatio,
-                    borderBottomLeftRadius: 6 * scaleRatio,
-                    borderBottomRightRadius: 6 * scaleRatio,
-                  },
-                ]}
-              />
-            ) : (
-              // Purple & Pink smooth curved smile
-              <View
-                style={[
-                  styles.curvedSmile,
-                  {
-                    width: 14 * scaleRatio,
-                    height: 7 * scaleRatio,
-                    borderBottomWidth: 2.2 * scaleRatio,
-                    borderLeftWidth: 1.6 * scaleRatio,
-                    borderRightWidth: 1.6 * scaleRatio,
-                    borderBottomLeftRadius: 7 * scaleRatio,
-                    borderBottomRightRadius: 7 * scaleRatio,
-                  },
-                ]}
-              />
-            )}
-          </Animated.View>
+            <Animated.View
+              style={[
+                styles.curvedSmile,
+                {
+                  width: 14 * scaleRatio,
+                  height: 7 * scaleRatio,
+                  borderBottomWidth: 2.2 * scaleRatio,
+                  borderLeftWidth: 1.6 * scaleRatio,
+                  borderRightWidth: 1.6 * scaleRatio,
+                  borderBottomLeftRadius: 7 * scaleRatio,
+                  borderBottomRightRadius: 7 * scaleRatio,
+                },
+                animatedCurvedMouthStyle,
+              ]}
+            />
+
+            <Animated.View
+              style={[
+                styles.greenOpenSmile,
+                {
+                  position: 'absolute',
+                  width: 13 * scaleRatio,
+                  height: 6.5 * scaleRatio,
+                  borderBottomLeftRadius: 6 * scaleRatio,
+                  borderBottomRightRadius: 6 * scaleRatio,
+                },
+                animatedHappyMouthStyle,
+              ]}
+            />
+          </View>
         </Animated.View>
       </Animated.View>
     </Pressable>

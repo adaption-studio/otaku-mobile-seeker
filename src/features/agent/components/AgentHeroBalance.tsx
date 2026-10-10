@@ -12,6 +12,7 @@ type AgentHeroBalanceProps = {
   change24hPercent: number;
   onPressThought?: () => void;
   thoughtVariant?: AgentFaceVariant;
+  autoSwitchVariants?: boolean;
 };
 
 export const AgentHeroBalance = memo(function AgentHeroBalance({
@@ -19,7 +20,8 @@ export const AgentHeroBalance = memo(function AgentHeroBalance({
   change24hUsd,
   change24hPercent,
   onPressThought,
-  thoughtVariant = 'purple',
+  thoughtVariant,
+  autoSwitchVariants = true,
 }: AgentHeroBalanceProps) {
   const isPositive = change24hPercent >= 0;
 
@@ -43,6 +45,7 @@ export const AgentHeroBalance = memo(function AgentHeroBalance({
           <AgentThoughtFace
             onPress={onPressThought}
             variant={thoughtVariant}
+            autoSwitch={autoSwitchVariants}
             size={38}
           />
         )}

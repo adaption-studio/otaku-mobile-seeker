@@ -74,7 +74,6 @@ export const AgentDetailsScreen = memo(function AgentDetailsScreen({
           change24hUsd={agent.change24hUsd}
           change24hPercent={agent.change24hPercent}
           onPressThought={handlePressThought}
-          thoughtVariant="purple"
         />
 
         {/* Wave Line Chart (Figma node 447:2497) */}
