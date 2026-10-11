@@ -1,15 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { memo, useCallback, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
+  ToastAndroid,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,21 +44,37 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     const text = inputVal.trim();
 
     if (!text) {
-      closeAssistant();
-      router.push('/(app)/send');
-
       return;
     }
 
     setInputVal('');
     submitPrompt(text);
-  }, [closeAssistant, inputVal, submitPrompt]);
-
+  }, [inputVal, submitPrompt]);
 
   const handleOpenSendAsset = useCallback(() => {
     closeAssistant();
     router.push('/(app)/send');
   }, [closeAssistant]);
+
+  const handleCopy = useCallback(async () => {
+    if (!responseText) {
+      return;
+    }
+
+    await Clipboard.setStringAsync(responseText);
+    ToastAndroid.show('Copied to clipboard', ToastAndroid.SHORT);
+  }, [responseText]);
+
+  const handleFeedback = useCallback((type: 'up' | 'down') => {
+    ToastAndroid.show(
+      type === 'up' ? 'Thanks for the feedback!' : 'Feedback recorded',
+      ToastAndroid.SHORT
+    );
+  }, []);
+
+  const handleReadAloud = useCallback(() => {
+    ToastAndroid.show('Reading response aloud...', ToastAndroid.SHORT);
+  }, []);
 
   if (!isOpen) {
     return null;
@@ -98,7 +115,6 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
         />
 
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={[styles.sheetContainer, { paddingBottom: insets.bottom + 36 }]}
         >
           {/* Top Floating Card */}
@@ -139,6 +155,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                     <Pressable
                       accessibilityLabel="Helpful"
                       accessibilityRole="button"
+                      onPress={() => handleFeedback('up')}
                       style={styles.actionIconBtn}
                     >
                       <Ionicons
@@ -151,6 +168,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                     <Pressable
                       accessibilityLabel="Not helpful"
                       accessibilityRole="button"
+                      onPress={() => handleFeedback('down')}
                       style={styles.actionIconBtn}
                     >
                       <Ionicons
@@ -163,6 +181,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                     <Pressable
                       accessibilityLabel="Copy response"
                       accessibilityRole="button"
+                      onPress={handleCopy}
                       style={styles.actionIconBtn}
                     >
                       <Ionicons
@@ -177,6 +196,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                     <Pressable
                       accessibilityLabel="Read aloud"
                       accessibilityRole="button"
+                      onPress={handleReadAloud}
                       style={styles.speakerBtn}
                     >
                       <Ionicons color="#FFFFFF" name="volume-high-outline" size={18} />

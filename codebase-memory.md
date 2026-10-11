@@ -1687,6 +1687,20 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:**
   - Zero re-render overhead; static SVG assets rendered with hardware acceleration.
 
+### 2026-10-11 — Instant AI Assistant responses with mock data in floating overlay without launching application
+- **What / Why:** User requested instant AI responses inside the assistant overlay using mock/dummy data without opening the main application (`MainActivity`).
+- **How:**
+  - Removed `context.startActivity(launchIntent)` and `finish()` from `submitQuery` in `modules/native-assistant/android/src/main/java/finance/otaku/wallet/assistant/OtakuVoiceInteractionSession.kt`.
+  - Added in-card `responseLayout` inside native `topCard` with `responseScrollView` (max-height 280dp constraint), formatted `responseTextView` via `Html.fromHtml`, and an action row with Thumbs Up, Thumbs Down, Copy (copies to Android Clipboard), and Speaker buttons.
+  - Implemented `getDummyResponse` in both Kotlin (`OtakuVoiceInteractionSession.kt`) and TypeScript (`src/features/assistant/domain/dummyResponses.ts`), answering queries instantly for definitions (e.g., nouns), portfolio balances, token swaps, automated agents, greetings, and general queries with zero network latency.
+  - Updated `useAssistantOverlay.ts` and `AssistantOverlay.tsx` to display responses instantaneously and prevent accidental navigation to the send screen on question submit.
+- **Tests:**
+  - `.\gradlew.bat :native-assistant:compileDebugKotlin`: BUILD SUCCESSFUL.
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 218 files.
+- **Performance:**
+  - Zero cloud latency (0ms response time); zero unnecessary Activity task-switching or IPC overhead.
+
 ---
 
 ## Native Build

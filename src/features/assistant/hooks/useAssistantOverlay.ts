@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetch as expoFetch } from 'expo/fetch';
 
-import { Env } from '@/config/environment';
 import { DaVoiceAssistantService } from '@/services/assistant/davoiceAssistant';
 import { VoiceAssistantService, type AssistantEventPayload } from '@/services/assistant/voiceAssistant';
+import { getDummyResponse } from '../domain/dummyResponses';
 
 export function useAssistantOverlay() {
   const [isOpen, setIsOpen] = useState(false);
@@ -35,15 +34,18 @@ export function useAssistantOverlay() {
   const openAssistant = useCallback((initialPrompt?: string) => {
     setIsOpen(true);
     setIsMinimized(false);
-    setIsListening(true);
+    setIsListening(false);
 
-    if (initialPrompt) {
-      setUserQuery(initialPrompt);
+    if (initialPrompt && initialPrompt.trim()) {
+      const trimmed = initialPrompt.trim();
+      setUserQuery(trimmed);
+      setResponseText(getDummyResponse(trimmed));
+      setIsGenerating(false);
     }
   }, []);
 
   const submitPrompt = useCallback(
-    async (promptText: string) => {
+    (promptText: string) => {
       const trimmed = promptText.trim();
 
       if (!trimmed) {
@@ -52,60 +54,11 @@ export function useAssistantOverlay() {
 
       setUserQuery(trimmed);
       setIsListening(false);
-      setIsGenerating(true);
-      setResponseText('');
+      setIsGenerating(false);
 
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
-
-      try {
-        const response = await expoFetch(`${Env.apiBaseUrl}/ai/chat`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            messages: [{ role: 'user', content: trimmed }],
-          }),
-          signal: controller.signal,
-        });
-
-        if (!response.ok || !response.body) {
-          throw new Error(`AI error: ${response.status}`);
-        }
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let accumulated = '';
-
-        while (true) {
-          const { done, value } = await reader.read();
-
-          if (done) {
-            break;
-          }
-
-          const chunk = decoder.decode(value, { stream: true });
-          accumulated += chunk;
-          setResponseText(accumulated);
-        }
-      } catch (err: unknown) {
-        const isAbort =
-          err instanceof Error &&
-          (err.name === 'AbortError' || err.message.includes('aborted'));
-
-        if (!isAbort) {
-          // Helpful informative answer about Otaku & Solana Seeker if server is unreachable
-          setResponseText(
-            `### Otaku Assistant\n\nI processed your request: **"${trimmed}"**.\n\n` +
-              `• **Solana Balance**: Ready to inspect on-chain accounts.\n` +
-              `• **Seed Vault**: Custody locked and safe on your Seeker hardware.\n` +
-              `• **Next Steps**: You can ask for portfolio stats, token swaps, or agent trading updates.`
-          );
-        }
-      } finally {
-        setIsGenerating(false);
-      }
+      // Instant dummy response: responds immediately inside the overlay without opening the app
+      const response = getDummyResponse(trimmed);
+      setResponseText(response);
     },
     []
   );
