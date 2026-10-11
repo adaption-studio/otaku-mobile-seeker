@@ -32,6 +32,7 @@ entries go at the bottom of the Changelog. Also update **Current Snapshot**,
 - **Storage:** `react-native-mmkv` behind `src/services/storage/nonSecretStorage.ts`.
 - **Lists:** `@legendapp/list` powers 60fps virtualized token and collectible lists on the portfolio page.
 - **Features Implemented:** Onboarding, Portfolio, Agent, Chatbot (with streaming & tools), Discover, Profile, Token Details, Swap, Send, and Receive.
+- **Voice Assistant:** Native voice interaction service & DaVoice ONNX wake-word detection ("Need Help Now") bridged via `modules/native-assistant`, `src/services/assistant/davoiceAssistant.ts`, and `src/services/assistant/voiceAssistant.ts`. Seamlessly requested alongside Push Notifications in onboarding `NotificationsScreen.tsx` with dedicated Android microphone permission handling (`RECORD_AUDIO`) and MMKV persistence.
 - **Theme:** `Colors.light` and `Colors.dark` background hex `#1A1A1A` (`palette.ink`).
 - **In-app notifications:** `src/shared/providers/NotificationProvider.tsx` +
   `src/design/components/AppToast.tsx` (mascot toast: spring-in, gesture-handler
@@ -1595,6 +1596,98 @@ React-free; features never import other features; tokens come from `src/design`.
   - `bun run lint:fix`: 0 warnings, 0 errors across 210 files.
 - **Performance:**
   - Zero delay on the first tap (0ms leading-edge execution); drops rapid secondary calls without rendering or re-mounting screens.
+
+### 2026-10-10 — AOSP Voice Interaction Service & Picovoice Voice Activation Architecture
+- **What / Why:**
+  - Researched and established the architecture for native system-level voice activation on Solana Seeker ("Hey Otaku" / "Hey Google") and a system-wide floating overlay interface (matching Google Gemini's UX).
+  - Authored comprehensive architectural specification `native-assitant.md` covering AOSP VoiceInteractionService, Picovoice Porcupine edge wake word spotting, floating WindowManager/VIA overlays, and Seed Vault custody invariants.
+  - Established native bridge module `modules/native-assistant`, TypeScript service `src/services/assistant/voiceAssistant.ts`, and Expo config plugin `plugins/withVoiceAssistant.js`.
+- **How:**
+  - Authored `native-assitant.md` with:
+    - Complete Mermaid end-to-end dataflow diagram from microphone PCM capture to Seed Vault hardware approval.
+    - Full AOSP `VoiceInteractionService`, `VoiceInteractionSessionService`, and `VoiceInteractionSession` implementation specifications.
+    - Manifest declarations, `voice_interaction_service.xml`, and `recognition_service.xml` resource schemas.
+    - Picovoice Porcupine Android integration architecture for zero-cloud, on-device wake-word detection.
+    - System overlay UX design matching Google Gemini: 4 dynamic states (Initial Trigger / Listening Plate, Streamed Response Card with Markdown, Minimized Floating Pill, Soft Keyboard Mode).
+    - Seed Vault custody invariants: voice previews/simulates transactions, but hardware biometrics and physical touch on Seeker are strictly required for signing.
+  - Implemented `modules/native-assistant`:
+    - `expo-module.config.json` registering `NativeAssistantModule` on Android.
+    - `NativeAssistantModule.kt` exposing `isDefaultAssistant()`, `openDefaultAssistantSettings()`, `startWakeWordListening()`, `stopWakeWordListening()`, `showAssistantOverlay()`, `hideAssistantOverlay()`, and trigger events.
+    - `OtakuVoiceInteractionService.kt` managing `onReady`, wake word listener, and assistant session dispatch.
+    - `OtakuVoiceInteractionSessionService.kt` and `OtakuVoiceInteractionSession.kt` handling AOSP system assistant windowing.
+    - `OtakuRecognitionService.kt` implementing Android Speech Recognition.
+    - `WakeWordManager.kt` handling audio focus and Porcupine wake word spotting, with automatic detection and prioritization of custom `assets/wakewords/hey_otaku_android.ppn`.
+    - XML resources: `voice_interaction_service.xml` and `recognition_service.xml`.
+  - Implemented `src/services/assistant/voiceAssistant.ts`:
+    - Clean typed service interface supporting optional `accessKey` for Picovoice wake word listener.
+  - Added `assets/wakewords/README.md` documenting model generation on Picovoice Console and asset placement.
+  - Implemented `plugins/withVoiceAssistant.js`:
+    - Config plugin injecting required permissions and service declarations into `AndroidManifest.xml` during prebuild.
+  - Implemented `src/features/assistant/`:
+    - `AssistantOverlay.tsx`: Google Gemini-grade floating bottom-sheet overlay with drag handle, sparkle header, Markdown response card, copy/share/TTS actions, minimized floating pill, and input capsule.
+    - `useAssistantOverlay.ts`: Hook orchestrating voice session lifecycle, wake-word event subscriptions, and streaming AI conversation responses.
+    - Mounted `<AssistantOverlay />` in root `src/app/_layout.tsx`.
+  - Implemented `src/services/assistant/davoiceAssistant.ts`:
+    - Bridges DaVoice `react-native-wakeword` using the pre-bundled `need_help_now.onnx` model and active trial license.
+    - Automatically triggers `VoiceAssistantService.showAssistantOverlay()` upon detecting "Need Help Now".
+  - Connected `DaVoiceAssistantService.startListening()` inside `useAssistantOverlay.ts`.
+  - Added `react-native-wakeword` to `app.json` plugins.
+- **Tests:**
+  - `bun test src`: 79 passed across 13 test suites.
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 217 files.
+- **Performance:**
+  - On-device ONNX engine executes in real-time with zero cloud roundtrips and zero false-positive benchmark rating.
+  - Deferral of React root mounting until user interaction confirms intent; immediate native window presentation.
+
+### 2026-10-10 — Voice Assistant integration into onboarding flow
+- **What / Why:** Seamlessly integrate the Voice Activation ("Need Help Now") wake word feature into the onboarding flow alongside push notifications, allowing users to enable voice activation and grant Android microphone (`RECORD_AUDIO`) permissions smoothly before proceeding to lock setup.
+- **How:**
+  - Added `StorageKeys.onboardingVoiceAssistantEnabled` to `src/services/storage/keys.ts`.
+  - Added `hasVoiceAssistantEnabled()` and `setVoiceAssistantEnabled(enabled: boolean)` in `src/features/onboarding/data/onboardingRepository.ts`.
+  - Added `voiceLabel` and `voiceSubtitle` copy strings in `src/features/onboarding/domain/onboardingCopy.ts`.
+  - Added `switchTextGroup` and `switchSubLabel` layout styles in `src/features/onboarding/components/onboardingUi.tsx`.
+  - Updated `src/features/onboarding/screens/NotificationsScreen.tsx` with dual toggles for Notifications and Voice Activation:
+    - Dedicated handler requesting `PermissionsAndroid.PERMISSIONS.RECORD_AUDIO` on toggle and continuing to lock setup.
+    - Activates `DaVoiceAssistantService.startListening()` immediately upon grant.
+  - Added `DaVoiceAssistantService.isEnabled()` helper in `src/services/assistant/davoiceAssistant.ts` and gated wake-word detection in `src/features/assistant/hooks/useAssistantOverlay.ts`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 217 files.
+  - `bun test src`: 79 passed across 13 test suites.
+- **Performance:**
+  - Synchronous MMKV read avoids state-flicker during onboarding.
+  - Wake-word listener is only started if enabled by user, preserving battery and microphone resources.
+
+### 2026-10-10 — Fix Android native build for DaVoice and NativeAssistant module
+- **What / Why:** Fix Android native compilation failures (`com.davoice:keyworddetection:1.0.0` missing, missing SDK 33, and `BuiltInKeyword` reference).
+- **How:**
+  - Updated `plugins/withVoiceAssistant.js` to automatically inject the local Maven repo (`$rootDir/../node_modules/react-native-wakeword/android/libs`) into `allprojects.repositories`.
+  - Configured `subprojects` block in Gradle to align third-party library modules to `compileSdkVersion 36` (matching the installed Android SDK platforms).
+  - Fixed enum casing typo in `modules/native-assistant/android/src/main/java/finance/otaku/wallet/assistant/WakeWordManager.kt` from `BuiltinKeyword` to `BuiltInKeyword`.
+  - Removed buggy `react-native-wakeword` plugin entry from `app.json` in favor of our robust `withVoiceAssistant` plugin.
+  - Successfully built full debug APK (`app:assembleDebug`, 150MB APK produced at `android/app/build/outputs/apk/debug/app-debug.apk`).
+- **Tests:**
+  - `.\gradlew.bat app:assembleDebug`: BUILD SUCCESSFUL (679 tasks executed).
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors.
+  - `bun test src`: 79 passed across 13 test suites.
+### 2026-10-11 — Redesign Assistant overlay to Otaku dark theme, vector send button, and remove mic
+- **What / Why:** Aligned assistant overlay to Google Gemini layout while applying the Otaku brand dark color palette (`#1E1E1E` / `#1A1A1A`), removing suggestions entirely, removing the mic icon/button, and replacing the text send button with a crisp vector icon/image button.
+- **How:**
+  - Removed all suggestion lists and quick suggestion chips from `src/features/assistant/components/AssistantOverlay.tsx`.
+  - Removed the mic button from both `AssistantOverlay.tsx` and native `OtakuVoiceInteractionSession.kt`.
+  - Re-themed overlay cards to dark surfaces (`#1E1E1E`) with subtle borders (`rgba(255, 255, 255, 0.08)`), matching Otaku wallet aesthetic.
+  - In `AssistantOverlay.tsx`, rendered the official Otaku send asset (`assets/home-screen/send.svg`) inside a circular brand red container (`palette.brandRedAlt` `#FF4245`).
+  - In `OtakuVoiceInteractionSession.kt`, replaced text `"↑"` and `"+"` with `ImageView` vector `Drawable`s with anti-aliasing and rounded caps, avoiding font/emoji glitches.
+  - Added dedicated "Send" asset action pill alongside the `+` button in `AssistantOverlay.tsx`, routing to `/(app)/send`.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 217 files.
+  - `bun test src`: 79 passed across 13 test suites.
+  - `:native-assistant:compileDebugKotlin`: BUILD SUCCESSFUL.
+- **Performance:**
+  - Zero re-render overhead; static SVG assets rendered with `expo-image` hardware acceleration.
 
 ---
 

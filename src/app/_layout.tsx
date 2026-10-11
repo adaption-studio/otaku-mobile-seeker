@@ -7,6 +7,7 @@ import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { BrandSplashOverlay } from '@/design/brand/BrandSplash';
+import { AssistantOverlay } from '@/features/assistant';
 import { AppLockGate } from '@/features/onboarding/components/AppLockGate';
 import { useOnboardingCompleted } from '@/features/onboarding/hooks/useOnboardingCompleted';
 import { configureNotificationHandler } from '@/services/notifications/expoNotifications';
@@ -25,6 +26,7 @@ export default function RootLayout() {
       <ThemeProvider value={DarkTheme}>
         <NotificationProvider>
           <BrandSplashOverlay />
+          <AssistantOverlay />
           {/* System bars unconditionally light (white text/icons) on dark #1A1A1A background */}
           <StatusBar style="light" />
           <NavigationBar style="light" />

@@ -1,0 +1,30 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'finance.otaku.wallet.assistant'
+version = '0.1.0'
+
+android {
+  namespace 'finance.otaku.wallet.assistant'
+
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+
+  lintOptions {
+    abortOnError false
+  }
+
+  androidResources {
+    noCompress 'ppn', 'pv'
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+  implementation 'androidx.activity:activity:1.9.3'
+  implementation 'androidx.core:core-ktx:1.15.0'
+  implementation 'ai.picovoice:porcupine-android:3.0.3'
+}

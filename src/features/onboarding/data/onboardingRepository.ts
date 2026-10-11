@@ -35,6 +35,14 @@ export const onboardingRepository = {
     nonSecretStorage.setBoolean(StorageKeys.onboardingNotificationsEnabled, enabled);
   },
 
+  hasVoiceAssistantEnabled(): boolean {
+    return nonSecretStorage.getBoolean(StorageKeys.onboardingVoiceAssistantEnabled) ?? false;
+  },
+
+  setVoiceAssistantEnabled(enabled: boolean): void {
+    nonSecretStorage.setBoolean(StorageKeys.onboardingVoiceAssistantEnabled, enabled);
+  },
+
   isLockEnabled(): boolean {
     return nonSecretStorage.getBoolean(StorageKeys.lockEnabled) ?? false;
   },

@@ -65,10 +65,12 @@ export const OnboardingCopy = {
     invalid: 'Invalid referral code',
   },
 
-  // Notifications
+  // Notifications & Voice Assistant
   notifications: {
-    title: 'Turn on notifications\nto stay alert all day',
+    title: 'Stay alerted and\nconnected with Otaku',
     label: 'Turn on notifications',
+    voiceLabel: 'Turn on voice activation',
+    voiceSubtitle: 'Say "Need Help Now" to wake Otaku',
     action: 'Continue',
   },
 

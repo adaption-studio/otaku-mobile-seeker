@@ -1,0 +1,159 @@
+package finance.otaku.wallet.assistant
+
+import android.app.role.RoleManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.util.Log
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+
+class NativeAssistantModule : Module() {
+  companion object {
+    private const val TAG = "NativeAssistantModule"
+    private const val EVENT_TRIGGERED = "onAssistantTriggered"
+    private const val EVENT_DISMISSED = "onAssistantDismissed"
+    @Volatile
+    private var instance: NativeAssistantModule? = null
+
+    fun notifyTriggered(triggerSource: String, initialPrompt: String = "") {
+      instance?.sendEvent(EVENT_TRIGGERED, mapOf(
+        "triggerSource" to triggerSource,
+        "initialPrompt" to initialPrompt
+      ))
+    }
+
+    fun notifyDismissed() {
+      instance?.sendEvent(EVENT_DISMISSED, emptyMap<String, Any>())
+    }
+  }
+
+  override fun definition() = ModuleDefinition {
+    Name("NativeAssistant")
+
+    Events(EVENT_TRIGGERED, EVENT_DISMISSED)
+
+    OnCreate {
+      instance = this@NativeAssistantModule
+    }
+
+    OnDestroy {
+      if (instance == this@NativeAssistantModule) {
+        instance = null
+      }
+    }
+
+    AsyncFunction("isDefaultAssistant") { promise: Promise ->
+      val context = appContext.reactContext ?: run {
+        promise.resolve(false)
+        return@AsyncFunction
+      }
+
+      try {
+        val currentService = Settings.Secure.getString(
+          context.contentResolver,
+          "voice_interaction_service"
+        )
+        val isDefault = currentService != null && currentService.contains(context.packageName)
+        promise.resolve(isDefault)
+      } catch (e: Exception) {
+        Log.e(TAG, "Error checking default assistant", e)
+        promise.resolve(false)
+      }
+    }
+
+    AsyncFunction("openDefaultAssistantSettings") { promise: Promise ->
+      val activity = appContext.currentActivity ?: run {
+        promise.reject("E_NO_ACTIVITY", "No foreground activity to launch settings.", null)
+        return@AsyncFunction
+      }
+
+      try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          val roleManager = activity.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+          if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+            val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT)
+            activity.startActivity(intent)
+            promise.resolve(null)
+            return@AsyncFunction
+          }
+        }
+
+        val intent = Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).apply {
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        activity.startActivity(intent)
+        promise.resolve(null)
+      } catch (e: Exception) {
+        Log.e(TAG, "Error opening voice input settings", e)
+        try {
+          val fallback = Intent(Settings.ACTION_SETTINGS).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+          }
+          activity.startActivity(fallback)
+          promise.resolve(null)
+        } catch (err: Exception) {
+          promise.reject("E_INTENT_FAILED", err.message ?: "Failed to open settings", err)
+        }
+      }
+    }
+
+    AsyncFunction("startWakeWordListening") { accessKey: String?, promise: Promise ->
+      val context = appContext.reactContext ?: run {
+        promise.reject("E_NO_CONTEXT", "React context is unavailable.", null)
+        return@AsyncFunction
+      }
+
+      Log.i(TAG, "Starting wake word listening requested.")
+      WakeWordManager.getInstance(context).startListening(accessKey) { keyword ->
+        notifyTriggered("wake_word:$keyword", "")
+      }
+      promise.resolve(true)
+    }
+
+    AsyncFunction("stopWakeWordListening") { promise: Promise ->
+      val context = appContext.reactContext ?: run {
+        promise.resolve(null)
+        return@AsyncFunction
+      }
+
+      WakeWordManager.getInstance(context).stopListening()
+      Log.i(TAG, "Stopping wake word listening requested.")
+      promise.resolve(null)
+    }
+
+    AsyncFunction("showAssistantOverlay") { initialPrompt: String?, promise: Promise ->
+      Log.i(TAG, "Show assistant overlay requested with prompt: $initialPrompt")
+      val service = OtakuVoiceInteractionService.activeInstance
+      if (service != null) {
+        service.triggerAssistantSession()
+      } else {
+        val context = appContext.reactContext
+        if (context != null) {
+          try {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+              flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+              putExtra("initialPrompt", initialPrompt ?: "")
+              putExtra("triggerSource", "wake_word")
+            }
+            if (launchIntent != null) {
+              context.startActivity(launchIntent)
+            }
+          } catch (e: Exception) {
+            Log.e(TAG, "Failed to bring activity to front", e)
+          }
+        }
+        notifyTriggered("in_app", initialPrompt ?: "")
+      }
+      promise.resolve(null)
+    }
+
+    AsyncFunction("hideAssistantOverlay") { promise: Promise ->
+      Log.i(TAG, "Hide assistant overlay requested.")
+      notifyDismissed()
+      promise.resolve(null)
+    }
+  }
+}

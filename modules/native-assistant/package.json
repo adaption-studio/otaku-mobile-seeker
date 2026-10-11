@@ -1,0 +1,7 @@
+{
+  "name": "native-assistant",
+  "version": "0.1.0",
+  "description": "Local Expo module bridging AOSP Voice Interaction Service and Picovoice wake word detection.",
+  "main": "index.ts",
+  "private": true
+}

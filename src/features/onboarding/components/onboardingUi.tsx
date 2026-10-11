@@ -164,4 +164,14 @@ export const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontSize: 14,
   },
+  switchTextGroup: {
+    flex: 1,
+    marginRight: 12,
+  },
+  switchSubLabel: {
+    color: 'rgba(255, 255, 255, 0.45)',
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    marginTop: 2,
+  },
 });

@@ -9,6 +9,7 @@ export const StorageKeys = {
   onboardingCompleted: 'onboarding.completed',
   onboardingReferralCode: 'onboarding.referralCode',
   onboardingNotificationsEnabled: 'onboarding.notificationsEnabled',
+  onboardingVoiceAssistantEnabled: 'onboarding.voiceAssistantEnabled',
   lockEnabled: 'lock.enabled',
   lockMethod: 'lock.method',
   lockPinSet: 'lock.pinSet',
