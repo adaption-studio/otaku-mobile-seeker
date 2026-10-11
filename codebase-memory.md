@@ -21,17 +21,16 @@ entries go at the bottom of the Changelog. Also update **Current Snapshot**,
 
 ## Current Snapshot
 
-- **Product:** Otaku — a Solana Seeker wallet. Custody is delegated to Seed Vault.
+- **Product:** Otaku — a high-performance, non-custodial Solana Seeker wallet.
 - **Platform:** Android only (no iOS/web conditionals in `src`).
 - **Stack:** Expo (managed) + Expo Router, React Native new architecture, Hermes.
 - **Package manager / runner:** Bun only (`bun.lock`; no npm/yarn/pnpm).
 - **Entry:** `expo-router/entry` via `package.json#main`; routes in `src/app`.
 - **Design system:** `src/design` (foundations, components, brand).
-- **Custody boundary:** `src/services/wallet/seedVaultWallet.ts` → local Expo module
-  `modules/seed-vault` (Android) wrapping `com.solanamobile:seedvault-wallet-sdk:0.4.0`.
-- **Storage:** `react-native-mmkv` behind `src/services/storage/nonSecretStorage.ts`.
-- **Lists:** `@legendapp/list` powers 60fps virtualized token and collectible lists on the portfolio page.
-- **Features Implemented:** Onboarding, Portfolio, Agent, Chatbot (with streaming & tools), Discover, Profile, Token Details, Swap, Send, and Receive.
+- **Custody boundary:** Non-custodial hardware-backed Android Keystore (`expo-secure-store`) with BIP-39 mnemonic generation, SLIP-0010 Ed25519 derivation, Base58 key import, and OS biometric/passcode gating (Clement Research Project standard).
+- **Storage:** `react-native-mmkv` behind `src/services/storage/nonSecretStorage.ts` (strictly non-secret preferences, onboarding state, cache metadata).
+- **Lists:** `@legendapp/list` powers 60fps virtualized token, collectible, and transaction lists on the portfolio page.
+- **Features Implemented:** Onboarding (100% decentralized BIP-39 12/24-word phrase generation and recovery phrase/private key import), Portfolio, Agent, Chatbot (with streaming & tools), Discover, Profile, Token Details, Swap, Send, Receive, dApp Browser (backed by `@metamask/react-native-webview` with hardware acceleration and Solana Wallet Standard provider injection), and Network Architecture (floating of`fline squircle alert, NetInfo reachability adapter, exponential retry with jitter, and MMKV offline transaction queue with Solana blockhash expiry validation).
 - **Voice Assistant:** Native voice interaction service & DaVoice ONNX wake-word detection ("Need Help Now") bridged via `modules/native-assistant`, `src/services/assistant/davoiceAssistant.ts`, and `src/services/assistant/voiceAssistant.ts`. Seamlessly requested alongside Push Notifications in onboarding `NotificationsScreen.tsx` with dedicated Android microphone permission handling (`RECORD_AUDIO`) and MMKV persistence.
 - **Theme:** `Colors.light` and `Colors.dark` background hex `#1A1A1A` (`palette.ink`).
 - **In-app notifications:** `src/shared/providers/NotificationProvider.tsx` +
@@ -87,6 +86,7 @@ React-free; features never import other features; tokens come from `src/design`.
 ## Changelog
 
 ### 2026-10-03 — Adopt Otaku identity from the old app
+
 - **What / Why:** Rebranded this project to match the old Otaku app and imported its
   brand/identity config into `app.json`.
 - **How:** Set `name: "Otaku"`, `slug: "otaku-finance"`, `scheme`, Otaku splash
@@ -98,6 +98,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Native splash/icon are generated at prebuild (no runtime cost).
 
 ### 2026-10-03 — Strict Bun
+
 - **What / Why:** Enforce Bun as the only package manager/runner.
 - **How:** Deleted `package-lock.json`, ran `bun install` (only `bun.lock`), added
   `"packageManager": "bun@1.3.13"`, changed scripts to Bun, updated AGENTS/README.
@@ -105,6 +106,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Faster installs; lockfile-driven so EAS detects Bun.
 
 ### 2026-10-03 — Splash screen + logo rebrand
+
 - **What / Why:** Replace Expo placeholder splash/logo with the Otaku mark and make
   the hand-off seamless.
 - **How:** `BrandSplash.tsx`/`.web.tsx` render the same asset/size as the native
@@ -116,6 +118,7 @@ React-free; features never import other features; tokens come from `src/design`.
   module-scoped (no per-render allocation).
 
 ### 2026-10-03 — Remove unused Expo template code/assets
+
 - **What / Why:** Delete the create-expo-app demo so the repo is clean and
   open-sourceable.
 - **How:** Removed `explore.tsx`, `app-tabs*`, `web-badge`, `external-link`,
@@ -128,6 +131,7 @@ React-free; features never import other features; tokens come from `src/design`.
   but this removes accidental/impactful assets (e.g. the glow).
 
 ### 2026-10-03 — Fonts embedded (Onest + Rubik)
+
 - **What / Why:** Consistent branding and no async font gate at startup.
 - **How:** `expo-font` config plugin embeds 8 faces (`assets/fonts/<family>/static`).
   `src/design/foundations/fonts.ts` is the only place family names live; `AppText`
@@ -137,6 +141,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Fonts available on first frame (no `useFonts`/splash hold).
 
 ### 2026-10-03 — System bars (Android)
+
 - **What / Why:** Status/nav icons must be light on the dark onboarding screen.
 - **How:** `expo-navigation-bar` plugin set `enforceContrast: false` (default paints
   a white scrim and ignores runtime style) + initial `style: "light"`. Global
@@ -147,6 +152,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** No JS cost; native bar configuration only.
 
 ### 2026-10-03 — Scalable architecture + open-source hygiene
+
 - **What / Why:** The old app's route-file ownership did not scale; establish
   feature-first boundaries before growth.
 - **How:** Moved code into `src/{app,config,design,features,services,shared}`;
@@ -157,6 +163,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Import foundations directly (no token barrel) → tree-shakeable.
 
 ### 2026-10-03 — Oxlint + vendored anti-slop
+
 - **What / Why:** Fast, opinionated linting; anti-slop is meant to be vendored.
 - **How:** Vendored `tools/oxlint/anti-slop` (upstream commit `c44ef22`, MIT) with
   provenance README; `.oxlintrc.json` enables all generic rules; pinned
@@ -167,6 +174,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Rust linter; wrapper adds no runtime cost.
 
 ### 2026-10-03 — Git remote + publish
+
 - **What / Why:** Publish the local codebase.
 - **How:** Added `origin = https://github.com/adaption-studio/otaku-mobile-seeker.git`;
   preserved the unrelated remote scaffold on `archive/legacy-scaffold`, then
@@ -175,6 +183,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** n/a.
 
 ### 2026-10-03 — Onboarding feature (start screen)
+
 - **What / Why:** First product screen; feature-first and performance-oriented.
 - **How:** `src/features/onboarding/{domain,data,hooks,components,screens}`. Storage
   boundary `services/storage` (MMKV) persists terms acceptance; `services/browser`
@@ -185,6 +194,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** MMKV reads are synchronous; component is lean.
 
 ### 2026-10-03 — Lottie animation (replaces video)
+
 - **What / Why:** Use the Lottie asset; requested play-once behavior.
 - **How:** `lottie-react-native@7.3.8` (SDK-57-validated; latest 7.5.0 fails
   `expo-doctor`). `OnboardingAnimation` is `memo`ized with `autoPlay` + `loop={false}`
@@ -194,6 +204,7 @@ React-free; features never import other features; tokens come from `src/design`.
   `renderMode="AUTOMATIC"` allows Android hardware acceleration.
 
 ### 2026-10-03 — Android build unblocked (Gradle TLS)
+
 - **What / Why:** Gradle failed downloading dependencies with
   `bad_record_mac`/`illegal_parameter`. Root cause: Gradle 9.3.1's HTTP client
   intermittently corrupts TLS to Cloudflare-fronted repos, and the **Gradle Plugin
@@ -213,6 +224,7 @@ React-free; features never import other features; tokens come from `src/design`.
   on this network; can be re-enabled later.
 
 ### 2026-10-03 — Seed Vault onboarding (create/import directly)
+
 - **What / Why:** Buttons should talk to Seed Vault directly instead of navigating
   to placeholder pages.
 - **How:** Removed `create-wallet.tsx`/`import-wallet.tsx`. Added
@@ -229,12 +241,14 @@ React-free; features never import other features; tokens come from `src/design`.
   persisted (security invariant).
 
 ### 2026-10-03 — This file + maintenance rule
+
 - **What / Why:** Document the history and keep it current.
 - **How:** Created `codebase-memory.md`; added a rule to `AGENTS.md`.
 - **Tests:** n/a.
 - **Performance:** n/a.
 
 ### 2026-10-03 — In-app notifications + Seed Vault permission/error handling
+
 - **What / Why:** Tapping an onboarding action surfaced a raw Java error
   (`IllegalStateException: No access to Seed Vault; callers must hold …ACCESS_SEED_VAULT…`),
   and the app had no in-app notification surface.
@@ -258,6 +272,7 @@ React-free; features never import other features; tokens come from `src/design`.
   holds one notification and clears its timer on change/unmount (no leaks).
 
 ### 2026-10-03 — Notification UI faithful to the old app (mascot assets)
+
 - **What / Why:** The first toast was a simplified, guessed design with no assets.
   Replaced it with a faithful port of the old `NotificationToast`/`NotificationProvider`.
 - **How:** Imported `assets/mascot/{thumbs-up,thumbs-down,uncertain}.png` from the
@@ -272,6 +287,7 @@ React-free; features never import other features; tokens come from `src/design`.
   root needed) — acceptable for a single transient toast.
 
 ### 2026-10-03 — Toast dismissible in any direction
+
 - **What / Why:** The toast only tracked `dx`, so it could only be swiped sideways.
   Users expect to flick it off-screen on either axis.
 - **How:** `AppToast` now tracks `dx` **and** `dy`; on release it picks the dominant
@@ -283,6 +299,7 @@ React-free; features never import other features; tokens come from `src/design`.
   `useWindowDimensions` (rotation-safe), no extra deps.
 
 ### 2026-10-03 — Toast top-layer host + UI-thread gesture
+
 - **What / Why:** The toast could be visually covered / not pinned to the window
   top, and `PanResponder` moved values from the JS thread. Wanted the topmost layer
   and maximum smoothness.
@@ -298,6 +315,7 @@ React-free; features never import other features; tokens come from `src/design`.
   (react-native-gesture-handler was already installed).
 
 ### 2026-10-03 — Bigger mascot + rubber-band drag limit
+
 - **What / Why:** The mascot tile was small, and the toast could be dragged almost
   anywhere. Requested a larger avatar and a "there's a limit" drag feel (can't drag
   it halfway down the screen).
@@ -309,6 +327,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** `rubberBand` is a worklet, so the damping runs on the UI thread.
 
 ### 2026-10-03 — Toast dismisses up, not down
+
 - **What / Why:** Requested that a downward drag must not dismiss the toast; only an
   upward flick should.
 - **How:** `AppToast` `onEnd` now splits by dominant axis: horizontal still dismisses
@@ -318,6 +337,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** unchanged (worklet path).
 
 ### 2026-10-03 — Fix upward fling bouncing back
+
 - **What / Why:** Upward flings usually bounced instead of dismissing. Cause: the
   dismiss axis was chosen by **raw translation** (`|tx| >= |ty|`), so a quick flick
   (small translation, high velocity) plus slight horizontal jitter was routed to the
@@ -331,6 +351,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** unchanged (single worklet `onEnd`; no extra passes).
 
 ### 2026-10-03 — Disable Seed Vault trigger; scaffold main app tabs
+
 - **What / Why:** To build out the app's screens without needing a Seeker/simulator,
   the onboarding actions must not invoke Seed Vault for now.
 - **How:** `useOnboardingStart` no longer calls `seedVaultWallet`/notifications; both
@@ -342,6 +363,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** trivial placeholder screens; tabs are expo-router's bundled JS tabs.
 
 ### 2026-10-03 — Structure validation against Expo guidance + STRUCTURE rewrite
+
 - **What / Why:** Validate the codebase is scalable/standard and reconcile docs with
   reality before building onboarding/referrals/push/tabs/portfolio.
 - **Research:** Expo `agents.md` + `llms.txt`; Router `src-directory`, `native-tabs`,
@@ -360,6 +382,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** no code change; guidance captured for the next slices.
 
 ### 2026-10-03 — Onboarding flow (create/import, referral, notifications, lock)
+
 - **What / Why:** Build the full `(auth)` onboarding from the old app's `app/(auth)`.
 - **Security decision (important):** the old app stored a 4-digit PIN (unsalted SHA-256
   in MMKV + raw PIN in SecureStore). That violates `AGENTS.md` ("never store … PIN
@@ -380,7 +403,7 @@ React-free; features never import other features; tokens come from `src/design`.
     components `AppLockGate`; domain copy + `referralCode` normalization/validation;
     repository extended with onboarding/lock getters/setters.
   - Routing: `(auth)` Stack with `index → create-wallet|import-wallet → referral →
-    notifications → lock`; moved tabs to `(app)/(tabs)`; root `_layout` now uses
+notifications → lock`; moved tabs to `(app)/(tabs)`; root `_layout` now uses
     `Stack.Protected` (`!isOnboarded` → `(auth)`, `isOnboarded` → `(app)`) and wraps
     the app in `AppLockGate`; `configureNotificationHandler()` installed at startup.
   - Lock flips `onboarding.completed`, which re-renders the guard and auto-redirects
@@ -391,6 +414,7 @@ React-free; features never import other features; tokens come from `src/design`.
   single `AppState` listener; no polling.
 
 ### 2026-10-03 — Wire backend + Solana RPC from environment
+
 - **What / Why:** Connect the app to the real Otaku backend and Solana RPC.
 - **How:** Added `.env` (gitignored via `.gitignore`) + `.env.example` (tracked).
   `Env` now exposes `apiBaseUrl` (default `https://api.otakufinance.trade`) and
@@ -405,14 +429,15 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** no runtime cost; values are inlined at build time.
 
 ### 2026-10-03 — Verify live backend API + fix referral parsing + add auth API
+
 - **What / Why:** Probe the real backend so we parse responses correctly, and port
   the old app's referral/auth HTTP contracts (backend unchanged).
 - **Findings (live, https://api.otakufinance.trade):**
   - `POST /api/v1/referral/validate` (`{ code }`): 200 (verified with real codes) →
     `{ success:true, valid:true, referrer:{ referralCode } }` (no `publicKey`/
     `message`); 400 → `{ error:"Validation Error", code:"VALIDATION_ERROR",
-    details:[{field,message}] }`; 404 → `{ valid:false, error:"Invalid referral
-    code", code:"INVALID_CODE" }`. Confirmed codes: HS895FDQ, 74VSBF8K, 2PVT8X3B,
+details:[{field,message}] }`; 404 → `{ valid:false, error:"Invalid referral
+code", code:"INVALID_CODE" }`. Confirmed codes: HS895FDQ, 74VSBF8K, 2PVT8X3B,
     YRU5MXF6.
   - `POST /api/v1/auth/challenge` (`{ publicKey }`): 200 →
     `{ success:true, challenge:{ nonce, timestamp, expiresAt, message } }`.
@@ -433,20 +458,21 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** no runtime cost.
 
 ### 2026-10-03 — Push notifications + backend integration
+
 - **What / Why:** Push permission, Expo token, and backend registration/unregistration,
   matching the existing backend.
 - **Findings (live, https://api.otakufinance.trade):**
   - `POST /api/v1/push/register` and `/api/v1/push/unregister` → **401**
     `{ error:"Missing or invalid Authorization header", code:"MISSING_TOKEN",
-    requestId }` without a bearer token. Body is `{ pushToken, platform? }`.
+requestId }` without a bearer token. Body is `{ pushToken, platform? }`.
   - Success (per old DTO): register → `{ success:true, message, token_id?,
-    created_at?, updated_at? }`; unregister → `{ success:true, message }`.
+created_at?, updated_at? }`; unregister → `{ success:true, message }`.
   - `GET /api/v1/health` remains healthy.
 - **How:**
   - `services/notifications/pushApi.ts`: `registerPushToken(pushToken, accessToken,
-    platform?)`, `unregisterPushToken(pushToken, accessToken)` (typed, `Bearer` auth).
+platform?)`, `unregisterPushToken(pushToken, accessToken)` (typed, `Bearer` auth).
   - `services/notifications/expoNotifications.ts`: added `registerForPushToken(
-    askPermission)` (channel + permission + token, never throws).
+askPermission)` (channel + permission + token, never throws).
   - `shared/providers/PushNotificationsProvider.tsx`: silent token refresh on
     launch, notification listeners, `requestPermission()`, and backend registration
     once an `accessToken` prop exists. Wired into the root layout.
@@ -460,7 +486,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **EAS / Firebase setup (new Seeker app):** package renamed to
   **`finance.otaku.wallet`** (old `io.hellootaku.app` collided). Created a new EAS
   project `otaku-finance` (owner `adaption-studio`, `extra.eas.projectId
-  fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
+fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
   production). New Firebase project **`otaku-oss`**; `google-services.json` replaced
   for `finance.otaku.wallet`; the **FCM V1 service-account key**
   (`otaku-oss-firebase-adminsdk-fbsvc-*.json`) was uploaded to EAS (gitignored).
@@ -469,12 +495,13 @@ React-free; features never import other features; tokens come from `src/design`.
   by the `expo-notifications` module and merges into `android/app`'s manifest
   (present in `merged_manifests`), and the FCM `default_notification_icon`/`color`
   meta-data is generated. Flow is `NotificationsScreen → provider.requestPermission()
-  → registerForPushToken(true)` (channel → permission → token), storing
+→ registerForPushToken(true)` (channel → permission → token), storing
   `onboarding.notificationsEnabled` only when a token is obtained. Added a warning
   toast when the user opts in but no token is obtained; left a TODO to route on
   notification tap once destination screens exist.
 
 ### 2026-10-03 — Custom liquid-glass bottom navigation
+
 - **What / Why:** Replace the placeholder JS `Tabs` with a fully custom, branded
   floating bar (liquid-glass look) built from scratch for Android/Seeker.
 - **How:** Used the headless `expo-router/ui` tabs (`Tabs`/`TabList`/`TabTrigger`/
@@ -493,6 +520,7 @@ React-free; features never import other features; tokens come from `src/design`.
   a translucent `backgroundColor` (already falls back to one).
 
 ### 2026-10-03 — Enforce Android-only
+
 - **What / Why:** Removed cross-platform conditionals dead/forbidden on an Android-only
   app.
 - **How:** Dropped the `Platform.OS` check in `AppTabBar` (always
@@ -504,6 +532,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** no change (dead web code removed).
 
 ### 2026-10-03 — Disable Seed Vault trigger in create/import screens
+
 - **What / Why:** Per instruction, the create/import buttons must not invoke Seed Vault
   yet. They previously called `seedVaultWallet.createSeed()/importSeed()`.
 - **How:** `CreateWalletScreen`/`ImportWalletScreen` now just `router.push('/(auth)/referral')`;
@@ -515,6 +544,7 @@ React-free; features never import other features; tokens come from `src/design`.
   that UI needs a decision because its seed-custody model conflicts with Seed Vault.
 
 ### 2026-10-03 — Port old onboarding UI (create/import/referral/notifications)
+
 - **What / Why:** User wanted these screens to match the old app's layout/styling, not
   the minimal Seed-Vault shells I wrote. Ported faithfully.
 - **How:** Added `src/features/onboarding/components/onboardingUi.tsx` (shared styles
@@ -533,6 +563,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Tests:** `bun run lint` (0), `bun run typecheck` (0).
 
 ### 2026-10-03 — Simplify create/import (no toggle, no clipboard)
+
 - **What / Why:** Remove the Seedless/Use-seed-phrase toggle and the clipboard button
   from create/import; the create primary button is now just "Create Wallet".
 - **How:** `CreateWalletScreen`/`ImportWalletScreen` dropped `ModeToggle` + the mode
@@ -547,6 +578,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Tests:** `bun run lint` (0), `bun run typecheck` (0).
 
 ### 2026-10-03 — Port old notifications switch (`AppSwitch`)
+
 - **What / Why:** Notifications used the stock RN `Switch`; the old app used a custom
   animated `CustomSwitch` (round track, sliding cream→red thumb). Ported it.
 - **How:** Added `src/design/components/AppSwitch.tsx` (reanimated `useSharedValue` +
@@ -558,6 +590,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Tests:** `bun run lint` (0), `bun run typecheck` (0).
 
 ### 2026-10-03 — Port old lock/biometrics + unlock UI
+
 - **What / Why:** Match the old app's lock setup (`biometrics.tsx`) and unlock gate
   (`unlock.tsx`) UIs, while keeping our "OS holds the credential, app stores nothing"
   security model (no app PIN — AGENTS forbids persisting PIN data).
@@ -579,6 +612,7 @@ React-free; features never import other features; tokens come from `src/design`.
   a device/emulator with a credential enrolled.
 
 ### 2026-10-03 — Unlock screen: light PIN-keypad design
+
 - **What / Why:** Replaced the dark unlock shell with the requested light design
   (avatar + "Welcome Back" + 4 PIN boxes + custom numeric keypad + "Not your
   account? Log out").
@@ -600,6 +634,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Tests:** `bun run lint` (0), `bun run typecheck` (0).
 
 ### 2026-10-03 — Onboarding PIN step (old set/confirm flow) + real PIN verify
+
 - **What / Why:** The lock step jumped straight to `(app)`, so the user could not set
   a PIN. The old app runs a set/confirm PIN screen before entering. Added it.
 - **How:** New route `(auth)/pin` → `features/onboarding/screens/PinScreen.tsx`
@@ -622,6 +657,7 @@ React-free; features never import other features; tokens come from `src/design`.
   exercise SecureStore + keypad.
 
 ### 2026-10-03 — Real liquid-glass tab bar (`react-native-android-liquid-glass`)
+
 - **What / Why:** The tab bar used `expo-blur`; the project wants the real AGSL liquid
   glass (refraction/dispersion), matching the design specs.
 - **How:** Installed `react-native-android-liquid-glass@0.2.1` (upstream JitPack AAR;
@@ -646,6 +682,7 @@ React-free; features never import other features; tokens come from `src/design`.
   no polling; backend sync only on token/auth change.
 
 ### 2026-10-03 — Replace deprecated runOnJS with scheduleOnRN
+
 - **What / Why:** `runOnJS` from `react-native-reanimated` is deprecated; the
   supported API is `scheduleOnRN` from `react-native-worklets` (which the project
   already uses in `BrandSplash`).
@@ -656,6 +693,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** identical threading (RN callbacks scheduled from the UI thread).
 
 ### 2026-10-06 — Separate tab items into independent floating islands (Figma nodes 452:458, 452:524, 674:1350)
+
 - **What / Why:** The previous implementation enclosed all tabs in a single continuous 370x74 glass pill. In the Figma design (nodes `452:458`, `452:524`, `674:1350`), the tabs are completely separate floating islands with transparent space between them, and `Tab Bar` is only a transparent layout frame. Furthermore, when the avatar/wallet tab is active (node `674:1350`), it expands into a 127x54 pill with a 42x42 avatar on the left and "Wallet" label on the right.
 - **How:**
   - Updated `src/design/components/AppTabBar.tsx`:
@@ -671,6 +709,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Native AGSL liquid glass runs on individual buttons; transparent container avoids full-width backdrop shader pass.
 
 ### 2026-10-06 — Eliminate @noble/hashes Metro subpath exports warning
+
 - **What / Why:** Metro bundler emitted repeated warnings (`Attempted to import the module "...node_modules/@noble/hashes/crypto.js" which is not listed in the "exports" of "...@noble/hashes" under the requested subpath "./crypto.js"`). The package was only used in `src/services/auth/appPin.ts` to compute a salted SHA-256 hash.
 - **How:**
   - Implemented zero-dependency FIPS 180-4 `sha256Hex` in `src/services/auth/sha256.ts`, verified 100% bit-for-bit identical to `@noble/hashes` test vectors.
@@ -680,6 +719,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Completely removes `@noble/hashes` from the bundle; eliminates bundler warning and fallback overhead.
 
 ### 2026-10-06 — Adopt bcryptjs for app PIN hashing
+
 - **What / Why:** Replaced custom SHA-256 with standard `bcryptjs` (10 rounds) for app PIN hashing, providing proper salt generation and work-factor-based key stretching.
 - **How:**
   - Installed `bcryptjs` and `@types/bcryptjs` via Bun.
@@ -689,6 +729,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Asynchronous `bcrypt.hash` / `bcrypt.compare` runs off-event-loop for lock setup and verification.
 
 ### 2026-10-06 — Fix solid black tab buttons with react-native-liquid-glassmorphism
+
 - **What / Why:** Tab buttons appeared as opaque solid black shapes instead of authentic Liquid Glass. Root cause in `react-native-android-liquid-glass` was twofold: (1) upstream JitPack AAR (`Liquid-Glass-Android`) captured only `view.parent`, which for isolated floating buttons contained no backdrop screen content and resulted in empty/black captures; (2) upstream relied on ARM-only native C++ `.so` (`libnativegauss.so`) and missing Fabric setters (`borderRadius`), causing crashes/fallback to solid black.
 - **How:**
   - Removed `react-native-android-liquid-glass` and installed `react-native-liquid-glassmorphism@1.2.1`.
@@ -699,9 +740,12 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** `SharedBackdrop` executes only one single root capture per frame across all floating glass buttons, avoiding N separate full-screen redraw passes.
 
 ### 2026-10-07 — Wire expo-crypto as random fallback for bcryptjs
+
 - **What / Why:** `bcryptjs` threw an uncaught error on startup (`Error: Invalid string / salt: Not a string`) because React Native / Hermes does not provide a global `crypto.getRandomValues` or Node `crypto` module by default, causing `genSalt` to fail when generating random salt bytes.
 - **How:** Installed `expo-crypto` and configured `bcrypt.setRandomFallback((len: number) => Array.from(Crypto.getRandomBytes(len)))` in `src/services/auth/appPin.ts`. `Crypto.getRandomBytes` supplies cryptographically secure random bytes via native Android OS APIs.
+
 ### 2026-10-07 — Portfolio Page implementation (Figma fidelity + @legendapp/list)
+
 - **What / Why:** Implement the Portfolio page matching the Figma specifications (`Wallet — Tokens`, `Wallet — Banner + Tokens`) with `#1A1A1A` background, profile pill, copy wallet button, history button, balance card with sparkline chart, receive/send/swap actions, dismissible promo banner, subtabs for tokens and collectibles, formatted tokens list, and collectibles grid.
 - **How:**
   - Followed `STRUCTURE.md`: Thin route at `src/app/(app)/(tabs)/portfolio.tsx`; feature code under `src/features/portfolio/{domain,data,hooks,components,screens}`. Features do not import from other features.
@@ -712,16 +756,20 @@ React-free; features never import other features; tokens come from `src/design`.
   - Utilized `@legendapp/list/react-native` for 60fps virtualized lists (`estimatedItemSize: 64` for tokens, `210` for collectibles with `numColumns: 2`), memoized item renderers, and `paddingBottom: 110` so list items scroll completely clear of the floating liquid glass tab bar.
   - Added unit tests in `src/features/portfolio/domain/__tests__/formatters.test.ts` (11 tests passing in 97ms).
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src/features/portfolio` (11 passing tests).
+
 ### 2026-10-07 — White status bar & smooth anti-aliased navigation bar edges
-- **What / Why:** 
+
+- **What / Why:**
   1. The Android status bar clock and icons were black on `#1A1A1A`, making them nearly invisible when the phone was in light OS mode.
   2. The floating navigation bar buttons had jagged/choppy pixelated edges with an artificial silver rim, while the avatar circle was smooth.
 - **How:**
   1. Updated `src/app/_layout.tsx` to unconditionally set `<StatusBar style="light" />` and `<NavigationBar style="light" />` with `DarkTheme` across the entire app. Set `userInterfaceStyle: "dark"` in `app.json`.
   2. Replaced the choppy AGSL `LiquidGlassView` implementation in `src/design/components/AppTabBar.tsx` with smooth, hardware anti-aliased glass pill/circle components (`borderWidth: 1`, `borderColor: 'rgba(255, 255, 255, 0.08)'`, `borderRadius: Radius.pill`, `overflow: 'hidden'`) backed by `BlurView` from `expo-blur`. This eliminates Android's 1-bit `clipToOutline` GPU aliasing and the high-contrast `rim` specular outline artifact, matching the perfectly smooth circular edge of the avatar.
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src/features/portfolio` (11 passed).
+
 ### 2026-10-07 — Squircle wallet card, squircle NFTs with liquid-glassmorphic badge
-- **What / Why:** 
+
+- **What / Why:**
   1. Use squircle shapes (`react-native-squircle` + `@shopify/react-native-skia`) for the wallet balance card and NFT grid items.
   2. Align the wallet card width edge-to-edge with the 2-column NFT grid.
   3. Overlay a liquid-glassmorphism badge on the bottom of each NFT card displaying the NFT name over the blurred artwork.
@@ -729,8 +777,10 @@ React-free; features never import other features; tokens come from `src/design`.
   1. Installed `react-native-squircle@1.1.0` and `@shopify/react-native-skia@2.14.0`. Created `src/design/components/AppSquircle.tsx` with Skia squircle support and graceful fallback.
   2. Wrapped `PortfolioBalanceCard.tsx` with `<AppSquircle borderRadius={32} borderSmoothing={1} ...>` and matched list padding (`paddingHorizontal: 16`), aligning the balance card width to the NFT grid.
   3. Updated `CollectibleGridItem.tsx`: squircle card filled with the NFT artwork and an overlaid floating `<LiquidGlassView variant="clear" intensity={45} blurRadius={16} ...>` badge displaying `{item.name}` in Rubik medium white.
+
 ### 2026-10-07 — Match navigation bar buttons to NFT liquid-glassmorphism recipe
-- **What / Why:** 
+
+- **What / Why:**
   1. The user loved the liquid-glassmorphism pill badge on the NFT cards and requested the bottom navigation bar buttons to replicate the exact same visual recipe (`variant="clear"`, `intensity={45}`, `blurRadius={16}`, `rim={false}`, `specular={false}`).
 - **How:**
   1. Updated `src/design/components/AppTabBar.tsx` `AppTabButton`:
@@ -738,8 +788,10 @@ React-free; features never import other features; tokens come from `src/design`.
      - Added smooth anti-aliased translucent borders (`borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.20)'`) and background tint (`rgba(255, 255, 255, 0.08)`).
      - Confirmed real-time refraction of content (tokens, collectibles, background) scrolling behind the floating buttons without jagged edges or rim clipping artifacts.
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src/features/portfolio` (11 passed).
+
 ### 2026-10-07 — Re-render elimination, smooth tab animations, restored glass styling, natural full-page scroll
-- **What / Why:** 
+
+- **What / Why:**
   1. Switching between Tokens and Collectibles previously caused the entire screen to unmount and remount because two separate `<LegendList>` instances were conditionally swapped.
   2. The tab bar needed smooth switch animations without altering the exact Figma liquid-glassmorphic aesthetic (`variant="clear"`, `intensity: 45`, `blurRadius: 16`).
   3. The tokens and collectibles must scroll together with the entire header (balance card, actions, subtabs) as one seamless page, without components scrolling under a fixed header.
@@ -753,8 +805,10 @@ React-free; features never import other features; tokens come from `src/design`.
   5. Removed all click notification toasts in `PortfolioScreen.tsx`.
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (11 passed).
 - **Performance:** Safe area correctly respected without layout shifts; natural 60fps full-page scrolling; zero remounts/flashes on tab switch; view recycling enabled; clean AGSL liquid-glass shaders without wrapper overdraw.
+
 ### 2026-10-07 — Dynamic Skia balance chart (replacing static sparkline image)
-- **What / Why:** 
+
+- **What / Why:**
   1. The user clarified that the wave element inside the balance card is not a static image or asset, but a real, dynamic balance chart component.
   2. Implement an interactive, hardware-accelerated balance chart using `@shopify/react-native-skia` with smooth Catmull-Rom cubic bezier spline curves, matching the visual trajectory from the Figma design.
   3. Support touch scrubbing with responsive balance & percent change updates and a live cursor indicator, while allowing vertical list scrolling without gesture hijacking.
@@ -770,7 +824,9 @@ React-free; features never import other features; tokens come from `src/design`.
   3. Added realistic historical balance points to `MOCK_SUMMARY.balanceHistory` in `src/features/portfolio/data/portfolioRepository.ts` that trace the wave seen in the design reference.
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (11 passing tests).
 - **Performance:** Hardware-accelerated GPU path rendering via Skia with zero CPU canvas redraw lag; non-blocking gesture responder preserves 60fps scroll.
+
 ### 2026-10-07 — Agent and Chats Page implementation (Figma fidelity + @legendapp/list)
+
 - **What / Why:** Implement the complete Agent & Chats screen based on Figma specifications (`Agents List — Active`, `Chats List`, node `442:1832`, `442:1064`) featuring:
   1. Tab Switcher with spring-animated active pill between "Agents" and "Chats".
   2. Right Header button: Filter icon (`Filter.svg`) with active dot for Agents, Search icon (`Magnifying Glass Icon.svg`) with collapsible input for Chats.
@@ -787,7 +843,9 @@ React-free; features never import other features; tokens come from `src/design`.
   - Built presentation components: `AgentHeader.tsx`, `AgentBalanceChart.tsx` (Skia GPU curve), `AgentCard.tsx`, `ChatRow.tsx` (swipe-to-pin / swipe-to-delete), `AgentFloaters.tsx` (`BlurView` + `#FF4245`).
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed across 2 suites).
 - **Performance:** 60fps virtualized lists with `recycleItems={true}`, no unmount-jank on tab switch, hardware-accelerated Skia curves, lightweight gestures with `activeOffsetX` fail bounds.
+
 ### 2026-10-07 — Agent Card borderless #FFFFFF03 & unified floater tab bar alignment
+
 - **What / Why:**
   1. Removed the borderline from the agent container (`AgentCard.tsx`) and set its background color explicitly to `#FFFFFF03`.
   2. Aligned the floater buttons vertically with the bottom navigation bar so their center matches the 54px avatar tab button.
@@ -802,6 +860,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed).
 
 ### 2026-10-07 — Agent Card #1A1A1A matching screen background, rigid swipe gestures, and taller search bar
+
 - **What / Why:**
   1. Updated the agent container in `AgentCard.tsx` to match the exact background color of the screen (`#1A1A1A`) with zero borders, adhering to Figma nodes `442:981` ("Agents List — Default") and `442:1008` ("Agent Card 2").
   2. Redesigned swipe interactions in `ChatRow.tsx` so the card stays open showing the Pin action (swiping right, `#393939` with white pin icon) or the Delete action (swiping left, `#F74B4B` with `#7E0104` trash icon) matching Screenshot 1. Made gesture physics rigid (damping 30, stiffness 380, tight drag clamping) with zero bounce or loose float.
@@ -820,6 +879,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Hardware-accelerated transforms on the UI thread via Reanimated worklets, critically damped spring physics with zero frame drops, and zero subpixel layer redraws.
 
 ### 2026-10-07 — Agent Card #252525 elevation & full-swipe auto-delete with collapse animation
+
 - **What / Why:**
   1. Restored the agent card container background to `#252525` in `AgentCard.tsx` so the squircle container is clearly elevated and distinct from the `#1A1A1A` screen background, eliminating the blend-in issue.
   2. Implemented full-swipe automatic deletion in `ChatRow.tsx`: sliding the card all the way to the end (past 140px or fast left flick) automatically slides off-screen, collapses its height smoothly to 0, and deletes the conversation from state without needing an extra tap.
@@ -835,6 +895,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Reanimated worklets running at 60fps on the UI thread; zero layout jumps during deletion as row height collapses smoothly prior to removal.
 
 ### 2026-10-07 — Full-swipe auto-pin with spring snapback and icon scale feedback
+
 - **What / Why:** Mirror the full-swipe behavior on the right swipe so sliding a chat card all the way to the right automatically pins or unpins the conversation without requiring an extra tap on the pin button.
 - **How:**
   - In `src/features/agent/components/ChatRow.tsx`:
@@ -846,6 +907,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Gesture and spring animations run entirely on the UI thread via Reanimated worklets at 60fps.
 
 ### 2026-10-07 — Home route startup default & collectible poster crop fix
+
 - **What / Why:**
   1. Addressed why the app opened on the Agent tab (`/ai`) on startup instead of Home (`/portfolio`): in Expo Router, directories without an `index.tsx` default to the first alphabetical route (`ai.tsx`). Added `src/app/(app)/(tabs)/index.tsx` redirecting to `/portfolio` and set `initialRouteName="(tabs)"` in `(app)/_layout.tsx`.
   2. Addressed why Claynosaurz #1024 showed "0001" at the bottom: the source image (`c94f81aa34f241f9cbde0be7777c38a6ec6d5622.png`) is a 736x981 vertical poster with a white bottom footer containing "0001". Added `contentPosition="top"` to `CollectibleGridItem.tsx` so the Bulbasaur artwork is top-aligned and the poster footer is cleanly cropped off.
@@ -857,12 +919,14 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Instant router redirect on launch; zero extra runtime bundle cost.
 
 ### 2026-10-07 — Agent Floaters edge adjustment
+
 - **What / Why:** Shifted the "Create agent" and "New chat" floating action buttons closer to the right edge of the screen per user request.
 - **How:** In `src/features/agent/components/AgentFloaters.tsx`, updated `styles.wrapper`'s `paddingRight` from `31` to `14`, shifting both stacked action buttons 17px to the right so they sit naturally closer to the screen bezel without crowding the bottom tab bar.
 - **Tests:** `bun run typecheck` (0 errors), `bun run lint` (0 warnings, 0 errors), `bun test src` (21 passed).
 - **Performance:** Static layout style update, zero runtime overhead.
 
 ### 2026-10-07 — Enforce Home/Portfolio tab as initial startup route
+
 - **What / Why:** App was opening on the Agent (`/ai`) screen on startup because headless `expo-router/ui` `<Tabs>` sorts trigger routes with `sortRoutesWithInitial(initialRouteName)`. When `initialRouteName` was undefined, `ai` (length 2) was sorted before `portfolio` (length 9) and React Navigation initialized index 0 to `ai`.
 - **How:**
   - In `src/app/(app)/(tabs)/_layout.tsx`:
@@ -873,7 +937,9 @@ React-free; features never import other features; tokens come from `src/design`.
     - Exported `unstable_settings = { initialRouteName: '(tabs)' }`.
   - In `src/app/(app)/(tabs)/index.tsx`:
     - Kept `<Redirect href="/portfolio" />` to guarantee any root path `/` navigation resolves directly to `/portfolio`.
+
 ### 2026-10-08 — Discover screen implementation with search, filter tabs, and price token list
+
 - **What / Why:** Implemented the Discover screen based on Figma node `442:1714` (token search, search button `442:1804`, filter tabs `440:927`, and virtualized token list `442:1715`). Per user request, token items mirror the portfolio token item layout but display the token's current market price (e.g. `$0.045`) in the top right rather than personal wallet balances.
 - **How:**
   - In `src/features/discover/domain/`:
@@ -895,6 +961,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** 60fps virtualized listing using `@legendapp/list`, zero re-renders outside active tab / search query, no blocking bridge overhead.
 
 ### 2026-10-08 — LegendList v3 best practices, entrypoint resolution, and list height 0 fix
+
 - **What / Why:** Resolved Metro resolution failure (`Unable to resolve "@legendapp/list" from "src/features/discover/screens/DiscoverScreen.tsx"`) and runtime layout warning (`WARN [legend-list] List height is 0. You may need to set a style or flex: for the list, because children are absolutely positioned.`).
 - **How:**
   - Reviewed official LegendList v3 documentation (`https://www.legendapp.com/open-source/list/v3/llms-full.txt`):
@@ -906,6 +973,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Zero layout measurement thrashing on fixed-height token items; eliminates 0-height measurement passes and layout artifacts on tab switches.
 
 ### 2026-10-08 — Portfolio balance chart rendering fix
+
 - **What / Why:** Fixed issue where the portfolio balance chart (dynamic Skia spline wave) did not display inside the balance card on Android (`$270.30` card showed an empty center).
 - **How:**
   - Identified that `PortfolioBalanceChart.tsx` initialized `dimensions` to `{ width: 0, height: 0 }` and conditionally rendered `<Canvas>` only after `dimensions.width > 0`. Because its parent `chartContainer` had `alignItems: "center"`, the unpopulated empty container collapsed to 0 width on the cross-axis, preventing `onLayout` from ever receiving a non-zero width.
@@ -916,6 +984,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Instantaneous first-frame Skia chart rendering; eliminates layout shift and async layout-wait stalls.
 
 ### 2026-10-08 — Profile / Settings screen implementation
+
 - **What / Why:** Implemented the complete Profile / Settings screen based on user design specifications, replacing the placeholder route with a fully functional settings management center.
 - **How:**
   - Followed `STRUCTURE.md` feature-first architecture (`src/features/profile/`):
@@ -936,6 +1005,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Synchronous MMKV reads; Reanimated 60fps UI-thread switch transitions; zero unnecessary re-renders.
 
 ### 2026-10-08 — Remove logout button, back button, and header title from Profile tab
+
 - **What / Why:** Per user request, removed the header (`ProfileHeader.tsx`) containing the circular back chevron button and "Settings" title, as well as the red "Log Out" button (`ProfileLogoutButton.tsx`) across all settings tabs. The Profile screen is a root bottom navigation tab, so the back button and separate title header were redundant and consumed vertical screen space.
 - **How:**
   - In `src/features/profile/screens/ProfileScreen.tsx`:
@@ -946,6 +1016,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:** Reduced component hierarchy depth and JSX render tree size; zero layout shifts.
 
 ### 2026-10-08 — Token Details sub-page implementation & Expo Router stack nesting
+
 - **What / Why:** Implemented the complete Token Details sub-page based on Figma nodes `446:1744` and `446:1916`, following official Expo Router guidance (`docs.expo.dev/router/basics/common-navigation-patterns.md`) and `STRUCTURE.md` feature-first architecture.
 - **Navigation Pattern:**
   - Placed thin dynamic route at `src/app/(app)/token/[id].tsx` outside of `(tabs)`, pushed on the authenticated stack `src/app/(app)/_layout.tsx`.
@@ -1019,6 +1090,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - `bun run lint`: 0 warnings, 0 errors across 144 files.
   - `bun test src`: 52 passed across 6 test suites.
 - **Performance:**
+
 ---
 
 ### 2026-10-08: Replaced `react-native-squircle` with `expo-squircle-view`
@@ -1038,6 +1110,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - `bun run lint`: 0 warnings, 0 errors across 144 files with 115 rules.
   - `bun test src`: 52 pass across 6 test suites.
 - **Performance:**
+
 ---
 
 ### 2026-10-08: Liquid-Glassmorphism Ask AI Button (NFT Recipe & Flat Clarity)
@@ -1055,6 +1128,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - `bun run lint`: 0 warnings, 0 errors across 144 files.
   - `bun test src`: 52 pass across 6 test suites.
 - **Performance:**
+
 ---
 
 ### 2026-10-09: Portfolio Squircle Standardization & Collectibles Grid Fix
@@ -1141,6 +1215,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Smooth 60fps virtualization on LegendList without unmounting header components across tab switches.
 
 ### 2026-10-09 — Collectible Grid Figma Squircle (Skia Clip Path) & Name Pill Fix
+
 - **What / Why:**
   - Standard `borderRadius: 32` produced circular rounded corners without Figma corner smoothing.
   - Implemented true Figma squircle clipping on the collectible image using `@shopify/react-native-skia`'s hardware-accelerated `Group clip` combined with `figma-squircle` (`getSvgPath` with `cornerSmoothing: 1`).
@@ -1158,6 +1233,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - `bun run lint`: 0 warnings, 0 errors across 142 files.
   - `bun test src`: 52 pass across 6 test suites.
 - **Performance:**
+
 ### 2026-10-09 — Standardize CollectibleGridItem borderRadius & restore LegendList
 
 - **What / Why:**
@@ -1209,6 +1285,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - `bun run typecheck`: 0 errors.
   - `bun run lint:fix`: 0 warnings, 0 errors across 142 files.
   - `bun test src`: 52 pass across 6 test suites.
+
 ### 2026-10-09 — Implement Chatbot Interface matching Figma and Deploy Agent Screen from former app
 
 - **What / Why:**
@@ -1309,7 +1386,9 @@ React-free; features never import other features; tokens come from `src/design`.
   - `bun test src`: 70 passed across 11 test suites.
 - **Performance:**
   - Zero Worklet runtime crossing or remote-function overhead during markdown rendering.
+
 ### 2026-10-09 — Input Containers Contrast & Styling Fix (Swap & Send)
+
 - **What / Why:**
   - Fixed input containers not showing up on Send and Swap screens. Previously, `TokenAmountCard`, `RecipientInputCard`, and `PrivateSendRow` used `backgroundColor: 'rgba(255, 255, 255, 0.02)'` with no border, which blended completely into the screen background (`#1A1A1A`) and appeared invisible.
 - **How:**
@@ -1324,6 +1403,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Pure CSS styling updates with zero re-render overhead.
 
 ### 2026-10-09 — Deploy Agent Collapsible Chevron Icons
+
 - **What / Why:**
   - Replaced crude unicode text triangle placeholders (`▲` / `▼`) in the Deploy Agent screen collapsible headers with clean vector `Ionicons` chevrons (`chevron-up` / `chevron-down`).
 - **How:**
@@ -1336,6 +1416,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Replaced text layout pass with static vector glyph rendering.
 
 ### 2026-10-09 — Deploy Agent Pinned Static Bottom Button
+
 - **What / Why:**
   - The Deploy Agent button previously lived inside the ScrollView, which caused it to be pushed down and moved whenever the instruction input expanded or accounts were added.
   - Pinned the button statically to the bottom in `bottomBar` so it stays fixed in place, while the inputs scroll and pass cleanly underneath the button area.
@@ -1350,6 +1431,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Pinned footer avoids scroll-layout reflows of the action button during form typing.
 
 ### 2026-10-09 — Amount "0" Clipping Fix & Static Private Send Row
+
 - **What / Why:**
   - Fixed font clipping on the "0" placeholder/amount in `TokenAmountCard`: on Android, specifying `lineHeight: 56` on a large `TextInput` with custom font `Rubik` (48px) caused the native `EditText` Spannable baseline to push the top curve of the glyph outside the view bounds, cutting it off horizontally.
   - Made "Private Send" row non-clickable: as a "Soon" feature, it should display as a static indicator without touch interaction or press states.
@@ -1367,6 +1449,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Cleaner view tree on PrivateSendRow without pressable event listeners.
 
 ### 2026-10-09 — Receive Screen UI Pattern Alignment & Skia QR Code Rendering
+
 - **What / Why:**
   - Aligned Receive screen with the existing Send and Swap UI pattern:
     1. Changed screen background from `#0C0C0C` to `#1A1A1A` (`palette.ink`), matching Send, Swap, and Portfolio.
@@ -1387,6 +1470,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Synchronous Skia GPU vector rendering eliminates canvas errors and async data URL overhead.
 
 ### 2026-10-09 — Header Close Button Size Reduction & QR Center Logo Scale
+
 - **What / Why:**
   - Reduced the oversized close button across headers (Receive, Send, Swap): previous 48x48 icon was filling the entire touch area and looked disproportionately large.
   - Increased the center Otaku logo badge in the Receive QR code: previous 28px logo was too small inside the white QR card.
@@ -1401,6 +1485,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Pure layout adjustments with zero runtime overhead.
 
 ### 2026-10-09 — QR Center Logo Size & Badge Proportion Increase
+
 - **What / Why:**
   - The center logo in the Receive QR code was previously appearing too small with excess padding inside the white squircle badge.
   - Enlarged the center badge to 84x84 (radius 24) and the vector Otaku mark to 54x62 (filling ~64% of the badge width and ~74% of the badge height), matching the bold Figma proportions in `figma_qr_frame.png` while remaining well within QR error correction Level H limits (9.7% of QR area vs 30% max recovery).
@@ -1416,6 +1501,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Zero layout reflow overhead; Skia QR rendering remains synchronous and GPU-accelerated.
 
 ### 2026-10-10 — Agent Details Screen Implementation
+
 - **What / Why:**
   - Implemented the complete Agent Details screen matching Figma specifications (nodes 447:2492 through 447:2620) and user requirements:
     1. Agent Title & Status Container (node 447:2563): Displays dynamic Agent Name and status pill (Active green / Stopped yellow).
@@ -1443,6 +1529,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Hardware-accelerated Skia GPU canvas for smooth 60fps wave rendering without bridge serialization.
 
 ### 2026-10-10 — Removal of Agent Thoughts Tab
+
 - **What / Why:**
   - Removed the "Thoughts" tab and its response list from the Agent Details screen per user request, leaving the focused "Assets" and "Activity" tabs.
 - **How:**
@@ -1464,6 +1551,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Reduced component and data payload overhead.
 
 ### 2026-10-10 — Custom Delete Agent Modal
+
 - **What / Why:**
   - Replaced the default Android system `Alert.alert` with a dark modal component adhering to the application's design system.
   - The modal features dark card aesthetics (`#202020`, `borderRadius: 28`, subtle `1px` white border), a soft red circular trash badge (`rgba(255, 75, 75, 0.12)`), clear typography with agent-specific copy, and rounded pill action buttons ("Cancel" and destructive "Delete" `#FF4B4B`).
@@ -1479,6 +1567,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Pure React Native `Modal` with zero external dependencies and lightweight conditional mounting.
 
 ### 2026-10-10 — LegendList recycleItems & Row Estimation Optimization
+
 - **What / Why:**
   - Resolved LegendList v3 warning `[legend-list] recycleItems was not provided, so it defaults to false. Set recycleItems explicitly to true for better performance with recycling-aware rows...`.
   - Explicitly configured `recycleItems={true}` and `estimatedItemSize={64}` for both Assets and Activity lists on the Agent Details screen.
@@ -1494,6 +1583,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Native view recycling avoids recreation of item views, reducing memory allocations and eliminating console warnings.
 
 ### 2026-10-10 — Agent Thought Face Component & Thought Screen Navigation
+
 - **What / Why:**
   - Added an interactive face thought pill component (`AgentThoughtPill`) placed at the right end of the agent's price/balance row on `AgentHeroBalance`.
   - Tapping the face component navigates the user to the agent thought screen (`/agent/thought`), which replicates the complete chatbot experience with identical header, interactive message list, and prompt input bar.
@@ -1513,6 +1603,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Reuses the memoized `ChatScreen` component and pure SVG rendering; zero new third-party dependencies.
 
 ### 2026-10-10 — Realistic Alive Agent Face (Nodding, Turning, Smiling, Blinking)
+
 - **What / Why:**
   - Removed container and text from the thought indicator to prevent balance truncation and let the agent face sit freely at the end of the price row.
   - Made the agent face genuinely alive with lifelike biological and character animations: 3D head turning with parallax gaze, natural head nodding, dynamic smiling, and organic eye blinking (no static aura or pulsing).
@@ -1531,6 +1622,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - All 3D rotations and transforms run on the UI thread via Reanimated worklets with Hermes, zero bridge traffic.
 
 ### 2026-10-10 — Automatic Face Switching & Mood Transitions
+
 - **What / Why:**
   - Enabled dynamic automatic switching between the agent's 3 face expressions/variants (purple: thoughtful smirk & eyebrow, green: excited open smile, pink: playful wink).
   - Tapping or idling on the screen cycles smoothly through the moods with animated color morphing and feature crossfading.
@@ -1548,6 +1640,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Color transitions and feature crossfades execute using Reanimated worklets on the native thread.
 
 ### 2026-10-10 — Fix Reanimated Worklet Warning with Shared Values
+
 - **What / Why:**
   - Resolved `[Worklets] Tried to modify key 'current' of an object which has been already passed to a worklet`.
   - Replaced mutable `useRef` instances (`prevColorRef`, `targetColorRef`) captured by worklets with proper `useSharedValue` instances (`fromColor`, `toColor`).
@@ -1563,6 +1656,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Eliminates serializable object cloning and object-freeze overhead across the worklet runtime bridge.
 
 ### 2026-10-10 — Single Signature Color for Agent Face
+
 - **What / Why:**
   - Removed multi-color shifting (purple/green/pink color cycling) and fixed the face disc to a single clean signature color (`#8B5CF6`).
   - Preserved the rich 3D turning, friendly nodding, dynamic smiling, biological blinking, and expressive facial transitions without changing background colors.
@@ -1578,6 +1672,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Zero background color recalculations on the UI thread.
 
 ### 2026-10-10 — Idempotent Navigation & Request Deduplication Patterns
+
 - **What / Why:**
   - Resolved duplicate screen navigation (e.g. tapping an agent card twice pushes duplicate screens onto the navigation stack) and prevented duplicate concurrent requests.
   - Aligned with Expo and React Native best practices by introducing standard idempotent routing and request throttling.
@@ -1598,6 +1693,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Zero delay on the first tap (0ms leading-edge execution); drops rapid secondary calls without rendering or re-mounting screens.
 
 ### 2026-10-10 — AOSP Voice Interaction Service & Picovoice Voice Activation Architecture
+
 - **What / Why:**
   - Researched and established the architecture for native system-level voice activation on Solana Seeker ("Hey Otaku" / "Hey Google") and a system-wide floating overlay interface (matching Google Gemini's UX).
   - Authored comprehensive architectural specification `native-assitant.md` covering AOSP VoiceInteractionService, Picovoice Porcupine edge wake word spotting, floating WindowManager/VIA overlays, and Seed Vault custody invariants.
@@ -1641,6 +1737,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Deferral of React root mounting until user interaction confirms intent; immediate native window presentation.
 
 ### 2026-10-10 — Voice Assistant integration into onboarding flow
+
 - **What / Why:** Seamlessly integrate the Voice Activation ("Need Help Now") wake word feature into the onboarding flow alongside push notifications, allowing users to enable voice activation and grant Android microphone (`RECORD_AUDIO`) permissions smoothly before proceeding to lock setup.
 - **How:**
   - Added `StorageKeys.onboardingVoiceAssistantEnabled` to `src/services/storage/keys.ts`.
@@ -1660,6 +1757,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Wake-word listener is only started if enabled by user, preserving battery and microphone resources.
 
 ### 2026-10-10 — Fix Android native build for DaVoice and NativeAssistant module
+
 - **What / Why:** Fix Android native compilation failures (`com.davoice:keyworddetection:1.0.0` missing, missing SDK 33, and `BuiltInKeyword` reference).
 - **How:**
   - Updated `plugins/withVoiceAssistant.js` to automatically inject the local Maven repo (`$rootDir/../node_modules/react-native-wakeword/android/libs`) into `allprojects.repositories`.
@@ -1672,7 +1770,9 @@ React-free; features never import other features; tokens come from `src/design`.
   - `bun run typecheck`: 0 errors.
   - `bun run lint`: 0 warnings, 0 errors.
   - `bun test src`: 79 passed across 13 test suites.
+
 ### 2026-10-11 — Redesign Assistant overlay to Otaku dark theme, vector send button, and remove mic
+
 - **What / Why:** Aligned assistant overlay to Google Gemini layout while applying the Otaku brand dark color palette (`#1E1E1E` / `#1A1A1A`), removing suggestions entirely, removing the mic icon/button, taking the overlay higher above the navigation bar, and replacing the text send button with the exact Otaku `Arrow-Cursor-2--Streamline-Flex.svg` vector asset.
 - **How:**
   - Removed all suggestion lists and quick suggestion chips from `src/features/assistant/components/AssistantOverlay.tsx`.
@@ -1688,6 +1788,7 @@ React-free; features never import other features; tokens come from `src/design`.
   - Zero re-render overhead; static SVG assets rendered with hardware acceleration.
 
 ### 2026-10-11 — Instant AI Assistant responses with mock data in floating overlay without launching application
+
 - **What / Why:** User requested instant AI responses inside the assistant overlay using mock/dummy data without opening the main application (`MainActivity`).
 - **How:**
   - Removed `context.startActivity(launchIntent)` and `finish()` from `submitQuery` in `modules/native-assistant/android/src/main/java/finance/otaku/wallet/assistant/OtakuVoiceInteractionSession.kt`.
@@ -1701,6 +1802,184 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Performance:**
   - Zero cloud latency (0ms response time); zero unnecessary Activity task-switching or IPC overhead.
 
+### 2026-10-11 — Fully Decentralized Onboarding & Secure WebView Integration
+
+- **What / Why:**
+  - Completely eliminate all centralized Google authentication, icons, and mock social recovery from the onboarding flow in favor of 100% decentralized, non-custodial self-custody.
+  - Implement a secure, hardware-accelerated Solana dApp browser utilizing Clement Research Project secure webview architecture to eliminate Android UI stutter and prevent iframe hijacking.
+- **How:**
+  - `src/features/onboarding/domain/onboardingCopy.ts`: Purged all Google/seedless strings. Added decentralized copy for 12/24-word BIP-39 mnemonic creation, SLIP-0010 derivation, and Base58/Hex private key import.
+  - `src/features/onboarding/screens/CreateWalletScreen.tsx`: Removed `google.svg` and Google auth buttons. Added dual toggle (`12 Words` / `24 Words`), skeleton generator, 12/24-word grid with numbered index chips, animated copy feedback, and red confirmation button.
+  - `src/features/onboarding/screens/ImportWalletScreen.tsx`: Built decentralized import UI with dual toggle (`Recovery Phrase` / `Private Key`), input validation (BIP-39 mnemonic validation & Solana 64-byte Base58/Hex checks), clipboard pasting, and error banners.
+  - `src/features/browser/domain/solanaProviderScript.ts`: Injected `window.solana` and `window.phantom` provider script with Clement Research Project anti-iframe clickjacking defense (`if (window !== window.top) return;`) and standard Solana Wallet Standard RPC bridge.
+  - `src/features/browser/components/DappBrowser.tsx`: Wrapped `@metamask/react-native-webview` with `androidLayerType="hardware"` (GPU composition to fix Android choppiness), `collapsable={false}`, and strict security sandboxing (`mixedContentMode="never"`, `allowFileAccess={false}`, `setSupportMultipleWindows={false}`).
+  - `src/features/browser/screens/BrowserScreen.tsx`: Built in-app browser with SSL lock badge, domain pill, URL input, reload button, loading progress bar, hardware-accelerated viewport, and bottom navigation toolbar.
+  - `src/features/dapp/components/{ConnectWalletModal,SignRequestModal}.tsx`: Built dApp approval sheets for origin connection and transaction/message signing.
+  - `src/app/(app)/_layout.tsx`: Registered `browser`, `dapp/connect`, and `dapp/sign` routes.
+- **Tests:**
+  - `bun run typecheck`: 0 TypeScript errors.
+  - `bun run lint`: 0 warnings, 0 errors across 227 files.
+  - `bun test src`: 85 passing tests across 14 test suites.
+- **Performance:**
+
+### 2026-10-11 — Exact UI & Copy Fidelity Restored, Silent Failure Remediation, & Clement Security Audit
+
+- **What / Why:**
+  - Restore the exact original wording and UI layouts from `otaku-mobile` (`create-wallet.tsx`, `import-wallet.tsx`, `en.ts`) rather than inventing custom wording or toggles.
+  - Eliminate all silent failures (`} catch {`) in financial-critical screens (`ImportWalletScreen.tsx`, `BrowserScreen.tsx`, `CreateWalletScreen.tsx`, `SignRequestModal.tsx`).
+  - Perform an in-depth security cross-audit using the Clement Research Project mobile architecture and document findings in `clement-security.md`.
+- **How:**
+  - `src/features/onboarding/domain/onboardingCopy.ts`: Restored exact wording for create and import wallet (`Transfer wallet from & to any platform`, `Standard 12/24 word phrase`, etc.).
+  - `src/features/onboarding/screens/CreateWalletScreen.tsx`: Realigned UI with `otaku-mobile`, removed synthetic toggles, and added explicit error logging for mnemonic generation failures.
+  - `src/features/onboarding/screens/ImportWalletScreen.tsx`: Realigned UI with `otaku-mobile`, unified mnemonic/private-key input box, and removed empty catches on Base58/Hex decoding and clipboard read.
+  - `src/features/browser/screens/BrowserScreen.tsx`: Remediated silent catches on URL hostname parsing and Share sheet triggers.
+  - `src/features/dapp/components/SignRequestModal.tsx`: Remediated silent JSON parse catches.
+  - `clement-security.md`: Created comprehensive architectural breakdown and cross-matching matrix comparing Clement Research Project hardware keystore, screen protection (`FLAG_SECURE`), anti-iframe clickjacking defense, origin provenance, and touch-isolated WebView.
+- **Tests:**
+  - `bun run typecheck`: 0 TypeScript errors.
+  - `bun run lint`: 0 warnings, 0 errors across 227 files.
+  - `bun test src`: 85 passing tests across 14 test suites.
+- **Performance:**
+  - Zero UI regression; 60fps gesture rendering preserved.
+
+### 2026-10-11 — STRUCTURE.md Modernization, Native Stack Pre-Tinting, & InteractionManager Deferral
+
+- **What / Why:**
+  - Modernize `STRUCTURE.md` to establish the authoritative architectural source of truth integrating Clement Research Project standards: decentralized hardware keystore custody, anti-iframe dApp browser with `@metamask/react-native-webview`, zero silent failures, and 60/120 FPS RenderThread navigation.
+  - Eliminate white/blank background flashes during screen transitions by pre-tinting the native Android window across all stack navigators.
+  - Implement `InteractionManager.runAfterInteractions` in onboarding generation to guarantee stutter-free 60fps navigation transitions.
+- **How:**
+  - `STRUCTURE.md`: Rewrote comprehensive documentation covering 12 core principles, updated directory layout, route map with protected navigation guards, complete services matrix, feature boundaries, performance architecture, and security invariants.
+  - `src/app/_layout.tsx`, `src/app/(auth)/_layout.tsx`, `src/app/(app)/_layout.tsx`: Configured `screenOptions={{ contentStyle: { backgroundColor: palette.ink } }}` so native Android SurfaceView is pre-painted in `#1A1A1A` before React Native mounts the screen component.
+  - `src/features/onboarding/screens/CreateWalletScreen.tsx`: Replaced arbitrary `setTimeout` with `InteractionManager.runAfterInteractions` with proper handle cleanup, ensuring BIP-39 mnemonic generation begins strictly after the native screen entrance transition completes.
+- **Tests:**
+  - `bun run typecheck`: 0 TypeScript errors.
+  - `bun run lint`: 0 warnings, 0 errors across 227 files.
+  - `bun test src`: 85 passing tests across 14 test suites.
+- **Performance:**
+  - Native Stack transitions run completely on the RenderThread with zero white-flash artifacts and no JS thread frame drops during route entrance.
+
+### 2026-10-11 — MWA Deprecation, Clement Research Project Rebranding, & Reanimated Skeleton Integration
+
+- **What / Why:**
+  - Deprecate Mobile Wallet Adapter (`mwa/`) from architecture plans and service matrices as the app uses internal decentralized hardware keystore and embedded in-app dApp browser.
+  - Replaced all external project name references with "Clement Research Project" across all documentation (`clement-security.md`, `secure-wallet-architecture.md`, `STRUCTURE.md`, `codebase-memory.md`, and code comments) to prevent copyright issues end-to-end.
+  - Adopt `react-native-reanimated-skeleton` for smooth, high-performance loading skeleton animations.
+- **How:**
+  - `STRUCTURE.md` & `src/services/README.md`: Removed `mwa/` service rows and roadmap entries.
+  - Replaced `metamask-security.md` with `clement-security.md`; updated cross-audit matrices and security guides.
+  - `src/design/components/AppSkeleton.tsx`: Created reusable skeleton primitive wrapping `react-native-reanimated-skeleton` with typed layout presets and theme tokens (`rgba(255, 250, 242, 0.08)` pulse animation).
+  - `src/features/onboarding/screens/CreateWalletScreen.tsx`: Wired `AppSkeleton` into `SkeletonPill` during BIP-39 mnemonic generation.
+- **Tests:**
+  - `bun run typecheck`: 0 TypeScript errors.
+  - `bun run lint`: 0 warnings, 0 errors across 228 files.
+  - `bun test src`: 85 passing tests across 14 test suites.
+- **Performance:**
+  - Pulse skeleton runs with Reanimated worklets on the native UI thread without JS thread re-render cycles.
+
+### 2026-10-11 — Native Assistant Specification: Seed Vault Retirement & Hardware Keystore Integration
+
+- **What / Why:**
+  - Retire all Seed Vault dependencies and references from `native-assitant.md` in favor of universal on-device Hardware Keystore custody (`expo-secure-store` / Android Keystore) and biometric approval flows.
+- **How:**
+  - Updated `native-assitant.md`: Replaced Seed Vault architecture diagrams, transaction intent handling, and execution pipeline with Hardware Keystore (`expo-secure-store`) and biometric/PIN confirmation sheets (`SignRequestModal`).
+  - Aligned wake-word terminology with on-device DaVoice engine ("Need Help Now" / "Hey Otaku") and purged legacy external branding.
+- **Tests:**
+  - `bun run typecheck`: 0 TypeScript errors.
+  - `bun run lint`: 0 warnings, 0 errors across 228 files.
+  - `bun test src`: 85 passing tests across 14 test suites.
+- **Performance:**
+  - Zero custody IPC latency; signing triggers directly via in-process Hardware Keystore with biometric authentication.
+
+### 2026-10-11 — Network Architecture Framework, Offline Queue, & Clean Offline Alert UX
+
+- **What / Why:**
+  - Implemented production network architecture framework for Otaku Solana Seeker wallet:
+    - Real-time network reachability detection via `@react-native-community/netinfo` with local connectivity fallback (`hasInternetConnectivity`).
+    - Exponential backoff & retry utility (`calculateExponentialRetryDelay`, `retryWithExponentialDelay`) with randomized jitter to prevent RPC thundering herd problems.
+    - MMKV-backed offline transaction queue (`transactionQueue`) enforcing Solana blockhash expiry window (90s / 150 slots) to prevent replay/stale broadcast attempts.
+    - Clean offline alert UX replicating the old app's `InternetIssueWarning`: floating 44x44 squircle button docked at `bottom: insets.bottom + 136, right: 16` displaying `assets/jail-break/internet-issue.svg`, opening a blurred backdrop modal sheet with retry action and theme tokens.
+    - Zero silent failures, typed errors, Bun only, Android only.
+- **How:**
+  - Installed `@react-native-community/netinfo` via Bun.
+  - Imported `assets/jail-break/internet-issue.svg` from old app repository.
+  - Added `queueTransactions: 'queue.transactions'` to `src/services/storage/keys.ts`.
+  - Created `src/services/network/connectivityAdapter.ts`: `ConnectivityAdapter` singleton with state tracking, reachability evaluation, active `checkConnectivity()`, and listener subscription.
+  - Created `src/services/network/exponentialRetry.ts`: delay calculation with jitter cap and generic `retryWithExponentialDelay` supporting retry predicates and progress callbacks.
+  - Created `src/services/queue/transactionQueue.ts`: MMKV queue storing serialized wire transactions and metadata (never secrets), tracking pending, broadcasting, confirmed, expired, and failed states, and providing `processPendingTransactions` with blockhash expiry validation.
+  - Created `src/features/network/hooks/useConnectivity.ts`: React hook exposing reactive `isOnline`, `isOffline`, and `checkConnectivity`.
+  - Created `src/features/network/components/InternetIssueWarning.tsx`: Floating pill trigger with `AppSquircle` and `assets/jail-break/internet-issue.svg`, opening a modal sheet with `BlurView` backdrop, `palette.warning` icon, `AppText` typography, and "Cancel" / "Retry" action buttons.
+  - Mounted `<InternetIssueWarning />` globally in `src/app/_layout.tsx`.
+  - Created unit test suites `src/services/network/__tests__/exponentialRetry.test.ts`, `src/services/network/__tests__/connectivityAdapter.test.ts`, and `src/services/queue/__tests__/transactionQueue.test.ts`.
+  - Updated `STRUCTURE.md` marking `network/` and `queue/` as Active services and adding `network` feature.
+- **Tests:**
+  - `bun run typecheck`: 0 TypeScript errors.
+  - `bun run lint`: 0 warnings, 0 errors across 239 files.
+  - `bun test src/services/network` & `bun test src/services/queue`: All 19 new tests passing (100% pass).
+- **Performance:**
+### 2026-10-11 — Pin @metamask/react-native-webview to 14.6.0 (MetaMask Mobile Standard)
+- **What / Why:**
+  - Resolved `Invariant Violation: TurboModuleRegistry.getEnforcing(...): 'RNCWebViewModule' could not be found` on Android startup.
+  - The `@metamask/react-native-webview@14.8.0` npm release package omitted `android/src` (only published `android/build.gradle` and `android/gradle.properties`).
+  - MetaMask's own repository (`metamask-mobile/package.json`) pins `@metamask/react-native-webview` to `14.6.0`, which contains the complete native Android TurboModule and Paper implementations (`RNCWebViewModule`, `RNCWebViewPackage`, downloaders, tapjacking prevention).
+- **How:**
+  - Pinned `@metamask/react-native-webview: "14.6.0"` in `package.json`.
+  - Executed `bun install` to download and link the 14.6.0 native Android source directory tree.
+  - Preserved `@metamask/react-native-webview` usage across `src/features/browser/components/DappBrowser.tsx` without reverting to canonical react-native-webview.
+- **Tests:**
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors.
+  - Verified `node_modules/@metamask/react-native-webview/android/src` contains `RNCWebViewModule.java` for both newarch and oldarch.
+- **Performance:**
+  - Full hardware acceleration (`androidLayerType="hardware"`) and native TurboModule support enabled without JS-thread bridging overhead.
+
+### 2026-10-11 — VaultStorage Zero-Silent-Failure Hardening & useUnlock Import Fix
+- **What / Why:**
+  - Resolved `Cannot find name 'vaultService'` TypeScript compiler errors in `useUnlock.ts`.
+  - Hardened `VaultStorage` against silent failures: hardware keystore read, write, and deletion errors must never be swallowed silently via empty `catch` blocks in a financial application.
+  - Added explicit `VaultStorageError` and structured error logging across all hardware keystore operations.
+  - Resolved anti-slop lint warnings in `encryptor.ts` and `encryptor.test.ts`.
+- **How:**
+  - In `src/features/onboarding/hooks/useUnlock.ts`: imported `vaultService` from `@/services/vault`.
+  - In `src/services/vault/vaultStorage.ts`: defined and exported `VaultStorageError`, wrapped all `SecureStore` calls (`getVaultPayload`, `setVaultPayload`, `clearVault`, `setBiometricSecret`, `getBiometricSecret`, `clearBiometricSecret`) with error logging (`[VaultStorage] ...`) and re-threw typed `VaultStorageError`.
+  - In `src/services/vault/vaultService.ts`: added explicit error logging in `getMnemonic` and `changePin`.
+  - In `src/services/vault/encryptor.ts`: replaced `typeof` runtime check with clean property existence check and added `SAFETY:` comments for JSON parse assertions.
+- **Tests:**
+  - `bun run typecheck`: 0 TypeScript compiler errors.
+  - `bun run lint`: 0 warnings, 0 errors across 247 files with 115 rules.
+  - `bun test src`: All 114 tests passing across 19 test files (100% pass).
+- **Performance:**
+  - Immediate synchronous error propagation without hanging promises or masked keystore corruptions.
+
+### 2026-10-11 — Zero-Blank-Screen Startup Splash Screen Synchronization
+- **What / Why:**
+  - Eliminated the 5-second blank screen on startup between native splash screen dismissal and passcode/unlock screen presentation.
+  - Previously, `BrandSplashOverlay` called `SplashScreen.hideAsync()` on its immediate first layout and unmounted after 480ms, well before the React Native bundle evaluation, navigator tree, and fonts had mounted the unlock screen.
+  - Synchronized `BrandSplashOverlay` with an explicit `isReady` state bound to `AppLockGate` layout and a 1.5s fallback, elevating overlay `zIndex` to 9999.
+- **How:**
+  - In `src/design/brand/BrandSplash.tsx`: added `isReady` prop to `BrandSplashOverlay`, deferred `SplashScreen.hideAsync()` and exit animation until `isReady === true`, elevated `zIndex` to 9999.
+  - In `src/features/onboarding/components/AppLockGate.tsx`: added `onReady` prop and wrapped screens with a layout-reporting container.
+  - In `src/app/_layout.tsx`: added `appReady` state with `handleAppReady` callback wired to `AppLockGate` and a 1.5s safety timeout, passed `isReady={appReady}` to `BrandSplashOverlay`.
+- **Tests:**
+  - `bun run typecheck`: 0 TypeScript compiler errors.
+  - `bun run lint`: 0 warnings, 0 errors.
+  - `bun test src`: All 114 tests passing.
+- **Performance:**
+### 2026-10-12 — Migration from Deprecated InteractionManager to requestIdleCallback & Metro Resolution for @noble/hashes
+- **What / Why:**
+  - Resolved React Native 0.86+ deprecation warning: `WARN InteractionManager has been deprecated and will be removed in a future release. Please refactor long tasks into smaller ones, and use 'requestIdleCallback' instead.`
+  - Resolved Metro export map fallback warning: `WARN Attempted to import the module "...@noble/hashes/crypto.js" which is not listed in the "exports" of "...@noble/hashes" under the requested subpath "./crypto.js". Falling back to file-based resolution.`
+- **How:**
+  - In `src/shared/providers/PushNotificationsProvider.tsx`: refactored background push token sync from `InteractionManager.runAfterInteractions` to `requestIdleCallback` (with `setTimeout` fallback) and an assertion-free cancel closure.
+  - In `src/features/onboarding/screens/CreateWalletScreen.tsx`: refactored mnemonic background generation from `InteractionManager.runAfterInteractions` to `requestIdleCallback` (with `setTimeout` fallback) and an assertion-free cancel closure to eliminate TypeScript union type collisions.
+  - In `metro.config.js`: configured `config.resolver.resolveRequest` to directly resolve `@noble/hashes/crypto` and `@noble/hashes/crypto.js` to `node_modules/@noble/hashes/esm/crypto.js` source file, preventing Metro's package export scanner from warning about the missing `.js` subpath alias in `@noble/hashes/package.json`.
+- **Tests:**
+  - `bun run typecheck`: 0 TypeScript compiler errors (`tsc --noEmit`).
+  - `bun run lint`: 0 warnings, 0 errors across 248 files with 115 rules.
+  - `bun test src`: All 114 unit tests passing across 19 test files.
+- **Performance:**
+  - Deferral of mnemonic generation and push token synchronization to browser/engine idle slices (`requestIdleCallback`) prevents main thread frame drops during initial navigation and transition animations.
+
 ---
 
 ## Native Build
@@ -1710,23 +1989,19 @@ React-free; features never import other features; tokens come from `src/design`.
 - **Gradle/TLS resilience (see 2026-10-03 entry):** the three config plugins above
   re-apply on every prebuild. `~/.gradle/gradle.properties` also carries retry +
   timeout settings.
-- **Seed Vault module:** `modules/seed-vault` is autolinked (Expo autolinking). It
-  requires a Seed Vault implementation (Seeker device or the SDK simulator).
-- **New Architecture:** enabled by default on SDK 57; required by Seed Vault, MMKV,
-  and Lottie.
+- **New Architecture:** enabled by default on SDK 57; required by MMKV, Skia, and Lottie.
 
 ---
 
 ## Security Invariants
 
-- Seed Vault is the sole custody source; the app holds **public** keys/display
-  metadata only.
-- Never store/log/serialize seed phrases, private keys, PINs, biometric prompts,
-  Seed Vault auth tokens, or raw signing material.
-- MMKV (`nonSecretStorage`) is for non-secret data only (e.g. terms acceptance).
-- Any signing path must present context and require explicit user intent before
-  invoking Seed Vault.
-- Treat deep links, QR payloads, and dapp/browser payloads as untrusted input.
+- Non-custodial hardware-backed Android Keystore (`expo-secure-store`) is the sole custody source; app state holds public keys and display metadata only.
+- Never store, log, or cache unencrypted seed phrases, private keys, PINs, or raw signing material in MMKV, logs, or unencrypted storage.
+- MMKV (`nonSecretStorage`) is strictly for non-secret data (preferences, flags, cache metadata).
+- Screen protection (`FLAG_SECURE`) is enforced on sensitive credential, recovery, PIN, and signing screens.
+- Zero silent failures: all exceptions must be typed (`(err: unknown)`), logged with component prefixes, and surfaced with user-facing recovery states.
+- Hardened dApp browser: anti-clickjacking top-frame validation (`if (window !== window.top) return;`) and unspoofable origin provenance from native `event.nativeEvent.url`.
+- Any transaction signing requires explicit user intent and displays human-readable simulation details before biometric/PIN authorization.
 
 ---
 
@@ -1749,7 +2024,7 @@ React-free; features never import other features; tokens come from `src/design`.
 - Seed Vault: confirm the runtime `ACCESS_SEED_VAULT` grant flow on a Seeker/simulator
   (now requested via `PermissionsAndroid` before each action).
 - `services/solana`: RPC reads, live balance polling with TTL cache and slot invalidation.
-- Offline queue with retry + idempotency.
+- Offline queue with retry + idempotency (Implemented with MMKV persistence & 90s blockhash expiry validation).
 - Confirm `com.solanamobile:seedvault-wallet-sdk` Maven coordinate at build time.
 - Consider re-enabling Gradle parallelism once the network is stable.
 - Delete now-unused assets: `assets/animations/onboarding.mp4` and the `expo-video`

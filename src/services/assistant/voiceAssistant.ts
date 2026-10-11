@@ -17,6 +17,27 @@ type NativeAssistantBridge = {
   removeListeners?(count: number): void;
 };
 
+export type VoiceAssistantErrorCode =
+  | 'module_unavailable'
+  | 'permission_denied'
+  | 'listening_failed'
+  | 'ui_error'
+  | 'unknown';
+
+export class VoiceAssistantError extends Error {
+  readonly code: VoiceAssistantErrorCode;
+
+  constructor(code: VoiceAssistantErrorCode, message: string, cause?: unknown) {
+    super(message);
+    this.name = 'VoiceAssistantError';
+    this.code = code;
+
+    if (cause !== undefined) {
+      this.cause = cause;
+    }
+  }
+}
+
 let nativeModule: NativeAssistantBridge | null = null;
 
 try {
@@ -43,8 +64,12 @@ export const VoiceAssistantService = {
 
     try {
       return await nativeModule.isDefaultAssistant();
-    } catch {
-      return false;
+    } catch (err: unknown) {
+      throw new VoiceAssistantError(
+        'unknown',
+        `Failed to check if default assistant: ${err instanceof Error ? err.message : String(err)}`,
+        err
+      );
     }
   },
 
@@ -53,28 +78,42 @@ export const VoiceAssistantService = {
    */
   async openDefaultAssistantSettings(): Promise<void> {
     if (!nativeModule) {
-      return;
+      throw new VoiceAssistantError(
+        'module_unavailable',
+        'NativeAssistant module is not available in this build.'
+      );
     }
 
     try {
       await nativeModule.openDefaultAssistantSettings();
-    } catch {
-      // Graceful fallback
+    } catch (err: unknown) {
+      throw new VoiceAssistantError(
+        'ui_error',
+        `Failed to open default assistant settings: ${err instanceof Error ? err.message : String(err)}`,
+        err
+      );
     }
   },
 
   /**
-   * Starts background wake-word listening ("Hey Otaku" / "Hey Google").
+   * Starts background wake-word listening ("Hey Otaku" / "Need Help Now").
    */
   async startWakeWordListening(accessKey?: string): Promise<boolean> {
     if (!nativeModule) {
-      return false;
+      throw new VoiceAssistantError(
+        'module_unavailable',
+        'NativeAssistant module is not available in this build.'
+      );
     }
 
     try {
       return await nativeModule.startWakeWordListening(accessKey);
-    } catch {
-      return false;
+    } catch (err: unknown) {
+      throw new VoiceAssistantError(
+        'listening_failed',
+        `Failed to start wake word listening: ${err instanceof Error ? err.message : String(err)}`,
+        err
+      );
     }
   },
 
@@ -83,13 +122,20 @@ export const VoiceAssistantService = {
    */
   async stopWakeWordListening(): Promise<void> {
     if (!nativeModule) {
-      return;
+      throw new VoiceAssistantError(
+        'module_unavailable',
+        'NativeAssistant module is not available in this build.'
+      );
     }
 
     try {
       await nativeModule.stopWakeWordListening();
-    } catch {
-      // Graceful fallback
+    } catch (err: unknown) {
+      throw new VoiceAssistantError(
+        'listening_failed',
+        `Failed to stop wake word listening: ${err instanceof Error ? err.message : String(err)}`,
+        err
+      );
     }
   },
 
@@ -98,13 +144,20 @@ export const VoiceAssistantService = {
    */
   async showAssistantOverlay(initialPrompt?: string): Promise<void> {
     if (!nativeModule) {
-      return;
+      throw new VoiceAssistantError(
+        'module_unavailable',
+        'NativeAssistant module is not available in this build.'
+      );
     }
 
     try {
       await nativeModule.showAssistantOverlay(initialPrompt);
-    } catch {
-      // Graceful fallback
+    } catch (err: unknown) {
+      throw new VoiceAssistantError(
+        'ui_error',
+        `Failed to show assistant overlay: ${err instanceof Error ? err.message : String(err)}`,
+        err
+      );
     }
   },
 
@@ -113,13 +166,20 @@ export const VoiceAssistantService = {
    */
   async hideAssistantOverlay(): Promise<void> {
     if (!nativeModule) {
-      return;
+      throw new VoiceAssistantError(
+        'module_unavailable',
+        'NativeAssistant module is not available in this build.'
+      );
     }
 
     try {
       await nativeModule.hideAssistantOverlay();
-    } catch {
-      // Graceful fallback
+    } catch (err: unknown) {
+      throw new VoiceAssistantError(
+        'ui_error',
+        `Failed to hide assistant overlay: ${err instanceof Error ? err.message : String(err)}`,
+        err
+      );
     }
   },
 

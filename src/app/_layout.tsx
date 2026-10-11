@@ -3,11 +3,14 @@ import { NavigationBar } from 'expo-navigation-bar';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { BrandSplashOverlay } from '@/design/brand/BrandSplash';
+import { palette } from '@/design/foundations/colors';
 import { AssistantOverlay } from '@/features/assistant';
+import { InternetIssueWarning } from '@/features/network';
 import { AppLockGate } from '@/features/onboarding/components/AppLockGate';
 import { useOnboardingCompleted } from '@/features/onboarding/hooks/useOnboardingCompleted';
 import { configureNotificationHandler } from '@/services/notifications/expoNotifications';
@@ -20,19 +23,39 @@ configureNotificationHandler();
 
 export default function RootLayout() {
   const isOnboarded = useOnboardingCompleted();
+  const [appReady, setAppReady] = useState(false);
+
+  useEffect(() => {
+    // Safety fallback: ensure splash always dismisses within 1.5s max if onLayout didn't trigger
+    const timeout = setTimeout(() => {
+      setAppReady(true);
+    }, 1500);
+
+    return () => clearTimeout(timeout);
+  }, []);
+
+  const handleAppReady = useCallback(() => {
+    setAppReady(true);
+  }, []);
 
   return (
     <GestureHandlerRootView style={styles.root}>
       <ThemeProvider value={DarkTheme}>
         <NotificationProvider>
-          <BrandSplashOverlay />
+          <BrandSplashOverlay isReady={appReady} />
           <AssistantOverlay />
+          <InternetIssueWarning />
           {/* System bars unconditionally light (white text/icons) on dark #1A1A1A background */}
           <StatusBar style="light" />
           <NavigationBar style="light" />
           <PushNotificationsProvider>
-            <AppLockGate>
-              <Stack screenOptions={{ headerShown: false }}>
+            <AppLockGate onReady={handleAppReady}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: palette.ink },
+                }}
+              >
                 <Stack.Protected guard={!isOnboarded}>
                   <Stack.Screen name="(auth)" />
                 </Stack.Protected>

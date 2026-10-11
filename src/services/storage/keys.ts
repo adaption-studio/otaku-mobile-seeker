@@ -27,6 +27,7 @@ export const StorageKeys = {
   settingsHideSmallBalances: 'settings.hideSmallBalances',
   settingsShowMarketCap: 'settings.showMarketCap',
   settingsCompactMode: 'settings.compactMode',
+  queueTransactions: 'queue.transactions',
 } as const;
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];

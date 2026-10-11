@@ -1,3 +1,4 @@
+import { palette } from '@/design/foundations/colors';
 import { Stack } from 'expo-router';
 
 export const unstable_settings = {
@@ -10,6 +11,7 @@ export default function AppLayout() {
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
+        contentStyle: { backgroundColor: palette.ink },
       }}
       initialRouteName="(tabs)"
     >
@@ -74,6 +76,29 @@ export default function AppLayout() {
         name="receive"
         options={{
           headerShown: false,
+          animation: 'slide_from_bottom',
+        }}
+      />
+      <Stack.Screen
+        name="browser"
+        options={{
+          headerShown: false,
+          animation: 'slide_from_right',
+        }}
+      />
+      <Stack.Screen
+        name="dapp/connect"
+        options={{
+          headerShown: false,
+          presentation: 'modal',
+          animation: 'slide_from_bottom',
+        }}
+      />
+      <Stack.Screen
+        name="dapp/sign"
+        options={{
+          headerShown: false,
+          presentation: 'modal',
           animation: 'slide_from_bottom',
         }}
       />

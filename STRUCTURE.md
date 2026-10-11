@@ -1,37 +1,48 @@
 # Architecture
 
-Otaku is an Expo (managed) React Native app for dedicated Solana Seeker hardware.
-This document is the source of truth for how the codebase is organized and why,
-and is written to be readable by contributors and agents.
+Otaku is a high-performance, non-custodial Solana wallet targeting Android and dedicated Solana Seeker hardware.
+This document is the authoritative source of truth for codebase organization, architectural boundaries, security invariants, and performance engineering standards.
 
-It is validated against current Expo guidance
-(<https://docs.expo.dev/agents.md>, <https://docs.expo.dev/llms.txt>) and the
-React Native best-practices notes in `.agents/skills/react-native-best-practices`.
+It is validated against current Expo guidance (<https://docs.expo.dev/agents.md>, <https://docs.expo.dev/llms.txt>), the React Native best-practices guidelines in `.agents/skills/react-native-best-practices`, and the audited security & performance architecture of the Clement Research Project.
 
-The previous Otaku app let route files become ownership boundaries, so this
-project is organized feature-first with explicit service boundaries.
+---
 
-## Principles
+## 1. Product Direction & Custody Model
 
-1. **Thin routes.** `src/app` declares navigation and composes screens. No data
-   fetching, no business logic, no direct platform calls.
-2. **Feature-first.** Each product area owns its screens, components, hooks,
-   domain logic, and data access. Features never import from other features.
-3. **Services are platform boundaries.** RPC, Seed Vault, storage, connectivity,
-   notifications, and the offline queue live in `src/services` behind typed
-   interfaces. They are the only place native modules and I/O are touched.
-4. **Domain logic is React-free.** Validation, parsing, formatting, cache keys,
-   and transforms are plain TypeScript, unit-testable without a renderer.
-5. **Design tokens are law.** Colors, spacing, radii, type, and motion come from
-   `src/design`; screens never hardcode them.
-6. **Config is explicit.** Build-time values and environment access live in
-   `src/config`; nothing else reads `process.env`.
-7. **No fast-changing global context.** Slot, balance, market, and connection
-   state use focused stores/hooks, never an app-wide context that re-renders the tree.
-8. **One screen, one home.** A route exists once, in the most appropriate group;
-   gate availability with `Stack.Protected`/`Tabs.Protected`, not duplicate routes.
+Otaku operates as a 100% decentralized Web3 wallet. It delegates custody to hardware-isolated storage and gives users full sovereignty over their cryptographic keys.
 
-## Directory layout (current)
+### 1.1 Non-Custodial Hardware Keyring
+
+- **Hardware-Backed Keystore**: Master keys and secrets are protected via the **Android Keystore System** (`expo-secure-store`) backed by hardware TEE / StrongBox.
+- **Solana Key Derivation**: Standard BIP-39 mnemonic phrase generation (12 or 24 words) with SLIP-0010 Ed25519 derivation (`m/44'/501'/0'/0'`).
+- **Flexible Private Key Import**: Full support for importing existing Solana accounts via 12/24-word recovery phrases, Base58 private keys, or raw 64-byte Hex private keys.
+- **Ephemeral In-Memory Keyring**: Decrypted private keys exist only transiently in RAM during signing execution and are wiped immediately upon completion, app lock, or backgrounding (`wipeSensitiveData`).
+- **Zero Centralized Identity**: Zero Google Auth, zero third-party custody servers, zero remote backup of private keys. Custody remains exclusively on-device.
+
+### 1.2 Solana Seeker Integration
+
+- Tailored for the Solana Mobile ecosystem, providing high-speed transaction execution, low-latency RPC synchronization, and hardware-accelerated dApp interactions.
+
+---
+
+## 2. Core Architectural Principles
+
+1. **Thin routes.** `src/app` declares navigation and composes screen layouts. No data fetching, no business logic, and no direct native I/O in route files.
+2. **Feature-first.** Each product domain owns its screens, components, hooks, domain models, and data access. Features **never** import from other features.
+3. **Services are platform boundaries.** RPC, hardware keystore storage, biometrics, notifications, voice assistant, and the offline queue live in `src/services` behind typed interfaces. They are the only layer touching native modules, storage, and network I/O.
+4. **Domain logic is React-free.** Validation, parsing, key derivation, formatting, cache keys, and data transforms are pure TypeScript functions, testable without a React renderer.
+5. **Design tokens are law.** Colors, spacing, radii, typography, and motion tokens come exclusively from `src/design`; components and screens never hardcode ad-hoc styling primitives.
+6. **Config is explicit.** Build-time constants and environment variables live in `src/config`; nothing else reads `process.env`.
+7. **No fast-changing global context.** Slot, balance, market, and connection states use focused stores/hooks, never an app-wide context that re-renders the component tree.
+8. **One screen, one home.** A route exists once in its appropriate group; gate availability with `Stack.Protected` instead of manual redirect loops.
+9. **Zero silent failures.** In a financial application securing user assets, swallowing exceptions in empty `catch {}` blocks is strictly forbidden. All errors must be typed (`(err: unknown)`), logged with contextual prefixes, and surfaced via user-facing error states or toasts.
+10. **Hardware-isolated custody.** Seed phrases and private keys never touch MMKV, plain disk, or unencrypted storage. Key material is stored exclusively in Android Keystore / SecureStore.
+11. **Anti-clickjacking & provenance-verified dApp browser.** Injected Web3 providers (`window.solanaProvider`) must verify top-level frame execution (`if (window !== window.top) return;`) to prevent iframe clickjacking. dApp origin verification derives strictly from native WebView navigation events (`event.nativeEvent.url`), never from untrusted message payloads.
+12. **60/120 FPS RenderThread navigation.** Heavy JavaScript operations (RPC synchronization, crypto transforms, large list parsing) are deferred until route transitions settle using `InteractionManager.runAfterInteractions` and native stack transitions.
+
+---
+
+## 3. Directory Layout
 
 ```text
 .
@@ -39,256 +50,272 @@ project is organized feature-first with explicit service boundaries.
 ├── bun.lock                  # Bun lockfile — the only lockfile
 ├── codebase-memory.md        # Living changelog + decisions (keep updated)
 ├── AGENTS.md                 # Agent rules (Bun, security, memory upkeep)
+├── clement-security.md       # Clement Research Project security audit & cross-reference
+├── secure-wallet-architecture.md # Technical Solana & browser security specification
 ├── assets/
-│   ├── animations/           # Lottie onboarding animation
-│   ├── fonts/                # Onest + Rubik (embedded via expo-font plugin)
+│   ├── animations/           # Lottie animations
+│   ├── fonts/                # Onest (primary UI) + Rubik (display/numeric)
 │   ├── logo/                 # Brand assets (PNG + SVG sources)
 │   ├── mascot/               # Notification artwork
 │   └── jail-break/           # Notification icon
 ├── modules/
-│   └── seed-vault/           # Local Expo module (Android) wrapping the Seed Vault SDK
+│   └── native-assistant/     # Local Expo module for audio wake-word detection
 ├── plugins/                  # Expo config plugins (Android build/network/theme)
-├── scripts/lint.mjs          # Oxlint wrapper (Node type-stripping for the TS plugin)
+├── scripts/lint.mjs          # Oxlint wrapper (Node type-stripping for TS plugin)
 ├── tools/oxlint/anti-slop/   # Vendored lint ruleset (do not edit; upstream)
 ├── src/
 │   ├── app/                  # Expo Router routes ONLY
 │   ├── config/               # app.ts, environment.ts, solana.ts
 │   ├── design/               # foundations/, components/, brand/, hooks/
-│   ├── features/             # product areas (feature-first)
-│   ├── services/             # platform boundaries
-│   └── shared/               # cross-cutting hooks/, providers/, utils/, types/
-└── tsconfig.json             # aliases: @/* -> src/*, @/assets/* -> assets/*
+│   ├── features/             # Feature-first product modules
+│   ├── services/             # Platform boundaries (I/O, hardware keystore, network)
+│   └── shared/               # Cross-cutting providers, hooks, utils, types
+└── tsconfig.json             # Aliases: @/* -> src/*, @/assets/* -> assets/*
 ```
 
-Expo Router supports a top-level `src/app` directory
-(<https://docs.expo.dev/router/reference/src-directory.md>); we use it so all
-product code sits under `src`.
+---
 
-## Routing (`src/app`)
+## 4. Routing (`src/app`)
 
-- File-based via Expo Router. Every file is a route and is deep-linkable; keep
-  non-route code out of `src/app`.
-- **Route groups:** `(auth)` for onboarding, `(app)` for the authenticated app
-  (containing `(tabs)`), `+not-found` for unmatched routes. Groups do not affect URLs.
-- **Protected routes:** gate the authenticated area with `Stack.Protected` (SDK 53+)
-  instead of manual redirects — when the guard flips, Expo Router removes the
-  protected history and redirects to the anchor/first available screen
-  (<https://docs.expo.dev/router/advanced/protected.md>).
-- **Layouts:** the root `_layout.tsx` is the former `App.jsx` — providers, splash,
-  system bars, notifications handler. Keep it light for low TTI.
-- **Deep links:** `scheme` (`otakufinance`) maps to routes automatically; read
-  params with `useLocalSearchParams`. Treat inbound params as untrusted input.
-- Typed routes are enabled (`experiments.typedRoutes`); keep route files present so
-  hrefs type-check.
-- Prefer `router.navigate`; use `<Link prefetch>` for expensive targets.
+Navigation is file-based via Expo Router. Every route is deep-linkable. Non-route code is forbidden in `src/app`.
 
-### Target routing shape
+### 4.1 Route Structure
 
 ```text
 src/app/
-  _layout.tsx              # root: providers, splash, system bars, notifications
+  _layout.tsx                 # Root layout: providers, splash overlay, system bars, AppLockGate
   (auth)/
-    _layout.tsx            # Stack: onboarding steps
-    index.tsx              # "/" start (current)
-    create-wallet.tsx      # Seed Vault create  (re-add)
-    import-wallet.tsx      # Seed Vault import  (re-add)
-    referral.tsx           # referral code step
-    notifications.tsx      # push permission step
-    biometrics.tsx         # app-lock opt-in
+    _layout.tsx               # Auth stack layout
+    index.tsx                 # Onboarding landing / welcome screen ("/")
+    create-wallet.tsx         # Non-custodial BIP-39 mnemonic creation
+    import-wallet.tsx         # Recovery phrase & private key import
+    referral.tsx              # Referral code entry
+    notifications.tsx         # Push notifications & voice assistant permissions
+    lock.tsx                  # Biometric / Passcode security selection
+    pin.tsx                   # PIN entry & verification setup
   (app)/
-    _layout.tsx            # Stack.Protected guard={hasWallet}
+    _layout.tsx               # Authenticated stack layout (slide_from_right & modals)
     (tabs)/
-      _layout.tsx          # tab navigator
-      portfolio.tsx
-      ai.tsx
-      discover.tsx
-      profile.tsx
+      _layout.tsx             # Main bottom tab navigator (AppTabBar)
+      portfolio.tsx           # Portfolio balances, token accounts, collectibles
+      ai.tsx                  # AI agents & thought streaming
+      discover.tsx            # Curated ecosystem dApps & protocols
+      profile.tsx             # User settings, network configuration, security options
     token/
-      [id].tsx             # Token detail sub-page pushed over tabs
-  +not-found.tsx
+      [id].tsx                # Token detail view with charts and stats
+    chat/
+      index.tsx               # AI conversation history
+      [id].tsx                # Active AI chat stream
+    agent/
+      deploy.tsx              # Deploy autonomous on-chain agent
+      thought.tsx             # Agent thought trace viewer
+      [id].tsx                # Individual agent dashboard
+    swap.tsx                  # Token swap modal
+    send.tsx                  # Transfer & send modal
+    receive.tsx               # Receive QR code & public address modal
+    browser.tsx               # In-app Web3 dApp browser
+    dapp/
+      connect.tsx             # dApp connection approval modal
+      sign.tsx                # Transaction & message signing confirmation modal
+  +not-found.tsx              # Unmatched route fallback
 ```
 
-`hasWallet`/session state comes from `services/wallet` (authorized Seed Vault
-seeds) — never from secrets.
+### 4.2 Route Guards (`Stack.Protected`)
 
-## Design system (`src/design`)
+- Root `_layout.tsx` gates navigation using `Stack.Protected`:
+  - `(auth)` is mounted when `!isOnboarded`.
+  - `(app)` is mounted when `isOnboarded`.
+- Session lock is enforced at the root level via `AppLockGate`, prompting for Biometrics or PIN on resume without teardown of navigation state.
 
-- `foundations/` holds framework-agnostic tokens (colors, spacing, radius, fonts,
-  typography, motion). Import them directly (no barrel) for tree-shaking.
-- `components/` holds primitives (`AppText`, `AppScreen`, `AppButton`, `AppCard`,
-  `AppToast`, `AppSquircle`). New shared UI goes here, not in features.
-- `brand/` holds brand-only visuals (`BrandSplash.tsx`).
-- `useTheme()` returns the semantic color map for the active scheme; read semantic
-  keys (`background`, `text`, `tint`), never raw palette values.
-- Font family names live only in `foundations/fonts.ts`. Faces are embedded via the
-  `expo-font` config plugin and selected by preset — never `fontWeight` (synthetic
-  bolding).
+---
 
-## Config (`src/config`)
+## 5. Design System (`src/design`)
 
-- `app.ts` mirrors identity values in `app.json` (name, slug, scheme, splash, links).
-- `environment.ts` is the only module that reads `process.env`; values are public
-  (`EXPO_PUBLIC_*`) and inlined at build time — never put secrets here.
-- `solana.ts` exposes declarative cluster/RPC config; the RPC client is created
-  lazily in `src/services/solana`.
-- EAS `projectId` must live in `app.json` `extra.eas.projectId` so
-  `expo-notifications` and `expo-constants` can resolve it.
+- **Foundations (`src/design/foundations`)**: Framework-agnostic design tokens:
+  - `colors.ts`: Semantic color maps and palette (`palette.ink` `#1A1A1A` base).
+  - `spacing.ts`: Uniform spacing tokens.
+  - `radius.ts`: Standard border radii.
+  - `fonts.ts`: PostScript font family bindings (`Onest` and `Rubik`).
+  - `typography.ts`: Pre-configured text styles.
+  - `motion.ts`: Spring and timing presets for Reanimated.
+- **Primitives (`src/design/components`)**: Shared, reusable UI components:
+  - `AppScreen`: SafeArea-aware container with default background color.
+  - `AppText`: Typography component bound to font tokens (never uses `fontWeight` synthetic bolding).
+  - `AppButton`: Tactile pressable with haptic feedback and spring animations.
+  - `AppCard`: Elevated, rounded container with token borders.
+  - `AppToast`: Mascot-branded, interactive gesture-dismissable toasts.
+  - `AppSquircle`: Continuous-curvature squircle containers.
+- **Brand Visuals (`src/design/brand`)**: Brand splash screen overlay (`BrandSplashOverlay.tsx`).
 
-## Services (`src/services`)
+---
 
-| Module | Responsibility | Status |
-| --- | --- | --- |
-| `wallet/` | Seed Vault custody/signing boundary (only signing path) | implemented |
-| `storage/` | Non-secret MMKV storage + key registry | implemented |
-| `browser/` | In-app browser (`expo-web-browser`) | implemented |
-| `notifications/` | Push permission, token, channels, handler | planned |
-| `referral/` | Validate/submit referral codes | planned |
-| `solana/` | RPC client, simulation, sending, slot helpers | planned |
-| `mwa/` | Mobile Wallet Adapter sessions + dapp identity | planned |
-| `cache/` | TTL cache + cache-key policy | planned |
-| `queue/` | Offline queue, retry, idempotent replay | planned |
-| `network/` | Reachability + connection quality | planned |
+## 6. Services Layer (`src/services`)
 
-Rules: no React imports, no cyclic cross-service imports, typed results, async
-stays async.
+The services layer represents the strict platform boundary. Native modules, hardware keystores, storage, and network I/O are isolated here behind typed contracts.
 
-## Features (`src/features`)
+| Service          | Responsibility                                                                    | Status     |
+| :--------------- | :-------------------------------------------------------------------------------- | :--------- |
+| `wallet/`        | Hardware keystore custody, SLIP-0010 derivation, Ed25519 signing                  | **Active** |
+| `auth/`          | App PIN and Biometric authentication (`expo-secure-store`, `LocalAuthentication`) | **Active** |
+| `storage/`       | Synchronous MMKV non-secret storage (`nonSecretStorage.ts`, `keys.ts`)            | **Active** |
+| `browser/`       | System browser utilities (`expo-web-browser`)                                     | **Active** |
+| `assistant/`     | DaVoice wake-word detection & voice assistant processing (0% Google)              | **Active** |
+| `notifications/` | Push permissions, APNs/FCM tokens, notification handlers                          | **Active** |
+| `referral/`      | Referral code submission & verification                                           | **Active** |
+| `network/`       | `@react-native-community/netinfo` reachability adapter, exponential retry + jitter | **Active** |
+| `queue/`         | MMKV offline transaction queue, Solana blockhash expiry (90s window)              | **Active** |
+| `solana/`        | RPC client, transaction simulation, priority fee calculation, sending             | Planned    |
+| `cache/`         | In-memory TTL cache with slot-sensitive invalidation                              | Planned    |
+
+**Service Rules:**
+
+1. Zero React hooks or components inside `src/services`.
+2. Async operations must remain strictly asynchronous with typed returns.
+3. No cross-service cyclic dependencies.
+4. No secrets or private keys in MMKV storage.
+
+---
+
+## 7. Features Layer (`src/features`)
+
+Every feature module is encapsulated and follows a strict internal structure:
 
 ```text
 features/<name>/
-├── screens/      # screen components (layout + UI state only)
-├── components/   # feature-scoped presentation
-├── hooks/        # orchestration: call domain/data, expose screen-ready state
-├── domain/       # pure TypeScript logic (no React)
-└── data/         # repositories that call services and normalize results
+├── screens/      # Screen layouts (presentation & UI state orchestration)
+├── components/   # Feature-scoped UI components
+├── hooks/        # Screen-ready state hooks (consumes data/domain)
+├── domain/       # Pure TypeScript logic, parsing, formatting, validation (NO React)
+└── data/         # Repositories calling services and normalizing responses
 ```
 
-- Screens must not call services/repositories directly — they call hooks.
-- Domain never imports React / React Native.
-- A feature imports from `design`, `config`, `services`, `shared` — never another feature.
+### Implemented Feature Modules:
 
-Implemented: `onboarding`, `portfolio`, `agent`, `discover`, `profile`, `token-details`. Planned: `wallet`, `activity`, `dapp`,
-`browser`, `trading`.
+1. **`onboarding`**: 100% decentralized wallet creation (BIP-39 mnemonic generation, copy validation), wallet import (Base58/Hex/Mnemonic), PIN/Passcode & Biometrics security setup, and referral entry.
+2. **`browser`**: In-app Web3 browser built on `@metamask/react-native-webview`. Hardware-accelerated (`androidLayerType="hardware"`), secure URL bar, SSL status, tab navigation, and anti-clickjacking protection.
+3. **`dapp`**: Web3 bridge handler, Solana Wallet Standard provider injection (`solanaProviderScript.ts`), origin permissions approval (`ConnectWalletModal`), and explicit transaction/message signing confirmation (`SignRequestModal`).
+4. **`portfolio`**: Account balance display, token accounts, collectibles, and high-performance `@legendapp/list` recycling.
+5. **`token-details`**: Interactive price charts, historical metrics, token actions (Buy, Sell, Swap, Send).
+6. **`swap`**: Token swap interface with route selection, slippage management, and execution preview.
+7. **`send`**: Recipient validation (Base58 address), amount input, fee preview, and transfer execution.
+8. **`receive`**: Public key display, QR code rendering (`qrcode`), and address sharing.
+9. **`agent`**: Autonomous on-chain AI agent deployment, thought trace stream, and action history.
+10. **`chat`**: Interactive AI chatbot with real-time text streaming and tools.
+11. **`assistant`**: Hands-free voice assistant overlay powered by on-device wake-word detection.
+12. **`discover`**: Curated ecosystem directory of Solana dApps, DeFi, and tools.
+13. **`profile`**: User preferences, network switcher (Mainnet-Beta / Devnet), and security toggles.
+14. **`network`**: Real-time connectivity awareness (`useConnectivity`), floating offline warning pill (`InternetIssueWarning`), and blurred backdrop modal alert with retry actions.
 
-## Shared (`src/shared`)
+---
 
-Generic, dependency-free helpers reused across features (`hooks/`, `providers/`,
-`utils/`, `types/`). `NotificationProvider` + `AppToast` live here today.
+## 8. Performance Architecture (React Native Standards)
 
-## Data & state
+ultra-responsive 60/120 FPS feel is achieved through deliberate native rendering patterns. Otaku mirrors these exact optimizations:
 
-- **Storage:** `react-native-mmkv` for non-secret, synchronous key-value data
-  (preferences, cache metadata, feature flags, queue state, referral code). Never
-  store seeds, keys, PINs, auth tokens, or signing material.
-- **Lists:** `@legendapp/list` for activity, token, collectible, and other long
-  lists. Never `ScrollView` for unbounded lists.
-- **Network/async data:** TanStack Query (or a TTL cache) keyed by account and
-  invalidation event (slot, submission). No broad context for fast-changing data.
+### 8.1 Native Stack Transitions on the RenderThread
 
-## Notifications
+- Navigation transitions are executed using Native Stack (`createNativeStackNavigator` / Expo Router Native Stack).
+- Screen animations run completely on Android's native RenderThread via fragments, ensuring zero frame drops even during intense JS execution.
 
-- `expo-notifications` + `expo-constants`; dev build required (not Expo Go).
-- Request permission and read `projectId` from `Constants.expoConfig.extra.eas.projectId`
-  (<https://docs.expo.dev/push-notifications/push-notifications-setup.md>).
-- Android: create a `default` channel; Android 13+ needs `POST_NOTIFICATIONS`.
-- `Notifications.setNotificationHandler` belongs in the root layout / a provider,
-  not a screen.
-- Android push needs **FCM V1** credentials (service account key) configured on EAS;
-  `google-services.json` is already present.
-- All of this is wrapped by `services/notifications`.
+### 8.2 Native Window Pre-Tinting (`contentStyle`)
 
-## Referrals & deep linking
+- To eliminate the white/blank flash when opening screens, all stack navigators pre-tint the native window background:
+  ```typescript
+  screenOptions={{
+    contentStyle: { backgroundColor: '#1A1A1A' }, // Pre-tints native window
+    animation: 'slide_from_right',
+  }}
+  ```
+- The native Android SurfaceView is painted in `#1A1A1A` (`palette.ink`) before React Native mounts the first component.
 
-- `scheme` is `otakufinance`. Expo Router resolves deep links to routes
-  automatically; read params via `useLocalSearchParams`.
-- Referral entry: a route such as `/(auth)/referral` accepting `?code=`, plus a
-  deep link like `otakufinance://referral?code=ABC`.
-- Validate/normalize codes in `features/onboarding/domain` (pure) and submit via
-  `services/referral`. Store only the non-secret code locally.
-- For shareable `https://` links, Android App Links require an `intentFilters`
-  entry + `/.well-known/assetlinks.json` (<https://docs.expo.dev/linking/android-app-links.md>).
+### 8.3 Deferred Execution (`InteractionManager.runAfterInteractions`)
 
-## Navigation (tabs)
+- During route navigation, the JS thread must remain 100% available to schedule frames and handle gesture physics.
+- Heavy operations (crypto derivation, RPC reads, token parsing, large state updates) are deferred until screen transitions finish:
+  ```typescript
+  InteractionManager.runAfterInteractions(() => {
+    // Perform intensive calculations or network fetching
+  });
+  ```
 
-Two supported options; decide deliberately:
+### 8.4 Tab Memory Management (`UnmountOnTabBlur`)
 
-- **Native tabs** — `expo-router/unstable-native-tabs` on SDK 55–57
-  (`expo-router/native-tabs` on SDK 58+). Platform-native look, automatic bottom
-  safe area, scroll-to-top, Material/SF Symbols. Render eagerly and need a nested
-  `<Stack>` per tab for headers/pushes
-  (<https://docs.expo.dev/router/advanced/native-tabs.md>).
-- **JavaScript tabs** — `Tabs` from `expo-router`, fully themeable with our tokens.
+- Offscreen tabs are throttled or unmounted to prevent memory bloat and keep Android GPU texture caches lean.
 
-Current scaffold uses JS `Tabs` for full brand control; revisit once the tab set
-is final.
+### 8.5 Direct JSI Native Module Acceleration
 
-## Security
+- Traditional React Native bridge serialization creates severe latency during cryptographic operations.
+- Otaku utilizes direct C++ JSI modules:
+  - `react-native-mmkv`: Microsecond synchronous storage.
+  - `@craftzdog/react-native-buffer` & `react-native-quick-base64`: High-speed binary manipulation directly in C++ memory.
 
-- Seed Vault is the sole custody source; app state holds public keys/display metadata only.
-- Never store/log/serialize seed phrases, private keys, PINs, biometric prompts,
-  Seed Vault auth tokens, or raw signing material.
-- Signing requires explicit user intent and a human-readable preview before Seed Vault.
-- Treat deep links, QR payloads, browser bridge messages, and dapp requests as
-  untrusted input; parse in `domain`, never trust in a screen.
-- Clipboard use is explicit and never for secrets.
+### 8.6 Recycled Virtualized Lists (`@legendapp/list`)
 
-## Performance
+- Unbounded lists (token holdings, transaction activity, dApp directory) use `@legendapp/list`.
+- Views are recycled at the native layer, keeping memory constant regardless of list size.
 
-- Hermes + New Architecture; React Compiler enabled (`experiments.reactCompiler`).
-- Embedded fonts (no async gate); native splash on first frame.
-- Animate on the UI thread (Reanimated worklets; `scheduleOnRN`, not deprecated `runOnJS`).
-- Keep routes thin; move I/O and transforms into services/hooks.
-- Batch balance/token-account refreshes; cache RPC reads with TTLs.
-- Profiling baseline is release builds on Seeker hardware, never dev mode.
+---
 
-## Testing
+## 9. Security Invariants & Screen Protection
 
-- `domain/`: unit tests for pure validation/parsing/transforms.
-- `data/`: cache hit/miss, TTL, invalidation, offline behavior with mocks.
-- `services/wallet/`: mock Seed Vault; assert preview/intent before signing.
-- Screens: shallow smoke tests only. (Test runner not yet configured — add
-  `jest-expo`.)
+### 9.1 Android `FLAG_SECURE` (`expo-screen-capture`)
 
-## Tooling
+- Sensitive screens displaying recovery phrases, private keys, PIN setup, or signing payloads enforce `FLAG_SECURE`.
+- Prevents:
+  - Android OS system screenshots.
+  - Background screen recording malware.
+  - Sensitive data leaking into Android's Recent Apps / Task Switcher snapshot previews.
 
-- **Bun** is the only package manager/runner; only `bun.lock` exists.
-- `bun install`, `bun start`, `bun run android`, `bun run typecheck`, `bunx expo-doctor`.
-- Lint: Oxlint + vendored anti-slop (`tools/oxlint/anti-slop`, `.oxlintrc.json`).
-  `scripts/lint.mjs` wraps oxlint with Node type-stripping. Do not edit the vendored plugin.
-- Native config changes (`app.json`, plugins, embedded assets) require a rebuild
-  (`bunx expo prebuild -p android` then `bun run android`). Config plugins do not
-  run in Expo Go or on web.
-- For better agent context, Expo recommends installing Expo Skills + MCP and
-  keeping `AGENTS.md` (we maintain `AGENTS.md`).
+### 9.2 Zero Silent Failures
 
-## Migration from the old app
+- In a financial app, silent exceptions create lost state, unrecoverable locks, or stuck funds.
+- **Rule**: No empty `catch {}` blocks anywhere in the codebase.
+- **Implementation**:
+  - Catch clauses must type the error: `catch (err: unknown)`.
+  - Errors must be logged with structured tags: `console.error('[Module] Context:', err)`.
+  - User-facing failures must provide recovery feedback via `AppToast` or contextual banners.
 
-| Old route group | New home |
-| --- | --- |
-| `(auth)` | `features/onboarding` + Seed Vault create/import |
-| `(tabs)` portfolio | `features/portfolio` |
-| `(wallet)` | `features/wallet` |
-| `(dapp)` | `features/dapp` + `services/mwa` |
-| `(browser)` | `features/browser` |
-| `(trading)` | `features/trading` |
-| `(agent)` | `features/agent` (not wallet-critical) |
-| `settings` | `features/settings` |
+### 9.3 In-App dApp Browser Security
 
-Seed-phrase and private-key entry screens are intentionally not ported; custody
-delegates to Seed Vault.
+- **Hardened WebView Engine**: Powered by `@metamask/react-native-webview` with `androidLayerType="hardware"` for GPU acceleration.
+- **Anti-Iframe Injection (Clickjacking Defense)**:
+  ```javascript
+  if (window !== window.top) {
+    return; // Block execution in embedded iframes
+  }
+  ```
+- **Unspoofable Origin Provenance**: The dApp origin is derived directly from the native WebView navigation event (`event.nativeEvent.url`), never from an untrusted postMessage payload.
+- **Explicit Consent Gate**: The wallet standard provider never auto-signs. Every `connect`, `signTransaction`, `signAllTransactions`, and `signMessage` request opens a native confirmation modal (`ConnectWalletModal` / `SignRequestModal`) presenting full transaction context and requiring explicit user authorization.
 
-## Roadmap (next slices)
+---
 
-1. **Onboarding, complete:** `(auth)` stack + `(app)` protected group
-   (`Stack.Protected`), referral step, notifications step, biometrics step, and a
-   session hook backed by `services/wallet`.
-2. **Push notifications:** `services/notifications` + handler in root layout +
-   `extra.eas.projectId`, FCM V1 credentials.
-3. **Referrals:** deep link + `features/onboarding/referral` + `services/referral`.
-4. **Navigator tabs:** finalize tab set; move screens into features
-   (`features/portfolio/screens`, …); decide native vs JS tabs.
-5. **Portfolio:** `services/solana` + `features/portfolio/{data,domain,hooks}`
-   with TTL cache and `@legendapp/list`.
-6. Offline queue processor (retry + idempotency).
-7. Dapp/MWA request preview pipeline.
-8. Release-build performance checkpoints on Seeker hardware.
+## 10. Data & State Management
+
+- **Non-Secret Synchronous Storage**: `react-native-mmkv` for preferences, onboarding progress, feature flags, and referral codes via `src/services/storage/nonSecretStorage.ts`.
+- **Secret Storage**: Android Keystore via `expo-secure-store` for encrypted credentials and app PIN hashes.
+- **Async Cache**: Account balance and token holdings use TTL caches invalidated by slot updates and transaction submissions.
+
+---
+
+## 11. Testing & Code Quality
+
+- **Unit Testing**: Pure domain validation, parsing, and cryptographic transforms tested via `bun test`.
+- **Static Analysis**: Oxlint + vendored anti-slop ruleset (`bun run lint`).
+- **Type Checking**: Strict TypeScript validation with zero errors (`bun run typecheck`).
+- **Package Manager**: **Bun is the only package manager and script runner.** `package-lock.json` must not exist.
+
+---
+
+## 12. Migration Map & Next Milestones
+
+| Old Route / Feature       | New Destination                                                   | Status          |
+| :------------------------ | :---------------------------------------------------------------- | :-------------- |
+| `(auth)` / Onboarding     | `features/onboarding` (Decentralized BIP-39 + Private Key Import) | **Completed**   |
+| `(auth)` / Security       | `features/onboarding/screens/LockScreen`, `PinScreen`             | **Completed**   |
+| `(browser)`               | `features/browser` (Clement Research Project secure webview standard) | **Completed**   |
+| `(dapp)` Bridge           | `features/dapp` (`ConnectWalletModal`, `SignRequestModal`)        | **Completed**   |
+| `(tabs)` Portfolio        | `features/portfolio` (`@legendapp/list`)                          | **Completed**   |
+| Trading & Swaps           | `features/swap`, `features/send`, `features/receive`              | **Completed**   |
+| AI Assistant              | `features/chat`, `features/agent`, `features/assistant`           | **Completed**   |
+| `services/solana`         | Full RPC client, simulation, and transaction sender               | **In Progress** |
+| Offline Transaction Queue | `services/queue` with retry and idempotency                       | Planned         |

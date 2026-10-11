@@ -42,12 +42,31 @@ export function PushNotificationsProvider({
 
   useEffect(() => {
     let isMounted = true;
+    let cancel = () => {};
 
-    registerForPushToken(false).then((token) => {
-      if (isMounted && token !== null) {
-        setExpoPushToken(token);
-      }
-    });
+    const syncToken = () => {
+      registerForPushToken(false).then((token) => {
+        if (isMounted && token !== null) {
+          setExpoPushToken(token);
+        }
+      });
+    };
+
+    if (typeof requestIdleCallback !== 'undefined') {
+      const id = requestIdleCallback(syncToken);
+
+      cancel = () => {
+        if (typeof cancelIdleCallback !== 'undefined') {
+          cancelIdleCallback(id);
+        }
+      };
+    } else {
+      const id = setTimeout(syncToken, 100);
+
+      cancel = () => {
+        clearTimeout(id);
+      };
+    }
 
     receivedRef.current = Notifications.addNotificationReceivedListener(() => {});
     // TODO(notifications): route on tap using response.notification.request.content.data
@@ -56,6 +75,9 @@ export function PushNotificationsProvider({
 
     return () => {
       isMounted = false;
+
+      cancel();
+
       receivedRef.current?.remove();
       responseRef.current?.remove();
     };

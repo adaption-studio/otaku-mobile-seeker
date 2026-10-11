@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { Keyframe } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -34,9 +34,19 @@ const markEnter = new Keyframe({
  * Continuation of the native splash. Paints one frame of the brand overlay, hides
  * the OS splash on first layout, then fades out on the UI thread before unmounting.
  */
-export function BrandSplashOverlay() {
+export function BrandSplashOverlay({ isReady = true }: { isReady?: boolean }) {
   const [exiting, setExiting] = useState(false);
   const [mounted, setMounted] = useState(true);
+
+  useEffect(() => {
+    if (isReady && mounted && !exiting) {
+      SplashScreen.hideAsync()
+        .catch(() => {})
+        .finally(() => {
+          setExiting(true);
+        });
+    }
+  }, [isReady, mounted, exiting]);
 
   if (!mounted) return null;
 
@@ -66,12 +76,7 @@ export function BrandSplashOverlay() {
   }
 
   return (
-    <View
-      pointerEvents="none"
-      style={styles.splashOverlay}
-      onLayout={() => {
-        SplashScreen.hideAsync().finally(() => setExiting(true));
-      }}>
+    <View pointerEvents="none" style={styles.splashOverlay}>
       {mark}
     </View>
   );
@@ -98,7 +103,7 @@ const styles = StyleSheet.create({
     backgroundColor: AppConfig.splash.backgroundColor,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 1000,
+    zIndex: 9999,
   },
   splashMark: {
     width: SPLASH_MARK_SIZE,

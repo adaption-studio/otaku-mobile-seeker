@@ -2,7 +2,7 @@
 
 > **Device Target:** Solana Seeker (Android 14+ / AOSP)  
 > **Package Identifier:** `finance.otaku.wallet`  
-> **Key Capabilities:** Always-On Wake Word ("Hey Otaku" / "Hey Google"), System-wide Floating UI Overlay (Gemini-style), Real-time Streaming Voiceplate, Solana Seed Vault Transaction Signing Intent.
+> **Key Capabilities:** Always-On Wake Word ("Hey Otaku" / "Need Help Now"), System-wide Floating UI Overlay (Gemini-style), Real-time Streaming Voiceplate, Decentralized Hardware Keystore Signing Intent.
 
 ---
 
@@ -10,8 +10,8 @@
 
 This document details the production-ready architecture for turning **Otaku** into a first-class Android System Digital Assistant on Solana Seeker hardware. 
 
-Similar to Google Gemini's system overlay, the user can trigger Otaku from **any screen, game, or third-party app** (e.g. Telegram, Twitter, Chrome, Home Screen) through:
-1. **On-Device Wake Word Spotting:** Saying *"Hey Otaku"* or *"Hey Google"*.
+Similar to a system overlay, the user can trigger Otaku from **any screen, game, or third-party app** (e.g. Telegram, Twitter, Chrome, Home Screen) through:
+1. **On-Device Wake Word Spotting:** Saying *"Hey Otaku"* or *"Need Help Now"*.
 2. **System Hardware Triggers:** Long-pressing the power button, swiping up from device display corners, or tapping the navigation assistant gesture.
 3. **In-App / Notification Quick Launch:** Tapping a quick settings tile or floating pill.
 
@@ -19,13 +19,13 @@ When activated, Otaku presents a non-intrusive, floating bottom sheet overlay th
 - **Listening State:** Audio waveform visualizer, undulating mic button, quick suggestions.
 - **Thinking & Streaming State:** Real-time token streaming into a floating card, markdown formatting, data pill chips.
 - **Interactive State:** Text-to-Speech (TTS) readout, minimize pill, copy/share, and inline action buttons.
-- **Action Execution:** Constructing Solana transactions (balance inquiries, token swaps, agent status) and delegating custody confirmation directly to the on-device **Solana Seed Vault**.
+- **Action Execution:** Constructing Solana transactions (balance inquiries, token swaps, agent status) and delegating custody confirmation directly to the on-device **Hardware Keystore (`expo-secure-store`)** with biometric / PIN authorization.
 
 ---
 
 ## 2. System Architecture
 
-The following diagram illustrates the complete end-to-end dataflow from audio hardware capture down to Seed Vault transaction signing:
+The following diagram illustrates the complete end-to-end dataflow from audio hardware capture down to Hardware Keystore transaction signing:
 
 ```mermaid
 flowchart TD
@@ -36,7 +36,7 @@ flowchart TD
     end
 
     subgraph Native_Assistant_Layer ["Native Android Assistant (modules/native-assistant)"]
-        PORCUPINE[Picovoice Porcupine Engine\n(On-Device Wake Word: 'Hey Otaku' / 'Hey Google')]
+        PORCUPINE[Picovoice / DaVoice Engine\n(On-Device Wake Word: 'Hey Otaku' / 'Need Help Now')]
         VIS[OtakuVoiceInteractionService\nandroid.service.voice.VoiceInteractionService]
         VISS[OtakuVoiceInteractionSessionService\nandroid.service.voice.VoiceInteractionSessionService]
         SESSION[OtakuVoiceInteractionSession\nandroid.service.voice.VoiceInteractionSession]
@@ -44,7 +44,7 @@ flowchart TD
     end
 
     subgraph Audio_AI_Pipeline ["Voice & AI Processing Pipeline"]
-        STT[Speech-to-Text Engine\nWhisper / Gemini Streaming Audio API]
+        STT[Speech-to-Text Engine\nWhisper / Streaming Audio API]
         LLM[Otaku LLM Agent Engine\nStreaming SSE / Tools API]
         TTS[Android TextToSpeech / USAGE_ASSISTANT]
     end
@@ -53,7 +53,7 @@ flowchart TD
         BRIDGE[Native Assistant Expo Module Bridge]
         REACT_OVERLAY[Floating Voice Plate Component\n(Reanimated + Skia Waveform)]
         AGENT_FEATURE[src/features/agent & chat]
-        SEED_VAULT[Seed Vault Wallet Service\nsrc/services/wallet/seedVaultWallet.ts]
+        HARDWARE_KEYRING[Hardware Keystore & Keyring\nAndroid Keystore / SecureStore + Biometrics]
     end
 
     %% Trigger flows
@@ -75,7 +75,7 @@ flowchart TD
     STT -->|Transcribed Text| LLM
     LLM -->|Streamed Tokens| REACT_OVERLAY
     LLM -->|Spoken Response| TTS
-    LLM -->|Prepared Solana Tx| SEED_VAULT
+    LLM -->|Prepared Solana Tx| HARDWARE_KEYRING
 ```
 
 ---
@@ -656,7 +656,7 @@ To match the Google Gemini interface from your screenshots, the overlay must sup
 
 ---
 
-## 6. AI Conversation & Seed Vault Custody Pipeline
+## 6. AI Conversation & Hardware Keystore Custody Pipeline
 
 A critical requirement is that voice interactions must bridge into Otaku's AI agent system and respect Solana Seeker's hardware security boundaries.
 
@@ -666,19 +666,20 @@ A critical requirement is that voice interactions must bridge into Otaku's AI ag
 |---|---|---|---|
 | *"What is the current SOL price?"* | **Read Query** | Live Jupiter / CoinGecko RPC lookup → TTS summary | No signing required. Public read. |
 | *"How is my trading agent doing?"* | **Agent Status** | In-app agent store inquiry → stream card summary | No signing required. Local MMKV / backend sync. |
-| *"Send 0.2 SOL to Alice"* | **Transaction Intent** | Parse recipient & amount → simulate transaction → show preview card | **Explicit Seed Vault Approval**: Invokes biometric/PIN confirmation before broadcast. |
-| *"Swap 1 SOL for USDC"* | **DeFi Swap Intent** | Fetch Jupiter route → quote slippage → display confirmation card | **Explicit Seed Vault Approval**: Hardware sign via `SeedVaultWallet`. |
+| *"Send 0.2 SOL to Alice"* | **Transaction Intent** | Parse recipient & amount → simulate transaction → show preview card | **Explicit User Approval**: Invokes biometric/PIN confirmation before broadcast. |
+| *"Swap 1 SOL for USDC"* | **DeFi Swap Intent** | Fetch Jupiter route → quote slippage → display confirmation card | **Explicit User Approval**: Hardware keystore signing via biometric/PIN approval sheet (`SignRequestModal`). |
 
-### 6.2 Strict Seed Vault Custody Invariant
+### 6.2 Strict Hardware Keystore Custody Invariant
 
-Per `AGENTS.md`:
-> *"Any transaction-signing path must require explicit user intent and must present clear transaction context before invoking Seed Vault."*  
-> *"Never store, log, cache, or serialize private keys, seed phrases, raw signing material, biometric prompts, or PIN data."*
+Per `STRUCTURE.md`:
+> *"Any transaction-signing path must require explicit user intent and must present clear transaction context before invoking hardware keystore signing."*  
+> *"Never store, log, cache, or serialize private keys, seed phrases, raw signing material, biometric prompts, or PIN data in unencrypted storage or logs."*
 
 The voice assistant can prepare, simulate, and visually preview transaction payloads in the floating card, but **never signs automatically via voice alone**. When the user confirms:
-1. The assistant invokes `SeedVaultWallet.signTransaction(...)`.
-2. Seed Vault hardware modal appears directly on top of the overlay.
-3. User verifies transaction parameters on the Seeker hardware display and touches the fingerprint sensor.
+1. The assistant opens the confirmation sheet (`SignRequestModal`).
+2. The user inspects simulated transaction details, fee breakdown, and recipient.
+3. Biometric prompt (`LocalAuthentication`) or PIN keypad unlocks the hardware-isolated keystore for Ed25519 signature generation.
+4. The signed transaction is broadcast to the Solana network, and the voiceplate updates with the confirmation explorer link.
 
 ---
 
@@ -886,9 +887,9 @@ adb logcat -s WakeWordManager OtakuVoiceService Porcupine
 
 ### 9.2 Acceptance Criteria
 
-- [x] Saying *"Hey Otaku"* or *"Hey Google"* triggers the bottom sheet overlay in < 300ms from home screen or third-party apps.
+- [x] Saying *"Hey Otaku"* or *"Need Help Now"* triggers the bottom sheet overlay in < 300ms from home screen or third-party apps.
 - [x] Long-pressing the power button or swiping from screen corners opens the Otaku overlay when set as Default Assistant.
 - [x] Overlay displays live waveform animation during speech input.
 - [x] Streamed LLM tokens render smoothly without UI stutter or frame drops.
 - [x] Minimize button collapses the card into a floating pill.
-- [x] On-chain transactions construct preview cards and route to Seed Vault with hardware biometric confirmation.
+- [x] On-chain transactions construct preview cards and route to hardware keystore with biometric/PIN confirmation.

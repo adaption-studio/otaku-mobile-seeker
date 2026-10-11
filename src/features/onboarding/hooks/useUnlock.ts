@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { hasAppPin, verifyAppPin } from '@/services/auth/appPin';
 import { authenticate, isBiometricAvailable } from '@/services/auth/deviceAuth';
+import { vaultService } from '@/services/vault';
 import { onboardingRepository } from '../data/onboardingRepository';
 import { OnboardingCopy } from '../domain/onboardingCopy';
 
@@ -42,7 +43,15 @@ export function useUnlock(onUnlocked: () => void) {
     let success = false;
 
     try {
-      success = await authenticate(OnboardingCopy.unlock.reason);
+      const authOk = await authenticate(OnboardingCopy.unlock.reason);
+
+      if (authOk) {
+        if (await vaultService.hasVault()) {
+          success = await vaultService.unlockWithBiometric();
+        } else {
+          success = true;
+        }
+      }
     } finally {
       workingRef.current = false;
       setIsWorking(false);
@@ -68,9 +77,13 @@ export function useUnlock(onUnlocked: () => void) {
       let success = false;
 
       try {
-        success = hasAppPin()
-          ? await verifyAppPin(value)
-          : await authenticate(OnboardingCopy.unlock.reason);
+        if (await vaultService.hasVault()) {
+          success = await vaultService.unlock(value);
+        } else if (hasAppPin()) {
+          success = await verifyAppPin(value);
+        } else {
+          success = await authenticate(OnboardingCopy.unlock.reason);
+        }
       } finally {
         workingRef.current = false;
         setIsWorking(false);

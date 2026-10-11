@@ -1,7 +1,10 @@
+import * as bip39 from 'bip39';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { setAppPin } from '@/services/auth/appPin';
+import { vaultService } from '@/services/vault';
 import { onboardingRepository } from '../data/onboardingRepository';
+import { onboardingSession } from '../data/onboardingSession';
 import { OnboardingCopy } from '../domain/onboardingCopy';
 
 const PIN_LENGTH = 4;
@@ -31,8 +34,25 @@ export function usePinSetup() {
     setIsWorking(true);
 
     try {
+      const pending = onboardingSession.getPendingKeyring() ?? {
+        type: 'HD Key Tree',
+        data: {
+          mnemonic: bip39.generateMnemonic(128),
+          numberOfAccounts: 1,
+          hdPath: "m/44'/501'/0'/0'",
+        },
+      };
+
+      // 1. Initialize and encrypt vault with MetaMask standard PBKDF2 + AES-GCM
+      await vaultService.init(pin, pending);
+      onboardingSession.clear();
+
+      // 2. Persist PIN hash and mark onboarding complete
       await setAppPin(pin);
       onboardingRepository.setCompleted(true);
+    } catch (err: unknown) {
+      console.error('[usePinSetup] Failed to initialize vault:', err);
+      setError('Failed to secure wallet. Please try again.');
     } finally {
       if (isMountedRef.current) {
         setIsWorking(false);

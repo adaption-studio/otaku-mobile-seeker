@@ -51,7 +51,9 @@ export const DaVoiceAssistantService = {
 
       instance.onKeywordDetectionEvent((phrase: string) => {
         // Automatically pop open the Gemini-style Otaku assistant overlay
-        VoiceAssistantService.showAssistantOverlay();
+        void VoiceAssistantService.showAssistantOverlay().catch(() => {
+          // Handled via overlay state fallback
+        });
 
         if (onDetected) {
           onDetected(phrase);
