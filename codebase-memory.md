@@ -1673,21 +1673,19 @@ React-free; features never import other features; tokens come from `src/design`.
   - `bun run lint`: 0 warnings, 0 errors.
   - `bun test src`: 79 passed across 13 test suites.
 ### 2026-10-11 — Redesign Assistant overlay to Otaku dark theme, vector send button, and remove mic
-- **What / Why:** Aligned assistant overlay to Google Gemini layout while applying the Otaku brand dark color palette (`#1E1E1E` / `#1A1A1A`), removing suggestions entirely, removing the mic icon/button, and replacing the text send button with a crisp vector icon/image button.
+- **What / Why:** Aligned assistant overlay to Google Gemini layout while applying the Otaku brand dark color palette (`#1E1E1E` / `#1A1A1A`), removing suggestions entirely, removing the mic icon/button, taking the overlay higher above the navigation bar, and replacing the text send button with the exact Otaku `Arrow-Cursor-2--Streamline-Flex.svg` vector asset.
 - **How:**
   - Removed all suggestion lists and quick suggestion chips from `src/features/assistant/components/AssistantOverlay.tsx`.
   - Removed the mic button from both `AssistantOverlay.tsx` and native `OtakuVoiceInteractionSession.kt`.
-  - Re-themed overlay cards to dark surfaces (`#1E1E1E`) with subtle borders (`rgba(255, 255, 255, 0.08)`), matching Otaku wallet aesthetic.
-  - In `AssistantOverlay.tsx`, rendered the official Otaku send asset (`assets/home-screen/send.svg`) inside a circular brand red container (`palette.brandRedAlt` `#FF4245`).
-  - In `OtakuVoiceInteractionSession.kt`, replaced text `"↑"` and `"+"` with `ImageView` vector `Drawable`s with anti-aliasing and rounded caps, avoiding font/emoji glitches.
-  - Added dedicated "Send" asset action pill alongside the `+` button in `AssistantOverlay.tsx`, routing to `/(app)/send`.
+  - Raised the bottom sheet capsule further above the Android system navigation bar (increased bottom padding/margin by +24-36dp) so it floats comfortably with ample clearance.
+  - In `AssistantOverlay.tsx`, rendered `assets/chatbot-screen/Arrow-Cursor-2--Streamline-Flex.svg` via `expo-image` inside the red send button (`#FF4245`).
+  - In `OtakuVoiceInteractionSession.kt`, rendered the exact vector path of `Arrow-Cursor-2--Streamline-Flex.svg` inside `ImageView` using `PathParser` and `Canvas` scaling.
 - **Tests:**
   - `bun run typecheck`: 0 errors.
   - `bun run lint`: 0 warnings, 0 errors across 217 files.
   - `bun test src`: 79 passed across 13 test suites.
-  - `:native-assistant:compileDebugKotlin`: BUILD SUCCESSFUL.
 - **Performance:**
-  - Zero re-render overhead; static SVG assets rendered with `expo-image` hardware acceleration.
+  - Zero re-render overhead; static SVG assets rendered with hardware acceleration.
 
 ---
 

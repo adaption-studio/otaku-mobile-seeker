@@ -22,7 +22,7 @@ import { Spacing } from '@/design/foundations/spacing';
 import { MarkdownRenderer } from '@/features/chat/components/MarkdownRenderer';
 import { useAssistantOverlay } from '../hooks/useAssistantOverlay';
 
-const SEND_ICON = require('@/assets/home-screen/send.svg');
+const SEND_ICON = require('@/assets/chatbot-screen/Arrow-Cursor-2--Streamline-Flex.svg');
 
 export const AssistantOverlay = memo(function AssistantOverlay() {
   const insets = useSafeAreaInsets();
@@ -99,7 +99,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={[styles.sheetContainer, { paddingBottom: insets.bottom + 12 }]}
+          style={[styles.sheetContainer, { paddingBottom: insets.bottom + 36 }]}
         >
           {/* Top Floating Card */}
           <View style={styles.topAssistantCard}>
