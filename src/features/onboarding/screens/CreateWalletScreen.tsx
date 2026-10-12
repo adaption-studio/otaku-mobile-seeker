@@ -5,15 +5,12 @@ import { router } from 'expo-router';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  FadeIn,
-  FadeOut,
   Layout,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppSkeleton } from '@/design/components/AppSkeleton';
@@ -32,10 +29,10 @@ function FeatureItem({ text }: { text: string }) {
 
 function SkeletonPill() {
   return (
-    <View style={[styles.seedItem, styles.skeletonItem]}>
+    <View style={styles.skeletonWrapper}>
       <AppSkeleton
         isLoading
-        layout={[{ width: 56, height: 12, borderRadius: 6 }]}
+        layout={[{ width: '100%', height: 36, borderRadius: 12 }]}
         containerStyle={styles.skeletonContainer}
         boneColor="rgba(255, 250, 242, 0.08)"
         highlightColor="rgba(255, 250, 242, 0.22)"
@@ -46,7 +43,6 @@ function SkeletonPill() {
 }
 
 export const CreateWalletScreen = memo(function CreateWalletScreen() {
-  const insets = useSafeAreaInsets();
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [seedPhrase, setSeedPhrase] = useState<string[]>([]);
@@ -79,8 +75,10 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
   }, []);
 
   useEffect(() => {
-    generateMnemonicPhrase();
-  }, [generateMnemonicPhrase]);
+    if (seedPhrase.length === 0 && !generationError && !isGenerating) {
+      generateMnemonicPhrase();
+    }
+  }, [seedPhrase.length, generationError, isGenerating, generateMnemonicPhrase]);
 
   const handleCopy = useCallback(async () => {
     if (seedPhrase.length === 0) return;
@@ -108,6 +106,8 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
       throw new Error('[CreateWallet] Cannot continue: Recovery phrase has not been generated.');
     }
 
+    // MetaMask-style: hold the keyring in memory only. It is encrypted into the
+    // vault at the PIN step — never written to disk in the clear.
     onboardingSession.setPendingKeyring({
       type: 'HD Key Tree',
       data: {
@@ -122,33 +122,25 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
 
   const copyButtonStyle = useAnimatedStyle(() => {
     return {
-      borderColor: interpolateColor(
-        copyProgress.value,
-        [0, 1],
-        ['#333333', '#4ADE80']
-      ),
+      borderColor: interpolateColor(copyProgress.value, [0, 1], ['#333333', '#4ADE80']),
     };
   });
 
   const copyTextStyle = useAnimatedStyle(() => {
     return {
-      color: interpolateColor(
-        copyProgress.value,
-        [0, 1],
-        [palette.sand, '#4ADE80']
-      ),
+      color: interpolateColor(copyProgress.value, [0, 1], [palette.sand, '#4ADE80']),
     };
   });
 
+  const canContinue = !isGenerating && seedPhrase.length > 0 && !generationError;
+
   return (
-    <AppScreen style={[styles.container, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 16 }]}>
+    <AppScreen style={styles.container}>
       <View style={styles.content}>
         {/* Header Section */}
         <Animated.View layout={Layout.duration(300)} style={styles.headerContainer}>
           <View style={styles.titleContainer}>
-            <Text style={styles.title}>
-              {OnboardingCopy.create.title}
-            </Text>
+            <Text style={styles.title}>{OnboardingCopy.create.title}</Text>
           </View>
 
           <View style={styles.featuresList}>
@@ -160,9 +152,9 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
           </View>
         </Animated.View>
 
-        {/* Bottom Section - Seed Phrase Grid & Actions */}
+        {/* Bottom Section - Seed grid & actions */}
         <Animated.View layout={Layout.duration(300)} style={styles.bottomSection}>
-          <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.seedContainer}>
+          <View style={styles.seedContainer}>
             {generationError ? (
               <View style={styles.errorBox}>
                 <Ionicons name="alert-circle-outline" size={28} color={palette.brandRed} />
@@ -178,54 +170,48 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
                 </Pressable>
               </View>
             ) : (
-              <View style={styles.seedGrid}>
-                {isGenerating ? (
-                  Array.from({ length: 12 }).map((_, i) => (
-                    <SkeletonPill key={i} />
-                  ))
-                ) : (
-                  seedPhrase.map((word, index) => (
-                    <View key={index} style={styles.seedItem}>
-                      <Text style={styles.seedText}>{word}</Text>
-                    </View>
-                  ))
-                )}
-              </View>
-            )}
+              <>
+                <View style={styles.seedGrid}>
+                  {isGenerating
+                    ? Array.from({ length: 12 }).map((_, i) => <SkeletonPill key={i} />)
+                    : seedPhrase.map((word, index) => (
+                        <View key={`${word}-${index}`} style={styles.seedItem}>
+                          <Text style={styles.seedText}>{word}</Text>
+                        </View>
+                      ))}
+                </View>
 
-            <Animated.View style={[styles.copyButton, copyButtonStyle]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Copy to clipboard"
-                style={styles.copyButtonInner}
-                onPress={handleCopy}
-                disabled={isGenerating || seedPhrase.length === 0 || Boolean(generationError)}
-              >
-                <Ionicons
-                  name={isCopied ? 'checkmark' : 'copy-outline'}
-                  size={16}
-                  color={isCopied ? '#4ADE80' : palette.sand}
-                />
-                <Animated.Text style={[styles.copyText, copyTextStyle]}>
-                  {isCopied ? OnboardingCopy.create.copied : OnboardingCopy.create.copy}
-                </Animated.Text>
-              </Pressable>
-            </Animated.View>
+                <Animated.View style={[styles.copyButton, copyButtonStyle]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Copy to clipboard"
+                    style={styles.copyButtonInner}
+                    onPress={handleCopy}
+                    disabled={isGenerating || seedPhrase.length === 0}
+                  >
+                    <Ionicons
+                      name={isCopied ? 'checkmark' : 'copy-outline'}
+                      size={16}
+                      color={isCopied ? '#4ADE80' : palette.sand}
+                    />
+                    <Animated.Text style={[styles.copyText, copyTextStyle]}>
+                      {isCopied ? OnboardingCopy.create.copied : OnboardingCopy.create.copy}
+                    </Animated.Text>
+                  </Pressable>
+                </Animated.View>
+              </>
+            )}
 
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Continue"
-              style={[
-                styles.redButton,
-                (isGenerating || seedPhrase.length === 0 || Boolean(generationError)) &&
-                  styles.redButtonDisabled,
-              ]}
-              disabled={isGenerating || seedPhrase.length === 0 || Boolean(generationError)}
+              style={[styles.redButton, !canContinue && styles.redButtonDisabled]}
+              disabled={!canContinue}
               onPress={handleContinue}
             >
               <Text style={styles.redButtonText}>{OnboardingCopy.create.continueButton}</Text>
             </Pressable>
-          </Animated.View>
+          </View>
         </Animated.View>
       </View>
     </AppScreen>
@@ -235,15 +221,17 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1A1A1A',
+    backgroundColor: palette.ink,
   },
   content: {
     flex: 1,
     justifyContent: 'space-between',
     paddingHorizontal: 24,
+    paddingTop: 40,
+    paddingBottom: 20,
   },
   headerContainer: {
-    gap: 28,
+    gap: 32,
   },
   titleContainer: {
     minHeight: 80,
@@ -265,10 +253,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   featureItem: {
-    paddingVertical: 14,
+    paddingVertical: 15,
     paddingHorizontal: 24,
     borderRadius: 24,
-    backgroundColor: 'rgba(255, 250, 242, 0.05)',
+    backgroundColor: palette.creamTranslucent,
     alignItems: 'center',
   },
   featureText: {
@@ -280,58 +268,54 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   seedContainer: {
-    gap: 16,
+    width: '100%',
+    gap: 20,
   },
   seedGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
     justifyContent: 'space-between',
+    rowGap: 10,
   },
   seedItem: {
-    width: '31%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
+    width: '23%',
+    backgroundColor: palette.surfaceElevated,
+    paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: 'rgba(255, 250, 242, 0.05)',
+    alignItems: 'center',
   },
   seedText: {
-    color: palette.sand,
+    color: palette.white,
     fontFamily: Fonts.medium,
     fontSize: 14,
   },
-  skeletonItem: {
-    height: 42,
-    justifyContent: 'center',
-    alignItems: 'center',
+  skeletonWrapper: {
+    width: '23%',
   },
   skeletonContainer: {
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: '100%',
   },
   copyButton: {
-    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#333333',
-    backgroundColor: 'rgba(255, 250, 242, 0.05)',
+    borderColor: palette.dotEmpty,
+    borderRadius: 12,
+    backgroundColor: palette.surfaceElevated,
+    alignSelf: 'flex-start',
   },
   copyButtonInner: {
-    height: 52,
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
+    padding: 12,
   },
   copyText: {
     fontFamily: Fonts.medium,
-    fontSize: 14,
   },
   redButton: {
+    backgroundColor: palette.brandRedAlt,
     height: 56,
     borderRadius: 14,
-    backgroundColor: '#FF4245',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -339,7 +323,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   redButtonText: {
-    color: '#FFFFFF',
+    color: palette.white,
     fontFamily: Fonts.medium,
     fontSize: 16,
   },
@@ -370,7 +354,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   retryButtonText: {
-    color: '#FFFFFF',
+    color: palette.white,
     fontFamily: Fonts.medium,
     fontSize: 14,
   },

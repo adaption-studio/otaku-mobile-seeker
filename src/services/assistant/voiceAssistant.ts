@@ -31,9 +31,9 @@ type NativeAssistantBridge = {
   hideAssistantOverlay(): Promise<void>;
   updateAssistantResponse(text: string, isFinal: boolean): Promise<void>;
   setAssistantThinking(thinking: boolean): Promise<void>;
-  requestScreenCaptureConsent(): Promise<boolean>;
-  isScreenCaptureActive(): Promise<boolean>;
-  stopScreenCapture(): Promise<void>;
+  captureScreenshot(): Promise<boolean>;
+  isScreenshotEnabled(): Promise<boolean>;
+  openScreenshotSettings(): Promise<void>;
   addListener(eventName: string, listener: (event: AssistantEventPayload) => void): EventSubscription;
   addQueryListener?(eventName: string, listener: (event: AssistantQueryPayload) => void): EventSubscription;
   removeListeners?(count: number): void;
@@ -269,19 +269,20 @@ export const VoiceAssistantService = {
   },
 
   /**
-   * Requests MediaProjection (screen capture) consent via the system dialog and
-   * starts the background capture service. Returns whether it is now active.
+   * Captures a screenshot via the accessibility service and returns whether a
+   * capture was triggered. Requires the screenshot accessibility service to be
+   * enabled by the user (`isScreenshotEnabled`).
    */
-  async requestScreenCaptureConsent(): Promise<boolean> {
+  async captureScreenshot(): Promise<boolean> {
     if (!nativeModule) {
       return false;
     }
 
     try {
-      return await nativeModule.requestScreenCaptureConsent();
+      return await nativeModule.captureScreenshot();
     } catch (err: unknown) {
       console.warn(
-        '[VoiceAssistant] Failed to request screen capture consent:',
+        '[VoiceAssistant] Failed to capture screenshot:',
         err instanceof Error ? err.message : String(err)
       );
 
@@ -289,30 +290,30 @@ export const VoiceAssistantService = {
     }
   },
 
-  /** Whether a MediaProjection session is currently active and ready to capture. */
-  async isScreenCaptureActive(): Promise<boolean> {
+  /** Whether the screenshot accessibility service is enabled by the user. */
+  async isScreenshotEnabled(): Promise<boolean> {
     if (!nativeModule) {
       return false;
     }
 
     try {
-      return await nativeModule.isScreenCaptureActive();
+      return await nativeModule.isScreenshotEnabled();
     } catch {
       return false;
     }
   },
 
-  /** Stops the screen capture session and its foreground service. */
-  async stopScreenCapture(): Promise<void> {
+  /** Opens system Accessibility settings so the user can enable the service. */
+  async openScreenshotSettings(): Promise<void> {
     if (!nativeModule) {
       return;
     }
 
     try {
-      await nativeModule.stopScreenCapture();
+      await nativeModule.openScreenshotSettings();
     } catch (err: unknown) {
       console.warn(
-        '[VoiceAssistant] Failed to stop screen capture:',
+        '[VoiceAssistant] Failed to open screenshot settings:',
         err instanceof Error ? err.message : String(err)
       );
     }

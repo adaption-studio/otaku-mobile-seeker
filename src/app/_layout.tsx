@@ -3,13 +3,14 @@ import { NavigationBar } from 'expo-navigation-bar';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { BrandSplashOverlay } from '@/design/brand/BrandSplash';
 import { palette } from '@/design/foundations/colors';
 import { AssistantOverlay } from '@/features/assistant';
+import { useSession } from '@/features/auth';
 import { InternetIssueWarning } from '@/features/network';
 import { AppLockGate } from '@/features/onboarding/components/AppLockGate';
 import { useOnboardingCompleted } from '@/features/onboarding/hooks/useOnboardingCompleted';
@@ -25,7 +26,24 @@ configureNotificationHandler();
 
 export default function RootLayout() {
   const isOnboarded = useOnboardingCompleted();
+  const { isAuthenticated, signIn } = useSession();
+  const sessionAttemptedRef = useRef(false);
   const [appReady, setAppReady] = useState(false);
+
+  useEffect(() => {
+    // Register/sign-in the wallet with the backend once onboarded. The backend
+    // mints the user's username/display profile, which the home header reads.
+    if (!isOnboarded || isAuthenticated || sessionAttemptedRef.current) {
+      return;
+    }
+
+    sessionAttemptedRef.current = true;
+
+    void signIn().catch((cause: unknown) => {
+      sessionAttemptedRef.current = false;
+      console.warn('[RootLayout] Failed to establish wallet session:', cause);
+    });
+  }, [isOnboarded, isAuthenticated, signIn]);
 
   useEffect(() => {
     // Safety fallback: ensure splash always dismisses within 1.5s max if onLayout didn't trigger

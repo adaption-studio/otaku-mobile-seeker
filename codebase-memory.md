@@ -2288,6 +2288,61 @@ fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
 - **Note:** swap input/output default tokens are unchanged (still `tokens[0]`/`tokens[1]`); the legacy app defaults output to USDC — worth aligning later.
 
 ---
+
+### 2026-10-12 — Fix `Buffer` crash on wallet creation + create-wallet UI parity
+- **What / Why:** `bip39.generateMnemonic` crashed with `Property 'Buffer' doesn't exist`. React Native has no Node globals; `bip39`'s `entropyToMnemonic`/`mnemonicToSeedSync` call `Buffer.from(...)` (and `solanaKeyDerivation` depends on the same path).
+- **How (polyfill, mirrors MetaMask mobile's `shim.js`):**
+  - Added the pure-JS `buffer` dependency and `shim.js` (`global.Buffer = Buffer`).
+  - Also polyfill `global.crypto.getRandomValues`/`randomUUID` from `expo-crypto` — `@noble/hashes` (nested under `bip39`) captures `globalThis.crypto` at module-load time and throws `crypto.getRandomValues must be defined` without it.
+  - New `index.js` entry (`import './shim'; import 'expo-router/entry';`) and `package.json` `"main": "index.js"`.
+  - MetaMask mobile uses `@craftzdog/react-native-buffer` + `react-native-get-random-values` + quick-crypto (all native); we used the pure-JS `buffer` and `expo-crypto` (already a dependency) to avoid a new native module.
+  - Cosmetic: Metro still logs "`@noble/hashes/crypto.js` not listed in exports … falling back" for the nested v1.8; resolution succeeds (warning only).
+- **How (UI, ported from the legacy `otaku-mobile/app/(auth)/create-wallet.tsx`):**
+  - `CreateWalletScreen` now uses the legacy layout: title, feature pills, a 4-column 12-word grid, a left-aligned copy pill, and the red continue button.
+  - Seedless/Google mode was **not** included (product does not need it).
+- **Architecture:** unchanged and already MetaMask-shaped — `onboardingSession.setPendingKeyring` holds an `HD Key Tree` keyring in memory only; `vaultService` encrypts it into a `browser-passworder`-format vault (PBKDF2 + AES-256-GCM) at the PIN step. Verified against `metamask-mobile` (`KeyringController.createNewVaultAndKeychain` + `Engine`).
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean.
+- **Follow-up:** vault KDF uses PBKDF2-SHA512 @ 10k iterations; MetaMask's current default is PBKDF2-SHA256 @ 900k. Consider raising for new vaults (slower onboarding) if we want full parity.
+
+---
+
+### 2026-10-12 — Split onboarding permissions into two screens + "Need Help Now" audit
+- **What / Why:** the single permissions screen showed four toggles (notifications, voice, camera, screen) and felt overwhelming. Split into two lighter screens.
+- **How:**
+  - `NotificationsScreen` (`/(auth)/notifications`) now has only Notifications + Voice activation; Continue → `/(auth)/assistant`.
+  - New `AssistantPermissionsScreen` (`/(auth)/assistant`) holds camera + screen-capture consent; Continue → `/(auth)/lock`.
+  - `OnboardingCopy` gained an `assistant` block; camera/screen keys removed from `notifications`.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean.
+- **"Need Help Now" audit (open items — nothing changed yet):**
+  - **License (updated):** `davoiceAssistant.ts` hardcoded a DaVoice trial license that expired **2025-01-28**. Replaced with `WAKE_WORD_LICENSE`, valid until **2026-11-01** (temporary). Needs a permanent key before that date.
+  - **Silent failures (partly fixed):** `startListening`/`stopListening` no longer swallow errors silently — they now `console.warn`. `NotificationsScreen` still ignores the returned boolean (toggle can read "on" while detection never started) — still open.
+  - **Two engines:** DaVoice (`react-native-wakeword`, model present: `need_help_now.dm`/`.onnx`) is the only working path. The Porcupine path (`WakeWordManager.kt`) has no `hey_otaku_android.ppn`, no access key from JS, and falls back to the built-in `PORCUPINE` test keyword while merely setting a "standby" flag — vestigial/ misleading.
+  - **Callback clobbering:** `startListening(onDetected)` returns early when already active, dropping a later callback. Onboarding starts it first (no callback), so `useAssistantOverlay`'s callback never attaches and the in-app overlay won't open on wake word.
+
+---
+
+### 2026-10-12 — One-shot screenshots, post-PIN navigation, random username
+- **What / Why:** (1) after confirming the PIN the app went blank; (2) onboarding armed a persistent MediaProjection session, so the Android "screen is being recorded" indicator stayed on; (3) the home header showed only the short address — wanted a random username like the legacy app.
+- **How:**
+  - **Post-PIN:** `usePinSetup.finish` now explicitly `router.replace('/portfolio')` after `setCompleted(true)` instead of relying solely on the route-guard flip.
+  - **Screenshots are one-shot:** `ScreenCaptureService` captures a single frame then `stopSelf()` (no armed session, no idle surface detach, no lingering recording chip). `ScreenCaptureConsentActivity` always captures after consent; `AssistantPickerActivity`'s "Screen" always requests consent. The onboarding screen-capture consent/toggle was removed (screen capture is now an in-assistant action); the assistant onboarding screen keeps only the camera toggle.
+  - **Random username (corrected):** the username is **minted by the backend** (`otaku-new-backend/src/services/wallet/generateWalletUsername.ts` via `unique-username-generator`, unique + profanity-filtered, ≤15 chars) and returned on `POST /api/v1/wallet/register` / verify. The legacy `otaku-mobile` app only *reads* it (its `unique-username-generator` dep was unused). The seeker app already stored `profile.username` in `authRepository.establishSession`, but **`signIn()` was never called**, so it never registered. Removed the incorrect client-side generator; added a root-layout bootstrap that calls `signIn()` once when onboarded + unauthenticated (`authRepository` auto-registers returning wallets via `WALLET_NOT_FOUND`). Added `useWalletProfile` (`useSyncExternalStore`) and wired it into `usePortfolio` so the home pill shows `@username` reactively; Settings edits still write through.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `:native-assistant:compileDebugKotlin` BUILD SUCCESSFUL.
+- **Note:** the one-shot flow still shows Android's screen-record chip briefly (≈1s) during a capture — that's the OS indicator for any MediaProjection session and can't be hidden.
+
+---
+
+### 2026-10-12 — Screenshots via `AccessibilityService.takeScreenshot()` (no recording chip)
+- **What / Why:** MediaProjection always shows Android's screen-recording indicator (and needs per-session consent). The only chip-free way to capture the screen is `AccessibilityService.takeScreenshot()` (API 30+), which returns a `ScreenshotResult` (`HardwareBuffer`) for the exact frame. Switched to that.
+- **How:**
+  - New `OtakuScreenshotService` (`AccessibilityService`) + `res/xml/otaku_screenshot_service.xml` (`android:canTakeScreenshot="true"`, no window-content retrieval) + `res/values/strings.xml` description. `takeScreenshot(DEFAULT_DISPLAY, …)` → `Bitmap.wrapHardwareBuffer` → copy → PNG → `NativeAssistantModule.notifyAttachment` (same chat path).
+  - `AssistantPickerActivity` "screen" now calls `OtakuScreenshotService.capture()`; if the service isn't enabled it opens `Settings.ACTION_ACCESSIBILITY_SETTINGS`.
+  - `NativeAssistantModule`: replaced `requestScreenCaptureConsent`/`isScreenCaptureActive`/`stopScreenCapture` with `captureScreenshot`/`isScreenshotEnabled`/`openScreenshotSettings`; `voiceAssistant.ts` bridge updated to match.
+  - Deleted `ScreenCaptureService`, `ScreenCaptureConsentActivity`, `ScreenCaptureHolder`; plugin dropped `FOREGROUND_SERVICE_MEDIA_PROJECTION` + those components and declares `OtakuScreenshotService` (`BIND_ACCESSIBILITY_SERVICE`, intent-filter, meta-data). Camera/photos/files pickers + FileProvider unchanged.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `:native-assistant:compileDebugKotlin` BUILD SUCCESSFUL.
+- **Must verify on device:** rebuild (`bun expo prebuild -p android` + `bun run android`); user must enable "Otaku" in **Settings → Accessibility** once. No screen-record chip; enabling an accessibility service is a powerful permission (only `canTakeScreenshot` is requested).
+
+---
 ### 2026-10-12 — Benchmark vs MetaMask Mobile: socket lifecycle + fresh-token auth
 - **What / Why:**
   - Ran a targeted benchmark against MetaMask Mobile (`app/core/AppStateWebSocketManager.ts`, `backend-websocket-service-init.ts`) and closed two real gaps in the realtime client.

@@ -59,15 +59,7 @@ class NativeAssistantModule : Module() {
     fun notifyAttachment(attachment: Map<String, Any>) {
       activeSession?.addAttachment(attachment)
     }
-
-    /** Resolves a pending `requestScreenCaptureConsent` call. */
-    fun resolveScreenConsent(granted: Boolean) {
-      instance?.screenConsentPromise?.resolve(granted)
-      instance?.screenConsentPromise = null
-    }
   }
-
-  private var screenConsentPromise: Promise? = null
 
   override fun definition() = ModuleDefinition {
     Name("NativeAssistant")
@@ -207,42 +199,35 @@ class NativeAssistantModule : Module() {
       promise.resolve(null)
     }
 
-    /** Requests MediaProjection consent and starts the capture foreground service. */
-    AsyncFunction("requestScreenCaptureConsent") { promise: Promise ->
+    /** Captures one screenshot via the accessibility service (no recording chip). */
+    AsyncFunction("captureScreenshot") { promise: Promise ->
+      promise.resolve(OtakuScreenshotService.capture())
+    }
+
+    /** True when the screenshot accessibility service is enabled by the user. */
+    AsyncFunction("isScreenshotEnabled") { promise: Promise ->
       val context = appContext.reactContext ?: run {
         promise.resolve(false)
         return@AsyncFunction
       }
 
-      screenConsentPromise = promise
-      try {
-        val intent = Intent(context, ScreenCaptureConsentActivity::class.java).apply {
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-      } catch (e: Exception) {
-        Log.e(TAG, "Failed to start screen consent activity", e)
-        screenConsentPromise = null
-        promise.resolve(false)
-      }
+      promise.resolve(OtakuScreenshotService.isEnabled(context))
     }
 
-    /** True while a MediaProjection session is active and ready to capture. */
-    AsyncFunction("isScreenCaptureActive") { promise: Promise ->
-      promise.resolve(ScreenCaptureService.isActive())
-    }
-
-    /** Stops the screen capture session and its foreground service. */
-    AsyncFunction("stopScreenCapture") { promise: Promise ->
+    /** Opens system Accessibility settings so the user can enable the service. */
+    AsyncFunction("openScreenshotSettings") { promise: Promise ->
       val context = appContext.reactContext ?: run {
         promise.resolve(null)
         return@AsyncFunction
       }
 
       try {
-        ScreenCaptureService.stop(context)
+        context.startActivity(
+          Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
       } catch (e: Exception) {
-        Log.e(TAG, "Failed to stop screen capture", e)
+        Log.e(TAG, "Failed to open accessibility settings", e)
       }
       promise.resolve(null)
     }

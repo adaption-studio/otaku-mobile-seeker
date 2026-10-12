@@ -1,6 +1,6 @@
 {
   "name": "mobile",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "version": "1.0.0",
   "dependencies": {
     "@ai-sdk/react": "^4.0.139",
@@ -20,6 +20,7 @@
     "bcryptjs": "^3.0.3",
     "bip39": "^3.1.0",
     "bs58": "^6.0.0",
+    "buffer": "^6.0.3",
     "expo": "~57.0.26",
     "expo-asset": "~57.0.18",
     "expo-audio": "~57.0.5",
@@ -66,7 +67,8 @@
     "react-native-wakeword": "^1.1.162",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "0.10.1",
-    "remend": "^1.4.0"
+    "remend": "^1.4.0",
+    "unique-username-generator": "^1.5.1"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.78.0",

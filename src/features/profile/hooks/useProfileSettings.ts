@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Vibration } from 'react-native';
 
+import { profileRepository as walletProfileRepository } from '@/services/profile/profileRepository';
 import { profileRepository } from '../data/profileRepository';
 import type {
   CurrencyOption,
@@ -13,13 +14,20 @@ import type {
 export function useProfileSettings() {
   const [activeTab, setActiveTab] = useState<ProfileTab>('general');
 
-  const [settings, setSettings] = useState<ProfileSettings>(() =>
-    profileRepository.loadSettings(),
-  );
+  const [settings, setSettings] = useState<ProfileSettings>(() => {
+    const loaded = profileRepository.loadSettings();
+    const wallet = walletProfileRepository.get();
+
+    return wallet !== null && wallet.username.length > 0
+      ? { ...loaded, username: wallet.username }
+      : loaded;
+  });
 
   const setUsername = useCallback((val: string) => {
     setSettings((prev) => ({ ...prev, username: val }));
     profileRepository.setUsername(val);
+    // Keep the home header (which reads the wallet profile) in sync.
+    walletProfileRepository.setUsername(val);
   }, []);
 
   const setTheme = useCallback((val: ThemeOption) => {

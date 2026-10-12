@@ -11,7 +11,7 @@ import type {
 } from '@/features/portfolio/domain/portfolioTypes';
 import { fetchBalanceHistory } from '@/services/portfolio/balanceHistoryApi';
 import { fetchPortfolio, type UnifiedPortfolio } from '@/services/portfolio/portfolioApi';
-import { profileRepository } from '@/services/profile/profileRepository';
+import { useWalletProfile } from '@/services/profile/useWalletProfile';
 import { walletRealtimeClient } from '@/services/realtime/walletRealtimeClient';
 import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
 import { useNotification } from '@/shared/providers/NotificationProvider';
@@ -43,6 +43,7 @@ export type UsePortfolioResult = {
 export function usePortfolio(): UsePortfolioResult {
   const { showError, showSuccess } = useNotification();
   const activeAddress = useActiveWalletAddress();
+  const profile = useWalletProfile();
   const [activeTab, setActiveTab] = useState<PortfolioTab>('tokens');
   const [promoBanner] = useState<PromoBannerItem | null>(null);
   const [portfolio, setPortfolio] = useState<UnifiedPortfolio | null>(null);
@@ -122,8 +123,6 @@ export function usePortfolio(): UsePortfolioResult {
   );
 
   const summary = useMemo<PortfolioSummary>(() => {
-    const profile = profileRepository.get();
-
     return {
       totalBalanceUsd: portfolio?.totalBalance ?? 0,
       changePercent: portfolio?.totalChange.percentage ?? 0,
@@ -132,7 +131,7 @@ export function usePortfolio(): UsePortfolioResult {
       avatarSource: profile?.avatarUrl !== null && profile?.avatarUrl !== undefined ? { uri: profile.avatarUrl } : DEFAULT_AVATAR,
       balanceHistory: balanceHistory.length > 0 ? balanceHistory : undefined,
     };
-  }, [portfolio, activeAddress, balanceHistory]);
+  }, [portfolio, activeAddress, balanceHistory, profile]);
 
   const dismissPromoBanner = useCallback(() => {
     // Promo banners are not currently provided by the API.

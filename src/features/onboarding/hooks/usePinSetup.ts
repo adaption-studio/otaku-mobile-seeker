@@ -1,4 +1,5 @@
 import * as bip39 from 'bip39';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { setAppPin } from '@/services/auth/appPin';
@@ -50,6 +51,9 @@ export function usePinSetup() {
       // 2. Persist PIN hash and mark onboarding complete
       await setAppPin(pin);
       onboardingRepository.setCompleted(true);
+
+      // Explicitly enter the app; don't rely solely on the route guard flip.
+      router.replace('/portfolio');
     } catch (err: unknown) {
       console.error('[usePinSetup] Failed to initialize vault:', err);
       setError('Failed to secure wallet. Please try again.');

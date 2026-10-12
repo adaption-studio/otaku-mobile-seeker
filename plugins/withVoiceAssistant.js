@@ -23,7 +23,6 @@ const withVoiceAssistantManifest = (config) => {
       "android.permission.SYSTEM_ALERT_WINDOW",
       "android.permission.MODIFY_AUDIO_SETTINGS",
       "android.permission.FOREGROUND_SERVICE",
-      "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
       "android.permission.POST_NOTIFICATIONS",
       "android.permission.CAMERA",
     ];
@@ -165,39 +164,41 @@ const withVoiceAssistantManifest = (config) => {
       });
     }
 
-    const SCREEN_CONSENT_ACTIVITY =
-      "finance.otaku.wallet.assistant.ScreenCaptureConsentActivity";
+    const SCREENSHOT_SERVICE =
+      "finance.otaku.wallet.assistant.OtakuScreenshotService";
 
-    const hasConsentActivity = application.activity.some(
-      (a) => a.$?.["android:name"] === SCREEN_CONSENT_ACTIVITY,
+    const hasScreenshotService = application.service.some(
+      (s) => s.$?.["android:name"] === SCREENSHOT_SERVICE,
     );
 
-    if (!hasConsentActivity) {
-      application.activity.push({
-        $: {
-          "android:name": SCREEN_CONSENT_ACTIVITY,
-          "android:exported": "false",
-          "android:excludeFromRecents": "true",
-          "android:theme": "@android:style/Theme.Translucent.NoTitleBar",
-        },
-      });
-    }
-
-    const SCREEN_CAPTURE_SERVICE =
-      "finance.otaku.wallet.assistant.ScreenCaptureService";
-
-    const hasScreenCaptureService = application.service.some(
-      (s) => s.$?.["android:name"] === SCREEN_CAPTURE_SERVICE,
-    );
-
-    if (!hasScreenCaptureService) {
+    if (!hasScreenshotService) {
       application.service.push({
         $: {
-          "android:name": SCREEN_CAPTURE_SERVICE,
-          "android:foregroundServiceType": "mediaProjection",
-          "android:exported": "false",
-          "android:stopWithTask": "true",
+          "android:name": SCREENSHOT_SERVICE,
+          "android:permission":
+            "android.permission.BIND_ACCESSIBILITY_SERVICE",
+          "android:exported": "true",
         },
+        "intent-filter": [
+          {
+            action: [
+              {
+                $: {
+                  "android:name":
+                    "android.accessibilityservice.AccessibilityService",
+                },
+              },
+            ],
+          },
+        ],
+        "meta-data": [
+          {
+            $: {
+              "android:name": "android.accessibilityservice",
+              "android:resource": "@xml/otaku_screenshot_service",
+            },
+          },
+        ],
       });
     }
 

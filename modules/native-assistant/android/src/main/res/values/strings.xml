@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="otaku_screenshot_service_description">Lets the Otaku assistant capture a screenshot when you tap the Screenshot button. No screen-recording indicator is shown.</string>
+</resources>

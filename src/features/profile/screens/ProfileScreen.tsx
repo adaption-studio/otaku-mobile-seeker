@@ -7,7 +7,6 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
-import { GamificationCard } from '@/features/gamification';
 import { ProfileSettingCard } from '../components/ProfileSettingCard';
 import { ProfileTabs } from '../components/ProfileTabs';
 import { SegmentedCurrencyToggle } from '../components/SegmentedCurrencyToggle';
@@ -31,15 +30,12 @@ export const ProfileScreen = memo(function ProfileScreen() {
     setMarketAlerts,
     setSecurityAlerts,
     setHideSmallBalances,
-    setShowMarketCap,
     setCompactMode,
   } = useProfileSettings();
 
   const renderGeneralTab = useCallback(
     () => (
       <>
-        <GamificationCard />
-
         {/* Username */}
         <ProfileSettingCard
           title="Username"
@@ -221,17 +217,6 @@ export const ProfileScreen = memo(function ProfileScreen() {
         </ProfileSettingCard>
 
         <ProfileSettingCard
-          title="Show Market Cap"
-          subtitle="Display token market capitalization across lists"
-        >
-          <ToggleSwitch
-            value={settings.showMarketCap}
-            onValueChange={setShowMarketCap}
-            accessibilityLabel="Toggle show market cap"
-          />
-        </ProfileSettingCard>
-
-        <ProfileSettingCard
           title="Compact Mode"
           subtitle="Reduce card heights to fit more content on screen"
         >
@@ -246,10 +231,8 @@ export const ProfileScreen = memo(function ProfileScreen() {
     [
       setCompactMode,
       setHideSmallBalances,
-      setShowMarketCap,
       settings.compactMode,
       settings.hideSmallBalances,
-      settings.showMarketCap,
     ],
   );
 

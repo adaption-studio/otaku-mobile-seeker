@@ -22,7 +22,6 @@ export const OnboardingCopy = {
     copy: "Copy to clipboard",
     copied: "Copied",
     continueButton: "I've written them down - Continue",
-    action: "Create Wallet",
   },
 
   // Import
@@ -53,10 +52,14 @@ export const OnboardingCopy = {
     label: "Turn on notifications",
     voiceLabel: "Turn on voice activation",
     voiceSubtitle: 'Say "Need Help Now" to wake Otaku',
+    action: "Continue",
+  },
+
+  // Assistant permissions
+  assistant: {
+    title: "Let Otaku help you\nin the moment",
     cameraLabel: "Allow camera for the assistant",
     cameraSubtitle: "Snap a photo and attach it to Otaku AI",
-    screenLabel: "Allow screen capture for the assistant",
-    screenSubtitle: "Share a screenshot with Otaku AI in one tap",
     action: "Continue",
   },
 

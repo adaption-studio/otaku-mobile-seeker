@@ -7,8 +7,9 @@ import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
 import { VoiceAssistantService } from './voiceAssistant';
 
-const DEMO_LICENSE =
-  'MTczODEwMTYwMDAwMA==-Vmv1jwEG+Fbog9LoblZnVT4TzAXDhZs7l9O18A+8ul8=';
+/** DaVoice keyword-detection license. Expires 2026-11-01 (temporary). */
+const WAKE_WORD_LICENSE =
+  'MTc5MzQ4NDAwMDAwMA==-cpeHAmR/9wRKvv9rBJ+36JqMUxmXR3RIpi5lK67VsUQ=';
 
 const NEED_HELP_NOW_MODEL = 'need_help_now.onnx';
 
@@ -47,7 +48,7 @@ export const DaVoiceAssistantService = {
       }
 
       await instance.createInstance(NEED_HELP_NOW_MODEL, 0.99, 3);
-      await instance.setKeywordDetectionLicense(DEMO_LICENSE);
+      await instance.setKeywordDetectionLicense(WAKE_WORD_LICENSE);
 
       instance.onKeywordDetectionEvent((phrase: string) => {
         // Automatically pop open the Gemini-style Otaku assistant overlay
@@ -66,7 +67,12 @@ export const DaVoiceAssistantService = {
       isListeningActive = true;
 
       return true;
-    } catch {
+    } catch (err: unknown) {
+      console.warn(
+        '[DaVoiceAssistant] Failed to start wake word listening:',
+        err instanceof Error ? err.message : String(err)
+      );
+
       return false;
     }
   },
@@ -81,8 +87,11 @@ export const DaVoiceAssistantService = {
 
     try {
       await bridgeInstance.stopKeywordDetection();
-    } catch {
-      // Graceful fallback
+    } catch (err: unknown) {
+      console.warn(
+        '[DaVoiceAssistant] Failed to stop wake word listening:',
+        err instanceof Error ? err.message : String(err)
+      );
     }
 
     isListeningActive = false;

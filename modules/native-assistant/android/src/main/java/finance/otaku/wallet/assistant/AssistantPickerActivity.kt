@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -111,13 +112,17 @@ class AssistantPickerActivity : ComponentActivity() {
   }
 
   private fun launchScreenCapture() {
-    if (ScreenCaptureService.isActive()) {
-      ScreenCaptureService.capture(this)
-    } else {
-      startActivity(
-        Intent(this, ScreenCaptureConsentActivity::class.java)
-          .putExtra(ScreenCaptureConsentActivity.EXTRA_CAPTURE_NOW, true)
-      )
+    // Chip-free capture via the screenshot accessibility service. If the user
+    // hasn't enabled it yet, send them to Accessibility settings to turn it on.
+    if (!OtakuScreenshotService.capture()) {
+      try {
+        startActivity(
+          Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+      } catch (e: Exception) {
+        Log.e(TAG, "Failed to open accessibility settings", e)
+      }
     }
 
     finish()

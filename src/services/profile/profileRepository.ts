@@ -34,6 +34,16 @@ export const profileRepository = {
     nonSecretStorage.setString(StorageKeys.walletProfile, JSON.stringify(profile));
   },
 
+  setUsername(username: string): void {
+    const current = this.get();
+
+    this.set({
+      username,
+      displayName: current?.displayName ?? null,
+      avatarUrl: current?.avatarUrl ?? null,
+    });
+  },
+
   clear(): void {
     nonSecretStorage.remove(StorageKeys.walletProfile);
   },

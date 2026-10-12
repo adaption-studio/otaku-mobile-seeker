@@ -1,9 +1,7 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
-import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
-import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import type { PredictCategory } from '../domain/discoverTypes';
 
@@ -14,12 +12,18 @@ type PredictCategoryTabsProps = {
   onSelectCategory: (category: PredictCategory) => void;
 };
 
+/** Prediction sub-categories, styled to match the Tokens sub-tabs. */
 export const PredictCategoryTabs = memo(function PredictCategoryTabs({
   activeCategory,
   onSelectCategory,
 }: PredictCategoryTabsProps) {
   return (
-    <View style={styles.container}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.scroll}
+      contentContainerStyle={styles.container}
+    >
       {PREDICT_CATEGORIES.map((category) => {
         const isActive = activeCategory === category;
 
@@ -30,53 +34,45 @@ export const PredictCategoryTabs = memo(function PredictCategoryTabs({
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={`${category} category`}
             onPress={() => onSelectCategory(category)}
-            style={({ pressed }) => [styles.pressable, pressed && styles.pressed]}
+            hitSlop={8}
+            style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}
           >
-            <AppSquircle
-              borderRadius={16}
-              borderSmoothing={1}
-              backgroundColor={isActive ? palette.white : '#252525'}
-              style={styles.pill}
-            >
-              <AppText style={[styles.pillText, isActive ? styles.activeText : styles.inactiveText]}>
-                {category}
-              </AppText>
-            </AppSquircle>
+            <AppText style={[styles.tabText, isActive ? styles.activeText : styles.inactiveText]}>
+              {category}
+            </AppText>
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 });
 
 const styles = StyleSheet.create({
+  scroll: {
+    marginBottom: 16,
+    flexGrow: 0,
+  },
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 25,
-    marginBottom: 16,
-    flexWrap: 'wrap',
+    gap: 16,
+    paddingHorizontal: 31,
   },
-  pressable: {
-    borderRadius: 16,
+  tabItem: {
+    paddingVertical: 4,
   },
-  pill: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-  pillText: {
-    fontFamily: Fonts.medium,
-    fontSize: 14,
+  tabText: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 15,
     lineHeight: 18,
   },
   activeText: {
-    color: '#1A1A1A',
+    color: '#FFFFFF',
   },
   inactiveText: {
     color: 'rgba(255, 255, 255, 0.40)',
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });
