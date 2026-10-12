@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   MOCK_COLLECTIBLES,
@@ -14,6 +14,9 @@ import type {
   PromoBannerItem,
   TokenItem,
 } from '@/features/portfolio/domain/portfolioTypes';
+import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
+
+import { useNotification } from '@/shared/providers/NotificationProvider';
 
 export type UsePortfolioResult = {
   summary: PortfolioSummary;
@@ -29,6 +32,8 @@ export type UsePortfolioResult = {
 };
 
 export function usePortfolio(): UsePortfolioResult {
+  const { showError, showSuccess } = useNotification();
+  const activeAddress = useActiveWalletAddress();
   const [activeTab, setActiveTab] = useState<PortfolioTab>('tokens');
   const [promoBanner, setPromoBanner] = useState<PromoBannerItem | null>(MOCK_PROMO_BANNER);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -43,17 +48,40 @@ export function usePortfolio(): UsePortfolioResult {
     };
   }, []);
 
+  const summary: PortfolioSummary = useMemo(
+    () => ({
+      ...MOCK_SUMMARY,
+      walletAddress: activeAddress ?? '',
+    }),
+    [activeAddress]
+  );
+
   const dismissPromoBanner = useCallback(() => {
     setPromoBanner(null);
   }, []);
 
   const copyWalletAddress = useCallback(async () => {
-    try {
-      await Clipboard.setStringAsync(MOCK_SUMMARY.walletAddress);
-    } catch {
-      // Fallback
+    if (!activeAddress) {
+      showError(
+        'Wallet Error',
+        'No active wallet address found. Please initialize or unlock your wallet.'
+      );
+      throw new Error(
+        '[usePortfolio] Cannot copy address: No active Solana wallet address found.'
+      );
     }
-  }, []);
+
+    try {
+      await Clipboard.setStringAsync(activeAddress);
+      showSuccess('Address Copied', 'Wallet address copied to clipboard');
+    } catch (err: unknown) {
+      console.error('[usePortfolio] Failed to copy wallet address:', err);
+      showError('Clipboard Error', 'Failed to copy address to clipboard.');
+      throw new Error(
+        `[usePortfolio] Clipboard copy failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }, [activeAddress, showError, showSuccess]);
 
   const refresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -69,7 +97,7 @@ export function usePortfolio(): UsePortfolioResult {
   }, []);
 
   return {
-    summary: MOCK_SUMMARY,
+    summary,
     activeTab,
     setActiveTab,
     tokens: MOCK_TOKENS,

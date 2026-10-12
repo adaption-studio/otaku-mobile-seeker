@@ -8,9 +8,9 @@ describe('receiveHelpers', () => {
     expect(formatReceiveAddress(fullAddress)).toBe('Jut4f5TvhzbD...Hj4');
   });
 
-  it('formats seeker address correctly', () => {
-    const seekerAddress = '7xKXtg2CW87d9aLk4fNm45Xp9Zg8hR3t4b9qSeeker';
-    expect(formatReceiveAddress(seekerAddress)).toBe('7xKXtg2CW87d...ker');
+  it('formats standard solana address correctly', () => {
+    const solanaAddress = 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk';
+    expect(formatReceiveAddress(solanaAddress)).toBe('HAgk14JpMQLg...pqk');
   });
 
   it('handles short or empty address gracefully', () => {

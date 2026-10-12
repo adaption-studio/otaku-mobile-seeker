@@ -48,82 +48,74 @@ function SkeletonPill() {
 export const CreateWalletScreen = memo(function CreateWalletScreen() {
   const insets = useSafeAreaInsets();
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
   const [seedPhrase, setSeedPhrase] = useState<string[]>([]);
   const [isCopied, setIsCopied] = useState(false);
   const copyProgress = useSharedValue(0);
 
-  useEffect(() => {
+  const generateMnemonicPhrase = useCallback(() => {
     setIsGenerating(true);
+    setGenerationError(null);
 
     const runGeneration = () => {
       try {
         const mnemonic = bip39.generateMnemonic(128);
-
         setSeedPhrase(mnemonic.split(' '));
       } catch (err: unknown) {
-        console.error(
-          '[CreateWallet] Failed to generate BIP-39 mnemonic:',
-          err instanceof Error ? err.message : String(err)
-        );
-
-        const fallbackWords = [
-          'abandon', 'ability', 'able', 'about', 'above', 'absent',
-          'absorb', 'abstract', 'absurd', 'abuse', 'access', 'accident',
-        ];
-
-        setSeedPhrase(fallbackWords);
+        const message = err instanceof Error ? err.message : String(err);
+        console.error('[CreateWallet] Failed to generate BIP-39 mnemonic phrase:', message);
+        setGenerationError('Failed to generate cryptographic recovery phrase. Please try again.');
+        setSeedPhrase([]);
       } finally {
         setIsGenerating(false);
       }
     };
 
-    let cancel = () => {};
-
     if (typeof requestIdleCallback !== 'undefined') {
-      const id = requestIdleCallback(runGeneration);
-
-      cancel = () => {
-        if (typeof cancelIdleCallback !== 'undefined') {
-          cancelIdleCallback(id);
-        }
-      };
+      requestIdleCallback(runGeneration);
     } else {
-      const id = setTimeout(runGeneration, 50);
-
-      cancel = () => {
-        clearTimeout(id);
-      };
+      setTimeout(runGeneration, 50);
     }
-
-    return () => {
-      cancel();
-    };
   }, []);
+
+  useEffect(() => {
+    generateMnemonicPhrase();
+  }, [generateMnemonicPhrase]);
 
   const handleCopy = useCallback(async () => {
     if (seedPhrase.length === 0) return;
 
-    await Clipboard.setStringAsync(seedPhrase.join(' '));
-    setIsCopied(true);
-    copyProgress.value = withTiming(1, { duration: 300 });
+    try {
+      await Clipboard.setStringAsync(seedPhrase.join(' '));
+      setIsCopied(true);
+      copyProgress.value = withTiming(1, { duration: 300 });
 
-    setTimeout(() => {
-      setIsCopied(false);
-      copyProgress.value = withTiming(0, { duration: 300 });
-    }, 2000);
+      setTimeout(() => {
+        setIsCopied(false);
+        copyProgress.value = withTiming(0, { duration: 300 });
+      }, 2000);
+    } catch (err: unknown) {
+      console.error(
+        '[CreateWallet] Failed to copy seed phrase to clipboard:',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
   }, [copyProgress, seedPhrase]);
 
   const handleContinue = useCallback(() => {
-    if (seedPhrase.length > 0) {
-      onboardingSession.setPendingKeyring({
-        type: 'HD Key Tree',
-        data: {
-          mnemonic: seedPhrase.join(' '),
-          numberOfAccounts: 1,
-          hdPath: "m/44'/501'/0'/0'",
-        },
-      });
+    if (seedPhrase.length === 0) {
+      console.error('[CreateWallet] Attempted to continue without generated recovery phrase');
+      throw new Error('[CreateWallet] Cannot continue: Recovery phrase has not been generated.');
     }
+
+    onboardingSession.setPendingKeyring({
+      type: 'HD Key Tree',
+      data: {
+        mnemonic: seedPhrase.join(' '),
+        numberOfAccounts: 1,
+        hdPath: "m/44'/501'/0'/0'",
+      },
+    });
 
     router.push('/(auth)/referral');
   }, [seedPhrase]);
@@ -171,19 +163,35 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
         {/* Bottom Section - Seed Phrase Grid & Actions */}
         <Animated.View layout={Layout.duration(300)} style={styles.bottomSection}>
           <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.seedContainer}>
-            <View style={styles.seedGrid}>
-              {isGenerating ? (
-                Array.from({ length: 12 }).map((_, i) => (
-                  <SkeletonPill key={i} />
-                ))
-              ) : (
-                seedPhrase.map((word, index) => (
-                  <View key={index} style={styles.seedItem}>
-                    <Text style={styles.seedText}>{word}</Text>
-                  </View>
-                ))
-              )}
-            </View>
+            {generationError ? (
+              <View style={styles.errorBox}>
+                <Ionicons name="alert-circle-outline" size={28} color={palette.brandRed} />
+                <Text style={styles.errorBoxText}>{generationError}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry recovery phrase generation"
+                  style={styles.retryButton}
+                  onPress={generateMnemonicPhrase}
+                >
+                  <Ionicons name="refresh-outline" size={16} color="#FFFFFF" />
+                  <Text style={styles.retryButtonText}>Retry Generation</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.seedGrid}>
+                {isGenerating ? (
+                  Array.from({ length: 12 }).map((_, i) => (
+                    <SkeletonPill key={i} />
+                  ))
+                ) : (
+                  seedPhrase.map((word, index) => (
+                    <View key={index} style={styles.seedItem}>
+                      <Text style={styles.seedText}>{word}</Text>
+                    </View>
+                  ))
+                )}
+              </View>
+            )}
 
             <Animated.View style={[styles.copyButton, copyButtonStyle]}>
               <Pressable
@@ -191,7 +199,7 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
                 accessibilityLabel="Copy to clipboard"
                 style={styles.copyButtonInner}
                 onPress={handleCopy}
-                disabled={isGenerating}
+                disabled={isGenerating || seedPhrase.length === 0 || Boolean(generationError)}
               >
                 <Ionicons
                   name={isCopied ? 'checkmark' : 'copy-outline'}
@@ -207,7 +215,12 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Continue"
-              style={styles.redButton}
+              style={[
+                styles.redButton,
+                (isGenerating || seedPhrase.length === 0 || Boolean(generationError)) &&
+                  styles.redButtonDisabled,
+              ]}
+              disabled={isGenerating || seedPhrase.length === 0 || Boolean(generationError)}
               onPress={handleContinue}
             >
               <Text style={styles.redButtonText}>{OnboardingCopy.create.continueButton}</Text>
@@ -322,9 +335,43 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  redButtonDisabled: {
+    opacity: 0.5,
+  },
   redButtonText: {
     color: '#FFFFFF',
     fontFamily: Fonts.medium,
     fontSize: 16,
+  },
+  errorBox: {
+    backgroundColor: 'rgba(255, 56, 60, 0.08)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 56, 60, 0.2)',
+    padding: 20,
+    alignItems: 'center',
+    gap: 12,
+  },
+  errorBoxText: {
+    color: palette.sand,
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: palette.brandRed,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontFamily: Fonts.medium,
+    fontSize: 14,
   },
 });

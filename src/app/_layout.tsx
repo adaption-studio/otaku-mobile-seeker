@@ -14,8 +14,10 @@ import { InternetIssueWarning } from '@/features/network';
 import { AppLockGate } from '@/features/onboarding/components/AppLockGate';
 import { useOnboardingCompleted } from '@/features/onboarding/hooks/useOnboardingCompleted';
 import { configureNotificationHandler } from '@/services/notifications/expoNotifications';
+import { startOfflineQueueRunner } from '@/services/queue/offlineQueueRunner';
 import { NotificationProvider } from '@/shared/providers/NotificationProvider';
 import { PushNotificationsProvider } from '@/shared/providers/PushNotificationsProvider';
+import { WalletRealtimeProvider } from '@/shared/providers/WalletRealtimeProvider';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -34,6 +36,14 @@ export default function RootLayout() {
     return () => clearTimeout(timeout);
   }, []);
 
+  useEffect(() => {
+    // Replay any offline mutations queued in a previous session, and keep
+    // flushing whenever connectivity returns.
+    const stopOfflineQueue = startOfflineQueueRunner();
+
+    return stopOfflineQueue;
+  }, []);
+
   const handleAppReady = useCallback(() => {
     setAppReady(true);
   }, []);
@@ -49,21 +59,23 @@ export default function RootLayout() {
           <StatusBar style="light" />
           <NavigationBar style="light" />
           <PushNotificationsProvider>
-            <AppLockGate onReady={handleAppReady}>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: palette.ink },
-                }}
-              >
-                <Stack.Protected guard={!isOnboarded}>
-                  <Stack.Screen name="(auth)" />
-                </Stack.Protected>
-                <Stack.Protected guard={isOnboarded}>
-                  <Stack.Screen name="(app)" />
-                </Stack.Protected>
-              </Stack>
-            </AppLockGate>
+            <WalletRealtimeProvider>
+              <AppLockGate onReady={handleAppReady}>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: palette.ink },
+                  }}
+                >
+                  <Stack.Protected guard={!isOnboarded}>
+                    <Stack.Screen name="(auth)" />
+                  </Stack.Protected>
+                  <Stack.Protected guard={isOnboarded}>
+                    <Stack.Screen name="(app)" />
+                  </Stack.Protected>
+                </Stack>
+              </AppLockGate>
+            </WalletRealtimeProvider>
           </PushNotificationsProvider>
         </NotificationProvider>
       </ThemeProvider>

@@ -41,7 +41,12 @@ export async function verifyAppPin(pin: string): Promise<boolean> {
 
   try {
     return await bcrypt.compare(pin, stored);
-  } catch {
+  } catch (err: unknown) {
+    console.error(
+      '[AppPin] PIN verification comparison failed:',
+      err instanceof Error ? err.message : String(err)
+    );
+
     return false;
   }
 }

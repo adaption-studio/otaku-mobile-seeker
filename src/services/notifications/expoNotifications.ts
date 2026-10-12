@@ -77,7 +77,12 @@ export async function registerForPushToken(askPermission: boolean): Promise<stri
 
   try {
     return await getPushToken();
-  } catch {
+  } catch (err: unknown) {
+    console.error(
+      '[ExpoNotifications] Failed to obtain push notification token:',
+      err instanceof Error ? err.message : String(err)
+    );
+
     return null;
   }
 }

@@ -1,9 +1,11 @@
+import { deriveSolanaAddressFromKeyring } from "@/services/wallet/solanaKeyDerivation";
+import { walletAccountService } from "@/services/wallet/walletAccountService";
 import { VaultAuthenticationError, VaultEncryptor } from "./encryptor";
 import { type DecryptedVault, type KeyringData } from "./types";
 import { VaultStorage } from "./vaultStorage";
 
 /**
- * High-level Vault controller mirroring Rsearch KeyringController.
+ * High-level Vault controller mirroring Research KeyringController.
  * Manages vault initialization, locking, unlocking, and in-memory key exposure.
  *
  * Security Invariants:
@@ -33,8 +35,9 @@ class VaultService {
 
   /**
    * Initializes a brand-new encrypted vault with a user PIN and initial keyring.
+   * Derives and registers the active Solana public account address.
    */
-  async init(pin: string, initialKeyring: KeyringData): Promise<void> {
+  async init(pin: string, initialKeyring: KeyringData): Promise<string> {
     const vault: DecryptedVault = {
       keyrings: [initialKeyring],
       version: 1,
@@ -48,6 +51,20 @@ class VaultService {
 
     this.decryptedVault = vault;
     this.locked = false;
+
+    // Derive and persist Solana public key in non-secret storage
+    const address = deriveSolanaAddressFromKeyring(initialKeyring);
+
+    walletAccountService.addAccount({
+      address,
+      name: 'Account 1',
+      type: initialKeyring.type === 'HD Key Tree' ? 'hd' : 'imported',
+      createdAt: Date.now(),
+    });
+
+    walletAccountService.setActiveAddress(address);
+
+    return address;
   }
 
   /**
@@ -65,6 +82,16 @@ class VaultService {
       const decrypted = await VaultEncryptor.decrypt(pin, payload);
       this.decryptedVault = decrypted;
       this.locked = false;
+
+      // Ensure active address is synchronized in MMKV
+      if (!walletAccountService.getActiveAddress() && decrypted.keyrings.length > 0) {
+        try {
+          const address = deriveSolanaAddressFromKeyring(decrypted.keyrings[0]);
+          walletAccountService.setActiveAddress(address);
+        } catch (deriveErr) {
+          console.error('[VaultService] Failed to derive address during unlock:', deriveErr);
+        }
+      }
 
       return true;
     } catch (err: unknown) {
@@ -139,6 +166,19 @@ class VaultService {
   }
 
   /**
+   * Returns the primary keyring while the vault is unlocked, or null when
+   * locked / empty. Intended for other services in the custody boundary (for
+   * example message signing); callers must never persist or log the result.
+   */
+  getPrimaryKeyring(): KeyringData | null {
+    if (this.decryptedVault === null) {
+      return null;
+    }
+
+    return this.decryptedVault.keyrings[0] ?? null;
+  }
+
+  /**
    * Adds an imported private key or secondary keyring to the unlocked vault.
    */
   async addKeyring(pin: string, keyring: KeyringData): Promise<boolean> {
@@ -152,6 +192,20 @@ class VaultService {
 
     const reEncrypted = await VaultEncryptor.encrypt(pin, this.decryptedVault);
     await VaultStorage.setVaultPayload(reEncrypted);
+
+    try {
+      const address = deriveSolanaAddressFromKeyring(keyring);
+      const accountsCount = walletAccountService.getAccounts().length;
+
+      walletAccountService.addAccount({
+        address,
+        name: `Account ${accountsCount + 1}`,
+        type: keyring.type === 'HD Key Tree' ? 'hd' : 'imported',
+        createdAt: Date.now(),
+      });
+    } catch (deriveErr) {
+      console.error('[VaultService] Failed to derive address for new keyring:', deriveErr);
+    }
 
     return true;
   }
@@ -188,6 +242,7 @@ class VaultService {
   async reset(): Promise<void> {
     this.lock();
     await VaultStorage.clearVault();
+    walletAccountService.clear();
   }
 }
 

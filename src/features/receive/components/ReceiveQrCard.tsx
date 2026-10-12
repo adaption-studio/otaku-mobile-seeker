@@ -64,7 +64,12 @@ export const ReceiveQrCard = memo(function ReceiveQrCard({
       }
 
       return d;
-    } catch {
+    } catch (err: unknown) {
+      console.error(
+        '[ReceiveQrCard] Failed to generate QR code SVG path:',
+        err instanceof Error ? err.message : String(err)
+      );
+
       return '';
     }
   }, [walletAddress, qrCanvasSize]);

@@ -130,7 +130,11 @@ export function useSwapScreen(initialTokenTicker?: string) {
         `Swapped ${inputAmount} ${inputToken.ticker} for ${outputAmount} ${outputToken.ticker}`,
       );
       setInputAmount('');
-    } catch {
+    } catch (err: unknown) {
+      console.error(
+        '[useSwapScreen] Swap transaction error:',
+        err instanceof Error ? err.message : String(err)
+      );
       showError('Swap Failed', 'Transaction could not be executed');
     } finally {
       setIsSwapping(false);

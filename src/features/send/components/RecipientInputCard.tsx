@@ -26,8 +26,11 @@ export const RecipientInputCard = memo(function RecipientInputCard({
       if (text) {
         onChangeText(text.trim());
       }
-    } catch {
-      // Clipboard access error
+    } catch (err: unknown) {
+      console.error(
+        '[RecipientInputCard] Failed to paste address from clipboard:',
+        err instanceof Error ? err.message : String(err)
+      );
     }
   }, [onChangeText]);
 

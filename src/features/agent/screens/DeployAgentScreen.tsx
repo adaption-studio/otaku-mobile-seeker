@@ -86,8 +86,11 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
       // Simulate deployment delay
       await new Promise((r) => setTimeout(r, 1200));
       showSuccess('Agent Deployed', `Agent "${agentName.trim()}" successfully configured!`);
-      router.back();
-    } catch {
+    } catch (err: unknown) {
+      console.error(
+        '[DeployAgent] Agent deployment error:',
+        err instanceof Error ? err.message : String(err)
+      );
       showError('Deployment Failed', 'Could not deploy agent. Please try again.');
     } finally {
       setIsDeploying(false);

@@ -103,7 +103,11 @@ export function useTokenDetails(tokenId: string) {
         } else {
           showSuccess('Link', `Opening ${url}`);
         }
-      } catch {
+      } catch (err: unknown) {
+        console.warn(
+          `[useTokenDetails] Could not open URL ${url}:`,
+          err instanceof Error ? err.message : String(err)
+        );
         showWarning('Link', `Could not open ${url}`);
       }
     },

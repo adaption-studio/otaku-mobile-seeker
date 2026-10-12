@@ -1,17 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
+import { dappRequestStore } from '@/shared/dapp/dappRequestStore';
 
 export const ConnectWalletModal = memo(function ConnectWalletModal() {
   const insets = useSafeAreaInsets();
+  const activeAddress = useActiveWalletAddress();
 
-  const { domain, url } = useLocalSearchParams<{
+  const { domain, requestId, url } = useLocalSearchParams<{
     domain?: string;
     requestId?: string;
     url?: string;
@@ -20,13 +23,20 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
   const displayDomain = domain || 'dApp';
 
   const handleConnect = useCallback(() => {
-    // In production, persists approved domain permission in storage
+    if (!activeAddress) {
+      Alert.alert('Wallet locked', 'Unlock your wallet before connecting to a dApp.');
+
+      return;
+    }
+
+    dappRequestStore.resolve(Number(requestId ?? '0'), 'connect', { publicKey: activeAddress });
     router.back();
-  }, []);
+  }, [activeAddress, requestId]);
 
   const handleDecline = useCallback(() => {
+    dappRequestStore.reject(Number(requestId ?? '0'), 'connect', 'The user rejected the connection.');
     router.back();
-  }, []);
+  }, [requestId]);
 
   return (
     <AppScreen style={[styles.container, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 20 }]}>
@@ -39,6 +49,14 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
           <Text style={styles.title}>Connect Wallet</Text>
           <Text style={styles.domainText}>{displayDomain}</Text>
           {url ? <Text style={styles.urlText} numberOfLines={1}>{url}</Text> : null}
+          {activeAddress ? (
+            <View style={styles.accountBadge}>
+              <View style={styles.accountDot} />
+              <Text style={styles.accountText}>
+                {`${activeAddress.slice(0, 4)}...${activeAddress.slice(-4)}`}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {/* Permissions Card */}
@@ -128,6 +146,27 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 250, 242, 0.4)',
     fontFamily: Fonts.regular,
     fontSize: 13,
+  },
+  accountBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 250, 242, 0.08)',
+    marginTop: 4,
+  },
+  accountDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#4ADE80',
+  },
+  accountText: {
+    color: palette.sand,
+    fontFamily: Fonts.medium,
+    fontSize: 12,
   },
   card: {
     borderRadius: 20,

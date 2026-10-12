@@ -12,6 +12,21 @@ mock.module('expo-secure-store', () => ({
   },
 }));
 
+const nonSecretStoreMock = new Map<string, string>();
+
+mock.module('@/services/storage/nonSecretStorage', () => ({
+  nonSecretStorage: {
+    getString: (key: string) => nonSecretStoreMock.get(key),
+    setString: (key: string, val: string) => {
+      nonSecretStoreMock.set(key, val);
+    },
+    remove: (key: string) => {
+      nonSecretStoreMock.delete(key);
+    },
+  },
+  subscribeToStorage: () => () => {},
+}));
+
 describe('VaultService', () => {
   let vaultService: typeof import('../vaultService').vaultService;
 
@@ -26,13 +41,13 @@ describe('VaultService', () => {
     type: 'HD Key Tree' as const,
     data: {
       mnemonic:
-        'abandon ability able about above absent absorb abstract absurd abuse access accident',
+        'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
       numberOfAccounts: 1,
       hdPath: "m/44'/501'/0'/0'",
     },
   };
 
-  it('initializes and unlocks the vault with the user PIN', async () => {
+  it('initializes and unlocks the vault with the user PIN and registers active Solana address', async () => {
     const pin = '1234';
     await vaultService.init(pin, dummyKeyring);
 
@@ -41,8 +56,13 @@ describe('VaultService', () => {
 
     const mnemonic = await vaultService.getMnemonic();
     expect(mnemonic).toBe(
-      'abandon ability able about above absent absorb abstract absurd abuse access accident'
+      'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
     );
+
+    const { walletAccountService } = await import('@/services/wallet/walletAccountService');
+    expect(walletAccountService.getActiveAddress()).toBe('HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk');
+    expect(walletAccountService.getAccounts()).toHaveLength(1);
+    expect(walletAccountService.getAccounts()[0].address).toBe('HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk');
   });
 
   it('wipes decrypted keys from memory on lock', async () => {

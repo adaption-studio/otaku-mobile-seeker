@@ -43,7 +43,12 @@ export function NotificationsScreen() {
       );
 
       setVoiceEnabled(granted === PermissionsAndroid.RESULTS.GRANTED);
-    } catch {
+
+    } catch (err: unknown) {
+      console.warn(
+        '[NotificationsScreen] Failed to request RECORD_AUDIO permission:',
+        err instanceof Error ? err.message : String(err)
+      );
       setVoiceEnabled(false);
     }
   }, []);

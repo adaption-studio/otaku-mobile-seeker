@@ -32,7 +32,7 @@ export const MOCK_SUMMARY: PortfolioSummary = {
   totalBalanceUsd: 270.30,
   changePercent: 2.06,
   username: '@uselesstrader',
-  walletAddress: '7xKXtg2CW87d9aLk4fNm45Xp9Zg8hR3t4b9qSeeker',
+  walletAddress: '',
   avatarSource: DONKEY_AVATAR,
   balanceHistory: [
     260.0, 256.0, 257.0, 262.0, 258.0, 255.0, 259.0, 256.0, 258.0, 253.0,

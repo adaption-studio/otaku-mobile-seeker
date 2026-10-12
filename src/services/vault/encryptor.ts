@@ -1,6 +1,6 @@
 import { gcm } from '@noble/ciphers/aes.js';
-import { pbkdf2 } from '@noble/hashes/pbkdf2';
-import { sha512 } from '@noble/hashes/sha512';
+import { pbkdf2 } from '@noble/hashes/pbkdf2.js';
+import { sha512 } from '@noble/hashes/sha2.js';
 
 import {
   VAULT_DEFAULT_ITERATIONS,
@@ -63,7 +63,11 @@ function getRandomBytes(size: number): Uint8Array {
     const ExpoCrypto = require('expo-crypto');
 
     return ExpoCrypto.getRandomBytes(size);
-  } catch {
+  } catch (err: unknown) {
+    console.error(
+      '[VaultEncryptor] Failed to load ExpoCrypto CSPRNG:',
+      err instanceof Error ? err.message : String(err)
+    );
     throw new Error('No secure CSPRNG available in runtime');
   }
 }
@@ -153,7 +157,11 @@ export const VaultEncryptor = {
     try {
       // SAFETY: Validated against required VaultPayload fields immediately below
       payload = JSON.parse(payloadString) as VaultPayload;
-    } catch {
+    } catch (err: unknown) {
+      console.error(
+        '[VaultEncryptor] Failed to parse vault JSON string:',
+        err instanceof Error ? err.message : String(err)
+      );
       throw new VaultAuthenticationError('Malformed vault JSON payload');
     }
 
@@ -186,7 +194,11 @@ export const VaultEncryptor = {
 
       // SAFETY: Decrypted and authenticated AES-GCM plaintext verified against DecryptedVault schema
       return JSON.parse(decryptedJson) as DecryptedVault;
-    } catch {
+    } catch (err: unknown) {
+      console.warn(
+        '[VaultEncryptor] Decryption failed (invalid key or tag):',
+        err instanceof Error ? err.message : String(err)
+      );
       throw new VaultAuthenticationError('Incorrect passcode or damaged vault authentication tag');
     }
   },

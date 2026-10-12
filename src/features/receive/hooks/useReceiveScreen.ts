@@ -2,22 +2,22 @@ import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-// Default Seeker wallet address matching app repository mock
-const DEFAULT_WALLET_ADDRESS = '7xKXtg2CW87d9aLk4fNm45Xp9Zg8hR3t4b9qSeeker';
+import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
 
-interface UseReceiveScreenResult {
-  walletAddress: string;
+export interface UseReceiveScreenResult {
+  walletAddress: string | null;
   isCopied: boolean;
   copyAddress: () => Promise<void>;
 }
 
 export function useReceiveScreen(customWalletAddress?: string): UseReceiveScreenResult {
   const params = useLocalSearchParams<{ walletAddress?: string }>();
+  const activeAddress = useActiveWalletAddress();
   const [isCopied, setIsCopied] = useState(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const walletAddress =
-    customWalletAddress || params.walletAddress || DEFAULT_WALLET_ADDRESS;
+    customWalletAddress || params.walletAddress || activeAddress || null;
 
   useEffect(() => {
     return () => {
@@ -28,7 +28,10 @@ export function useReceiveScreen(customWalletAddress?: string): UseReceiveScreen
   }, []);
 
   const copyAddress = useCallback(async () => {
-    if (!walletAddress) return;
+    if (!walletAddress) {
+      console.error('[useReceiveScreen] Cannot copy: No active wallet address available');
+      throw new Error('[useReceiveScreen] Cannot copy: No active Solana wallet address found.');
+    }
 
     try {
       await Clipboard.setStringAsync(walletAddress);
@@ -41,8 +44,11 @@ export function useReceiveScreen(customWalletAddress?: string): UseReceiveScreen
       resetTimerRef.current = setTimeout(() => {
         setIsCopied(false);
       }, 2000);
-    } catch {
-      // Graceful fallback
+    } catch (err: unknown) {
+      console.error('[useReceiveScreen] Failed to copy wallet address:', err);
+      throw new Error(
+        `[useReceiveScreen] Clipboard write failed: ${err instanceof Error ? err.message : String(err)}`
+      );
     }
   }, [walletAddress]);
 

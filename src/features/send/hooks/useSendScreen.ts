@@ -1,10 +1,32 @@
 import { useCallback, useMemo, useState } from 'react';
+import { Alert } from 'react-native';
 
 import { MOCK_SWAP_TOKENS } from '@/features/swap/data/mockSwapTokens';
 import { formatDollarAmount } from '@/features/swap/domain/swapHelpers';
 import type { SwapToken } from '@/features/swap/domain/swapTypes';
 import { useNotification } from '@/shared/providers/NotificationProvider';
-import { formatShortAddress, isValidSolanaAddress } from '../domain/sendHelpers';
+import { resolveSolanaDomain } from '@/services/solana/resolveDomain';
+import { sendRepository } from '../data/sendRepository';
+import type { TransactionPreview } from '@/services/solana/simulation';
+import { formatShortAddress, isValidSolanaAddress, resolveSendAsset } from '../domain/sendHelpers';
+
+function describePreview(preview: TransactionPreview, ticker: string): string {
+  const lines: string[] = [];
+
+  if (!preview.success) {
+    lines.push(`Simulation failed: ${preview.error ?? 'unknown error'}`);
+  } else {
+    lines.push(`Estimated fee: ~${preview.estimatedFeeSol.toFixed(6)} SOL`);
+  }
+
+  for (const delta of preview.tokenDeltas) {
+    const sign = delta.direction === 'sent' ? '-' : '+';
+
+    lines.push(`${sign}${delta.amount} ${delta.mint.slice(0, 4)}…${delta.mint.slice(-4)}`);
+  }
+
+  return `You are sending ${ticker}.\n\n${lines.join('\n')}`;
+}
 
 export function useSendScreen(initialTokenTicker?: string) {
   const { showSuccess, showError, showWarning } = useNotification();
@@ -58,22 +80,29 @@ export function useSendScreen(initialTokenTicker?: string) {
     }
 
     if (parsedAmount > token.balance) {
-      showError(
-        'Insufficient Balance',
-        `Available balance: ${token.balance} ${token.ticker}`,
-      );
+      showError('Insufficient Balance', `Available balance: ${token.balance} ${token.ticker}`);
 
       return;
     }
 
-    if (!recipient.trim()) {
+    const toAddress = recipient.trim();
+
+    if (!toAddress) {
       showError('Validation Error', 'Please enter a recipient address');
 
       return;
     }
 
-    if (!isValidSolanaAddress(recipient)) {
+    if (!isValidSolanaAddress(toAddress)) {
       showError('Invalid Address', 'Please provide a valid Solana address or .sol domain');
+
+      return;
+    }
+
+    const asset = resolveSendAsset(token.id);
+
+    if (asset === null) {
+      showError('Unsupported Token', `${token.ticker} cannot be sent yet`);
 
       return;
     }
@@ -81,27 +110,48 @@ export function useSendScreen(initialTokenTicker?: string) {
     setIsSending(true);
 
     try {
-      await new Promise((r) => setTimeout(r, 1200));
+      let resolvedRecipient = toAddress;
+
+      if (toAddress.endsWith('.sol')) {
+        const resolved = await resolveSolanaDomain(toAddress);
+
+        if (resolved === null) {
+          showError('Domain Not Found', `Could not resolve ${toAddress}`);
+
+          return;
+        }
+
+        resolvedRecipient = resolved;
+      }
+
+      const prepared = await sendRepository.prepare({ to: resolvedRecipient, amount: parsedAmount, asset });
+
+      const approved = await new Promise<boolean>((resolve) => {
+        Alert.alert('Confirm Send', describePreview(prepared.preview, token.ticker), [
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Send', onPress: () => resolve(true) },
+        ]);
+      });
+
+      if (!approved) {
+        return;
+      }
+
+      const result = await sendRepository.submit(prepared);
+
       showSuccess(
-        'Transaction Sent',
-        `Sent ${amount} ${token.ticker} to ${formatShortAddress(recipient)}`,
+        result.confirmed ? 'Transaction Confirmed' : 'Transaction Sent',
+        `Sent ${amount} ${token.ticker} · ${formatShortAddress(result.signature)}`,
       );
       setAmount('');
       setRecipient('');
-    } catch {
-      showError('Send Failed', 'Transaction could not be submitted');
+    } catch (err: unknown) {
+      console.error('[useSendScreen] Send transaction error:', err instanceof Error ? err.message : String(err));
+      showError('Send Failed', err instanceof Error ? err.message : 'Transaction could not be submitted');
     } finally {
       setIsSending(false);
     }
-  }, [
-    parsedAmount,
-    token.balance,
-    token.ticker,
-    recipient,
-    amount,
-    showError,
-    showSuccess,
-  ]);
+  }, [parsedAmount, token.balance, token.ticker, token.id, recipient, amount, showError, showSuccess]);
 
   return {
     token,

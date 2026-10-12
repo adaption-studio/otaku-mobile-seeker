@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type WebView from '@metamask/react-native-webview';
 import type { WebViewMessageEvent, WebViewNavigation } from '@metamask/react-native-webview';
 import { router, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
   Pressable,
@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen } from '@/design/components/AppScreen';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { dappRequestStore, type DappRequestMethod, type DappRequestParams } from '@/shared/dapp/dappRequestStore';
 import { DappBrowser } from '../components/DappBrowser';
 
 const DEFAULT_URL = 'https://jup.ag';
@@ -155,40 +156,63 @@ export const BrowserScreen = memo(function BrowserScreen() {
     const originUrl = event.nativeEvent.url;
 
     try {
-      const message = JSON.parse(rawData);
+      // SAFETY: `rawData` is the JSON envelope emitted by the injected provider.
+      const message = JSON.parse(rawData) as { type?: string; id?: number; method?: DappRequestMethod; params?: DappRequestParams };
 
-      if (message.type === 'SOLANA_RPC_REQUEST') {
-        const { id, method } = message;
-        const originDomain = new URL(originUrl).hostname;
-
-        if (method === 'connect') {
-          // Open connect wallet approval sheet
-          // SAFETY: Dynamic dApp routes pending typed generation in router.d.ts
-          router.push({
-            pathname: '/dapp/connect' as any,
-            params: {
-              domain: originDomain,
-              requestId: String(id),
-              url: originUrl,
-            },
-          });
-        } else if (method === 'signTransaction' || method === 'signMessage') {
-          // Open sign approval sheet
-          // SAFETY: Dynamic dApp routes pending typed generation in router.d.ts
-          router.push({
-            pathname: '/dapp/sign' as any,
-            params: {
-              domain: originDomain,
-              requestId: String(id),
-              method,
-              payload: JSON.stringify(message.params),
-            },
-          });
-        }
+      if (message.type !== 'SOLANA_RPC_REQUEST' || message.id === undefined || message.method === undefined) {
+        return;
       }
+
+      const originDomain = new URL(originUrl).hostname;
+
+      if (message.method === 'disconnect') {
+        dappRequestStore.resolve(message.id, 'disconnect', 'disconnected');
+
+        return;
+      }
+
+      dappRequestStore.add({
+        id: message.id,
+        origin: originDomain,
+        method: message.method,
+        params: message.params ?? {},
+        createdAt: Date.now(),
+      });
+
+      if (message.method === 'connect') {
+        // SAFETY: Dynamic dApp routes pending typed generation in router.d.ts
+        router.push({
+          pathname: '/dapp/connect' as never,
+          params: { domain: originDomain, requestId: String(message.id), url: originUrl },
+        });
+
+        return;
+      }
+
+      // SAFETY: Dynamic dApp routes pending typed generation in router.d.ts
+      router.push({
+        pathname: '/dapp/sign' as never,
+        params: {
+          domain: originDomain,
+          requestId: String(message.id),
+          method: message.method,
+          payload: JSON.stringify(message.params ?? {}),
+        },
+      });
     } catch (err) {
       console.warn('[BrowserScreen] Received unparseable message:', err);
     }
+  }, []);
+
+  // Forward approval outcomes from the modals back into the WebView provider.
+  useEffect(() => {
+    const unsubscribe = dappRequestStore.subscribe((response) => {
+      const script = `window.__otakuRpcResponse(${JSON.stringify(response)}); true;`;
+
+      webViewRef.current?.injectJavaScript(script);
+    });
+
+    return unsubscribe;
   }, []);
 
   const progressBarStyle = useAnimatedStyle(() => {

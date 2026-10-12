@@ -10,8 +10,9 @@ import {
   type ReactNode,
 } from 'react';
 
+import { useSession } from '@/features/auth';
+import { usePushRegistration } from '@/features/notifications';
 import { registerForPushToken } from '@/services/notifications/expoNotifications';
-import { registerPushToken } from '@/services/notifications/pushApi';
 
 type PushNotificationsContextValue = {
   expoPushToken: string | null;
@@ -22,34 +23,36 @@ const PushNotificationsContext = createContext<PushNotificationsContextValue | n
 
 type PushNotificationsProviderProps = {
   children: ReactNode;
-  /** Wallet auth access token. When present, the push token is synced to the backend. */
-  accessToken?: string | null;
 };
 
 /**
  * Owns the Expo push token and notification listeners. Silently refreshes the
  * token on launch; `requestPermission()` is used from onboarding to prompt.
- * Registers the token with the backend once an `accessToken` is available.
+ * Backend registration is delegated to the notifications feature, which queues
+ * the call when the device is offline.
  */
-export function PushNotificationsProvider({
-  children,
-  accessToken = null,
-}: PushNotificationsProviderProps) {
+export function PushNotificationsProvider({ children }: PushNotificationsProviderProps) {
+  const { accessToken } = useSession();
   const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
-  const registeredTokenRef = useRef<string | null>(null);
   const receivedRef = useRef<Notifications.EventSubscription | null>(null);
   const responseRef = useRef<Notifications.EventSubscription | null>(null);
+
+  usePushRegistration({ accessToken, expoPushToken });
 
   useEffect(() => {
     let isMounted = true;
     let cancel = () => {};
 
     const syncToken = () => {
-      registerForPushToken(false).then((token) => {
-        if (isMounted && token !== null) {
-          setExpoPushToken(token);
-        }
-      });
+      registerForPushToken(false)
+        .then((token) => {
+          if (isMounted && token !== null) {
+            setExpoPushToken(token);
+          }
+        })
+        .catch((cause: unknown) => {
+          console.error('[PushNotifications] Failed to refresh push token:', cause);
+        });
     };
 
     if (typeof requestIdleCallback !== 'undefined') {
@@ -92,22 +95,6 @@ export function PushNotificationsProvider({
 
     return token;
   }, []);
-
-  useEffect(() => {
-    if (accessToken === null || expoPushToken === null) {
-      return;
-    }
-
-    if (registeredTokenRef.current === expoPushToken) {
-      return;
-    }
-
-    registerPushToken(expoPushToken, accessToken)
-      .then(() => {
-        registeredTokenRef.current = expoPushToken;
-      })
-      .catch(() => {});
-  }, [accessToken, expoPushToken]);
 
   const value = useMemo(
     () => ({ expoPushToken, requestPermission }),

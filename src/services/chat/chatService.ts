@@ -32,7 +32,12 @@ export const chatService = {
       const data = (await response.json()) as { chats?: ChatSession[] };
 
       return data.chats ?? [];
-    } catch {
+    } catch (err: unknown) {
+      console.error(
+        '[ChatService] Failed to fetch recent chats:',
+        err instanceof Error ? err.message : String(err)
+      );
+
       return [];
     }
   },
@@ -54,7 +59,12 @@ export const chatService = {
       const data = (await response.json()) as { messages?: ChatMessage[] };
 
       return data.messages ?? [];
-    } catch {
+    } catch (err: unknown) {
+      console.error(
+        `[ChatService] Failed to fetch chat history for ${chatId}:`,
+        err instanceof Error ? err.message : String(err)
+      );
+
       return [];
     }
   },

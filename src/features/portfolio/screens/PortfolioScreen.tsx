@@ -17,6 +17,7 @@ import type {
   TokenItem,
 } from "@/features/portfolio/domain/portfolioTypes";
 import { usePortfolio } from "@/features/portfolio/hooks/usePortfolio";
+import { useNotification } from "@/shared/providers/NotificationProvider";
 
 type CollectibleRow = {
   id: string;
@@ -26,6 +27,7 @@ type CollectibleRow = {
 
 export function PortfolioScreen() {
   const router = useRouter();
+  const { showError } = useNotification();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const cardSize = Math.floor((windowWidth - 32 - 12) / 2);
@@ -42,12 +44,21 @@ export function PortfolioScreen() {
   } = usePortfolio();
 
   const handleReceive = useCallback(() => {
+    if (!summary.walletAddress) {
+      showError(
+        'Wallet Unavailable',
+        'No active wallet address found. Please initialize or unlock your wallet.'
+      );
+
+      return;
+    }
+
     // SAFETY: Expo Router typegen will register receive route
     router.push({
       pathname: "/(app)/receive",
       params: { walletAddress: summary.walletAddress },
     } as any);
-  }, [router, summary.walletAddress]);
+  }, [router, showError, summary.walletAddress]);
 
   const handleSend = useCallback(() => {
     // SAFETY: Expo Router typegen will register send route

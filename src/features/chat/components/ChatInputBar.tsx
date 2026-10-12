@@ -57,8 +57,11 @@ export const ChatInputBar = memo(function ChatInputBar({
           size: asset.fileSize,
         });
       }
-    } catch {
-      // User cancelled or permission error
+    } catch (err: unknown) {
+      console.warn(
+        '[ChatInputBar] Image picker error:',
+        err instanceof Error ? err.message : String(err)
+      );
     }
   }, [onAttachMedia]);
 

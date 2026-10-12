@@ -60,6 +60,6 @@ describe('formatPercentChange', () => {
 
 describe('formatShortAddress', () => {
   it('shortens Solana public keys', () => {
-    expect(formatShortAddress('7xKXtg2CW87d9aLk4fNm45Xp9Zg8hR3t4b9qSeeker')).toBe('7xKX...eker');
+    expect(formatShortAddress('HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk')).toBe('HAgk...Kpqk');
   });
 });

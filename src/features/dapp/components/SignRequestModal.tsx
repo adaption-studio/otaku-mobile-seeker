@@ -1,66 +1,58 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { memo, useCallback } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 
+import type { DappRequestMethod } from '@/shared/dapp/dappRequestStore';
+import { useDappSignRequest } from '../hooks/useDappSignRequest';
+
+function formatSol(value: number): string {
+  const sign = value > 0 ? '+' : '';
+
+  return `${sign}${value.toFixed(6)} SOL`;
+}
+
 export const SignRequestModal = memo(function SignRequestModal() {
   const insets = useSafeAreaInsets();
 
-  const { domain, method, payload } = useLocalSearchParams<{
+  const { domain, requestId, method, payload } = useLocalSearchParams<{
     domain?: string;
     requestId?: string;
     method?: string;
     payload?: string;
   }>();
 
-  const isMessage = method === 'signMessage';
-  const displayDomain = domain || 'dApp';
+  // SAFETY: `method` originates from the injected provider's fixed method set.
+  const requestMethod = (method ?? 'signTransaction') as DappRequestMethod;
+  const isMessage = requestMethod === 'signMessage';
+  const displayDomain = domain ?? 'dApp';
 
-  const previewContent = useMemo(() => {
-    if (!payload) return 'No payload provided';
-
-    try {
-      const parsed = JSON.parse(payload);
-
-      if (isMessage && parsed && 'message' in parsed) {
-        const rawMsg = parsed.message;
-
-        if (Array.isArray(rawMsg)) {
-          return new TextDecoder().decode(new Uint8Array(rawMsg));
-        }
-
-        return String(rawMsg);
-      }
-
-      return JSON.stringify(parsed, null, 2);
-    } catch (err: unknown) {
-      console.warn(
-        '[SignRequest] Failed to parse payload as JSON, falling back to raw string:',
-        err instanceof Error ? err.message : String(err)
-      );
-
-      return payload;
-    }
-  }, [isMessage, payload]);
+  const { isLoading, isSigning, error, preview, transactionCount, messageText, approve, reject } = useDappSignRequest({
+    requestId: Number(requestId ?? '0'),
+    origin: displayDomain,
+    method: requestMethod,
+    payload: payload ?? '{}',
+  });
 
   const handleApprove = useCallback(() => {
-    // In production, invokes Keystore / Seed Vault signing flow
-    router.back();
-  }, []);
+    void approve().then(() => router.back());
+  }, [approve]);
 
   const handleReject = useCallback(() => {
+    reject();
     router.back();
-  }, []);
+  }, [reject]);
+
+  const isBusy = isLoading || isSigning;
 
   return (
     <AppScreen style={[styles.container, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 20 }]}>
       <View style={styles.content}>
-        {/* Header */}
         <View style={styles.header}>
           <View style={styles.iconCircle}>
             <Ionicons
@@ -69,37 +61,64 @@ export const SignRequestModal = memo(function SignRequestModal() {
               color={palette.sand}
             />
           </View>
-          <Text style={styles.title}>
-            {isMessage ? 'Sign Message' : 'Approve Transaction'}
-          </Text>
+          <Text style={styles.title}>{isMessage ? 'Sign Message' : 'Approve Transaction'}</Text>
           <Text style={styles.domainText}>{displayDomain}</Text>
         </View>
 
-        {/* Payload / Details Card */}
         <View style={styles.card}>
-          <Text style={styles.cardHeader}>
-            {isMessage ? 'MESSAGE CONTENT' : 'TRANSACTION DETAILS'}
-          </Text>
+          <Text style={styles.cardHeader}>{isMessage ? 'MESSAGE CONTENT' : 'TRANSACTION PREVIEW'}</Text>
 
-          <ScrollView style={styles.previewScroll} showsVerticalScrollIndicator>
-            <Text style={styles.previewText}>{previewContent}</Text>
-          </ScrollView>
+          {isLoading ? (
+            <View style={styles.loadingRow}>
+              <ActivityIndicator color={palette.sand} />
+              <Text style={styles.previewText}>Simulating transaction…</Text>
+            </View>
+          ) : (
+            <ScrollView style={styles.previewScroll} showsVerticalScrollIndicator>
+              {isMessage ? (
+                <Text style={styles.previewText}>{messageText}</Text>
+              ) : (
+                <View>
+                  {preview === null ? (
+                    <Text style={styles.previewText}>No preview available.</Text>
+                  ) : (
+                    <>
+                      <Text style={styles.previewText}>
+                        {transactionCount > 1 ? `${transactionCount} transactions\n` : ''}
+                        Estimate: {formatSol(preview.solChange)}
+                      </Text>
+                      <Text style={styles.previewSubtle}>Network fee ≈ {formatSol(-preview.estimatedFeeSol)}</Text>
+                      {preview.tokenDeltas.map((delta) => (
+                        <Text key={delta.mint} style={styles.previewText}>
+                          {delta.direction === 'sent' ? '−' : '+'}
+                          {delta.amount} {delta.mint.slice(0, 4)}…{delta.mint.slice(-4)}
+                        </Text>
+                      ))}
+                      {!preview.success ? (
+                        <Text style={styles.previewError}>Simulation failed: {preview.error}</Text>
+                      ) : null}
+                    </>
+                  )}
+                </View>
+              )}
+            </ScrollView>
+          )}
+
+          {error !== null ? <Text style={styles.previewError}>{error}</Text> : null}
 
           <View style={styles.securityRow}>
             <Ionicons name="lock-closed-outline" size={16} color="#4ADE80" />
-            <Text style={styles.securityText}>
-              Requires local biometric confirmation to sign
-            </Text>
+            <Text style={styles.securityText}>Requires biometric or PIN confirmation to sign</Text>
           </View>
         </View>
 
-        {/* Action Buttons */}
         <View style={styles.actions}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Reject request"
             style={styles.rejectBtn}
             onPress={handleReject}
+            disabled={isSigning}
           >
             <Text style={styles.rejectText}>Reject</Text>
           </Pressable>
@@ -107,10 +126,15 @@ export const SignRequestModal = memo(function SignRequestModal() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Approve and sign"
-            style={styles.approveBtn}
+            style={[styles.approveBtn, isBusy && styles.approveBtnDisabled]}
             onPress={handleApprove}
+            disabled={isBusy}
           >
-            <Text style={styles.approveText}>Approve</Text>
+            {isSigning ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.approveText}>Approve</Text>
+            )}
           </Pressable>
         </View>
       </View>
@@ -153,7 +177,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   card: {
-    maxHeight: 320,
+    maxHeight: 360,
     borderRadius: 20,
     backgroundColor: 'rgba(255, 250, 242, 0.05)',
     borderWidth: 1,
@@ -167,8 +191,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     letterSpacing: 1,
   },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+  },
   previewScroll: {
-    maxHeight: 180,
+    maxHeight: 200,
     backgroundColor: 'rgba(0, 0, 0, 0.25)',
     borderRadius: 12,
     padding: 12,
@@ -176,8 +206,20 @@ const styles = StyleSheet.create({
   previewText: {
     color: palette.sand,
     fontFamily: Fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  previewSubtle: {
+    color: 'rgba(255, 250, 242, 0.55)',
+    fontFamily: Fonts.regular,
     fontSize: 13,
     lineHeight: 18,
+  },
+  previewError: {
+    color: '#F87171',
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    marginTop: 8,
   },
   securityRow: {
     flexDirection: 'row',
@@ -214,6 +256,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#E53935',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  approveBtnDisabled: {
+    opacity: 0.6,
   },
   approveText: {
     color: '#FFFFFF',

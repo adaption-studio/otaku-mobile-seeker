@@ -1,4 +1,7 @@
-import { Env } from '@/config/environment';
+import { ApiError } from '@/services/api/apiError';
+import { apiClient } from '@/services/api/apiClient';
+import { Endpoints } from '@/services/api/endpoints';
+import { parseJsonBody } from '@/services/api/json';
 
 export type PushPlatform = 'expo' | 'ios' | 'android';
 
@@ -12,73 +15,71 @@ export type PushRegistration = {
 
 export type PushUnregistration = { success: boolean; message?: string };
 
-type PushError = { error?: string; message?: string; code?: string };
-
-type PushRegistrationDto = {
+/** Decode contract for both push endpoints. */
+export interface PushResponseEnvelope {
   success?: boolean;
   message?: string;
   token_id?: string;
   created_at?: string;
   updated_at?: string;
-};
+  error?: string;
+  code?: string;
+}
 
-type PushUnregistrationDto = { success?: boolean; message?: string };
-
-async function post<T, TBody>(path: string, body: TBody, accessToken: string): Promise<T> {
-  const response = await fetch(`${Env.apiBaseUrl}${path}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
-  });
-
-  // SAFETY: every Otaku API response (success or error) is JSON.
-  const data = (await response.json()) as T & PushError;
-
-  if (!response.ok) {
-    throw new Error(data.error ?? data.message ?? 'Push request failed.');
+function assertPushSuccess(envelope: PushResponseEnvelope, fallback: string): void {
+  if (envelope.success === false) {
+    throw new ApiError(
+      envelope.error ?? envelope.message ?? fallback,
+      'unknown',
+      0,
+      null,
+      undefined,
+      envelope.code ?? null,
+    );
   }
-
-  return data;
 }
 
 /**
- * POST /api/v1/push/register (auth). Live-verified: 401 MISSING_TOKEN without a
- * bearer token; body `{ pushToken, platform }`.
+ * POST /api/v1/push/register — register an Expo push token for the
+ * authenticated wallet. Body `{ pushToken, platform }`; the bearer token is
+ * attached automatically by the API client.
  */
 export async function registerPushToken(
   pushToken: string,
-  accessToken: string,
   platform: PushPlatform = 'expo',
 ): Promise<PushRegistration> {
-  const dto = await post<PushRegistrationDto, { pushToken: string; platform: PushPlatform }>(
-    '/api/v1/push/register',
-    { pushToken, platform },
-    accessToken,
-  );
+  const envelope = await apiClient.request<PushResponseEnvelope, { pushToken: string; platform: PushPlatform }>({
+    method: 'POST',
+    path: Endpoints.push.register,
+    body: { pushToken, platform },
+    auth: true,
+    parse: parseJsonBody<PushResponseEnvelope>,
+  });
+
+  assertPushSuccess(envelope, 'Push registration failed.');
 
   return {
-    success: dto.success ?? true,
-    message: dto.message,
-    tokenId: dto.token_id,
-    createdAt: dto.created_at,
-    updatedAt: dto.updated_at,
+    success: true,
+    message: envelope.message,
+    tokenId: envelope.token_id,
+    createdAt: envelope.created_at,
+    updatedAt: envelope.updated_at,
   };
 }
 
-/** POST /api/v1/push/unregister (auth). Body `{ pushToken }`. */
-export async function unregisterPushToken(
-  pushToken: string,
-  accessToken: string,
-): Promise<PushUnregistration> {
-  const dto = await post<PushUnregistrationDto, { pushToken: string }>(
-    '/api/v1/push/unregister',
-    { pushToken },
-    accessToken,
-  );
+/**
+ * POST /api/v1/push/unregister — remove an Expo push token. Body `{ pushToken }`.
+ */
+export async function unregisterPushToken(pushToken: string): Promise<PushUnregistration> {
+  const envelope = await apiClient.request<PushResponseEnvelope, { pushToken: string }>({
+    method: 'POST',
+    path: Endpoints.push.unregister,
+    body: { pushToken },
+    auth: true,
+    parse: parseJsonBody<PushResponseEnvelope>,
+  });
 
-  return { success: dto.success ?? true, message: dto.message };
+  assertPushSuccess(envelope, 'Push unregistration failed.');
+
+  return { success: true, message: envelope.message };
 }

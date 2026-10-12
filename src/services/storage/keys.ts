@@ -28,6 +28,9 @@ export const StorageKeys = {
   settingsShowMarketCap: 'settings.showMarketCap',
   settingsCompactMode: 'settings.compactMode',
   queueTransactions: 'queue.transactions',
+  queueRequests: 'queue.requests',
+  walletActiveAddress: 'wallet.activeAddress',
+  walletAccounts: 'wallet.accounts',
 } as const;
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];
