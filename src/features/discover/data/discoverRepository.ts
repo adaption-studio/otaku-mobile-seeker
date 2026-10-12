@@ -1,3 +1,6 @@
+import { apiClient } from '@/services/api/apiClient';
+import { Endpoints } from '@/services/api/endpoints';
+import { ignoreResponse, parseJsonBody } from '@/services/api/json';
 import type {
   DappCategory,
   DappSite,
@@ -575,4 +578,281 @@ export const discoverRepository = {
 
     return MOCK_PREDICT_MARKETS.filter((market) => market.category === category);
   },
+
+  async fetchExploreDapps(category: DappCategory = 'All'): Promise<DappSite[]> {
+    try {
+      const query = category === 'All' ? undefined : { category: category.toLowerCase() };
+
+      const envelope = await apiClient.request<ExploreFeedEnvelope, undefined>({
+        method: 'GET',
+        path: Endpoints.dapps.explore,
+        query,
+        auth: false,
+        parse: parseJsonBody<ExploreFeedEnvelope>,
+      });
+
+      if (!envelope.success || !Array.isArray(envelope.sections) || envelope.sections.length === 0) {
+        return this.getDapps(category);
+      }
+
+      const seenIds = new Set<string>();
+      const sites: DappSite[] = [];
+
+      for (const section of envelope.sections) {
+        if (!Array.isArray(section.dapps)) {
+          continue;
+        }
+
+        for (const item of section.dapps) {
+          if (seenIds.has(item.id)) {
+            continue;
+          }
+
+          seenIds.add(item.id);
+          sites.push(mapExploreDappToSite(item, sites.length + 1));
+        }
+      }
+
+      if (sites.length === 0) {
+        return this.getDapps(category);
+      }
+
+      return sites;
+    } catch (err: unknown) {
+      console.warn(
+        '[discoverRepository] Failed to fetch explore feed from backend, using curated fallback:',
+        err instanceof Error ? err.message : String(err)
+      );
+
+      return this.getDapps(category);
+    }
+  },
+
+  async fetchPredictionMarkets(category: PredictCategory = 'All'): Promise<PredictMarket[]> {
+    try {
+      const query = category === 'All' ? undefined : { category: category.toLowerCase() };
+
+      const envelope = await apiClient.request<PantaMarketsEnvelope, undefined>({
+        method: 'GET',
+        path: Endpoints.prediction.markets,
+        query,
+        auth: true,
+        parse: parseJsonBody<PantaMarketsEnvelope>,
+      });
+
+      const items = envelope.data?.items;
+
+      if (!envelope.success || !Array.isArray(items) || items.length === 0) {
+        return this.getPredictMarkets(category);
+      }
+
+      return items.map(mapPantaMarketToPredict);
+    } catch (err: unknown) {
+      console.warn(
+        '[discoverRepository] Failed to fetch Panta markets from backend, using curated fallback:',
+        err instanceof Error ? err.message : String(err)
+      );
+
+      return this.getPredictMarkets(category);
+    }
+  },
+
+  async recordDappVisit(dappId?: string, url?: string): Promise<void> {
+    try {
+      await apiClient.request<void, { dapp_id?: string; url?: string }>({
+        method: 'POST',
+        path: Endpoints.dapps.visit,
+        body: { dapp_id: dappId, url },
+        auth: false,
+        retry: false,
+        parse: ignoreResponse,
+      });
+    } catch (err: unknown) {
+      console.warn(
+        '[discoverRepository] Failed to record dapp visit:',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  },
 };
+
+interface ExploreDappDto {
+  id: string;
+  name: string;
+  description: string | null;
+  url: string;
+  icon: string | null;
+  category: string;
+  tags?: string[];
+  isVerified?: boolean;
+  visits24h?: number;
+  visits7d?: number;
+  visits30d?: number;
+  rank?: number;
+}
+
+interface ExploreSectionDto {
+  type: 'preferred' | 'country' | 'continental' | 'global';
+  label: string;
+  dapps: ExploreDappDto[];
+}
+
+interface ExploreFeedEnvelope {
+  success: boolean;
+  country?: string;
+  sections?: ExploreSectionDto[];
+}
+
+interface PantaMarketDto {
+  marketId: string;
+  category: string;
+  title: string;
+  description?: string;
+  images?: string[];
+  phase?: string;
+  marketType?: string;
+  startTime?: number | string;
+  endTime?: number | string;
+  resolutionTime?: number | string;
+  region?: string;
+  resolved?: boolean;
+  status?: string;
+  volumeUsdc?: string;
+  campaignId?: string | null;
+  createdByPartner?: boolean;
+  yesPrice?: string | null;
+  noPrice?: string | null;
+  primaryYesPrice?: string | null;
+  primaryNoPrice?: string | null;
+  secondaryYesPrice?: string | null;
+  secondaryNoPrice?: string | null;
+}
+
+interface PantaMarketsEnvelope {
+  success: boolean;
+  data?: {
+    items?: PantaMarketDto[];
+    nextCursor?: string | null;
+    disclaimer?: string;
+  };
+}
+
+function normalizeBackendDappCategory(cat?: string | null): Exclude<DappCategory, 'All'> {
+  if (!cat) {
+    return 'DeFi';
+  }
+
+  const lower = cat.toLowerCase();
+
+  if (lower.includes('dex') || lower.includes('exchange') || lower.includes('trade')) {
+    return 'Trading';
+  }
+
+  if (lower.includes('nft') || lower.includes('marketplace')) {
+    return 'Marketplace';
+  }
+
+  if (lower.includes('tool') || lower.includes('infra') || lower.includes('bridge') || lower.includes('burn')) {
+    return 'Tools';
+  }
+
+  return 'DeFi';
+}
+
+function normalizePantaCategory(cat?: string | null): Exclude<PredictCategory, 'All'> {
+  if (!cat) {
+    return 'Crypto';
+  }
+
+  const lower = cat.toLowerCase();
+
+  if (lower.includes('politic')) {
+    return 'Politics';
+  }
+
+  if (lower.includes('sport')) {
+    return 'Sports';
+  }
+
+  if (lower.includes('cultur') || lower.includes('entert') || lower.includes('pop')) {
+    return 'Culture';
+  }
+
+  return 'Crypto';
+}
+
+function formatPantaDate(timestamp?: number | string): string {
+  if (!timestamp) {
+    return 'Active';
+  }
+
+  try {
+    const num = Number(timestamp);
+
+    const date = Number.isFinite(num) && num > 0
+      ? new Date(num > 1e11 ? num : num * 1000)
+      : new Date(timestamp);
+
+    if (!isNaN(date.getTime())) {
+      const day = date.getDate();
+      const month = date.toLocaleString('en-US', { month: 'short' });
+      const year = date.getFullYear();
+
+      return `${day} ${month} ${year}`;
+    }
+  } catch {
+    // Keep fallback
+  }
+
+  return 'Active';
+}
+
+function mapExploreDappToSite(item: ExploreDappDto, fallbackRank: number): DappSite {
+  return {
+    id: item.id,
+    name: item.name,
+    category: normalizeBackendDappCategory(item.category),
+    description: item.description ?? undefined,
+    icon: item.icon ? { uri: item.icon } : undefined,
+    iconLetter: item.name.length > 0 ? item.name[0] : 'D',
+    url: item.url,
+    rank: item.rank && item.rank > 0 ? item.rank : fallbackRank,
+    isSolanaNative: true,
+  };
+}
+
+function mapPantaMarketToPredict(item: PantaMarketDto): PredictMarket {
+  const rawYesPrice = item.yesPrice ?? item.primaryYesPrice ?? '0.50';
+  const parsedYes = Number(rawYesPrice);
+
+  const yesProb = Number.isFinite(parsedYes)
+    ? Math.max(1, Math.min(99, Math.round(parsedYes * 100)))
+    : 50;
+
+  const noProb = 100 - yesProb;
+
+  return {
+    id: item.marketId,
+    title: item.title,
+    category: normalizePantaCategory(item.category),
+    expiryDate: formatPantaDate(item.resolutionTime || item.endTime),
+    url: `https://panta.xyz/market/${item.marketId}`,
+    volumeUsd: item.volumeUsdc ? `$${Math.round(Number(item.volumeUsdc)).toLocaleString()}` : undefined,
+    outcomes: [
+      {
+        id: `${item.marketId}-yes`,
+        name: 'Yes',
+        probabilityPercent: yesProb,
+        iconLetter: 'Y',
+        iconBgColor: '#27C840',
+      },
+      {
+        id: `${item.marketId}-no`,
+        name: 'No',
+        probabilityPercent: noProb,
+        iconLetter: 'N',
+        iconBgColor: '#FF4B4B',
+      },
+    ],
+  };
+}

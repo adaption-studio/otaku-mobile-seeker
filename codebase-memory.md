@@ -2069,6 +2069,60 @@ fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
 
 ---
 
+### 2026-10-12 — Token picker (real holdings) for send/swap + transaction history
+- **What / Why:**
+  - Send and Swap now show the user's **actual token holdings** (SOL + SPL via RPC) in the token picker, matching the legacy wallet's "select a token" UX (old `components/portfolio/TokenList.tsx`).
+  - Added the transaction history screen (legacy `app/(wallet)/history.tsx` + `useTransactionHistory`) backed by `GET /api/v1/wallet/transactions`; the portfolio header's history button is now wired.
+- **How:**
+  - `src/shared/tokens/tokenMetadata.ts` (known mints + icon/price metadata) and `useWalletTokens.ts` (merges `services/solana/balance.ts` RPC balances with metadata; falls back to the bundled list offline).
+  - `TokenPickerModal` now accepts a `tokens` prop; `SendScreen` and `SwapScreen` pass `useWalletTokens().tokens`.
+  - History: `features/portfolio/domain/historyTypes.ts` (backend contract), `data/historyRepository.ts` (`GET /api/v1/wallet/transactions` via `apiClient`), `hooks/useTransactionHistory.ts` (cursor pagination), `screens/HistoryScreen.tsx` (`@legendapp/list`, relative time, direction-aware amounts), route `app/(app)/history.tsx`; `PortfolioScreen.handlePressHistory` routes to it.
+- **Tests:**
+  - `bun run typecheck` 0; `bun run lint` clean; `bun test src` 163 passing.
+- **Performance:**
+  - History is cursor-paginated and virtualized (`@legendapp/list`); the picker reads balances once per mount with a graceful fallback.
+
+---
+
+### 2026-10-12 — Real wallet portfolio, realtime cache invalidation, Bearer WS auth, replay persistence
+- **What / Why:**
+  - Removed the portfolio's dummy data and bound the UI to the real, backend-derived wallet (tokens, collectibles, totals, 7-day history).
+  - Realtime now invalidates the UI automatically (MetaMask-style push → refetch) instead of polling.
+  - Realtime auth uses the mobile `Authorization: Bearer` handshake header (RN WebSocket), and the last event id is persisted for replay across restarts.
+- **How:**
+  - `src/services/portfolio/portfolioApi.ts` (`GET /api/v1/portfolio`) and `balanceHistoryApi.ts` (`GET /api/v1/portfolio/balance-history`); `src/services/profile/profileRepository.ts` (MMKV display profile).
+  - `usePortfolio` rewritten: maps `UnifiedPortfolio` → `TokenItem`/`CollectibleItem`/`PortfolioSummary`, reads the profile for username/avatar, and **refetches (no-cache) on `wallet.portfolio.invalidate`/confirmed events** from `walletRealtimeClient`.
+  - `authRepository.establishSession` persists the public profile; sign-out/delete clears it.
+  - `walletRealtimeClient` opens with `Authorization: Bearer` (RN `WebSocket(url, protocols, { headers })`) and persists `realtime.lastEventId` in MMKV.
+  - Deleted `features/portfolio/data/portfolioRepository.ts` (mock tokens/collectibles/summary/banner).
+- **Benchmark (MetaMask):** push-driven invalidation + TTL-cached REST reads instead of polling; no mock portfolio state reaching the UI.
+- **Tests:**
+  - `bun run typecheck` 0; `bun run lint` clean; `bun test src` 163 passing.
+- **Performance:**
+  - Portfolio fetches only on mount and on realtime events; history is one cached GET; lists stay virtualized.
+
+---
+
+### 2026-10-12 — Real swap flow, Bearer WS auth, no silent failures, Otaku token, history auto-refresh
+- **What / Why:**
+  - Wired the real swap (backend quote → build → biometric gate → sign → submit) replacing the mock.
+  - Realtime socket authenticated with the wallet `Authorization: Bearer` header; transport errors are logged (never swallowed); a fresh connection flushes the offline queue; the replay cursor persists.
+  - Added the Otaku token metadata from the legacy app and fixed the generic icon; send now uses real mint/decimals.
+  - Transaction history auto-refreshes on realtime events (debounced).
+- **How:**
+  - `src/services/token/tokenSwapApi.ts`: `getSwapQuote` (`POST /api/v1/token/quote`), `buildSwapTransaction` (`/token/swap`), `submitSwapTransaction` (`/token/submit-transaction`); `quoteResponse` passed back verbatim.
+  - `useSwapScreen`: quote → build → `authenticate()` → `signSerializedTransaction` (message bytes) → submit; defaults come from `useWalletTokens`, not mocks.
+  - `walletRealtimeClient`: Bearer header handshake, `onerror` logs (no silent failure), `onopen` flushes `requestQueue`, `realtime.lastEventId` persisted.
+  - `tokenMetadata`: `OTAKU_MINT = 3cKkMpw6HzabnUmnEnUXKfGp9PzehgAFqTmkrp5xBAGS` (OTAKU AI), neutral `GENERIC_TOKEN_ICON`; `SwapToken` carries `mint`/`decimals`; `useWalletTokens` + send use them.
+  - `useTransactionHistory`: subscribes to realtime events and refreshes with a 1.5s coalescing debounce.
+- **Benchmark (MetaMask):** explicit approval before signing; opaque quote passthrough; push-driven refresh with debouncing to protect frame rate.
+- **Tests:**
+  - `bun run typecheck` 0; `bun run lint` clean; `bun test src` 168 passing.
+- **Performance:**
+  - Quote/build/submit are single REST calls; realtime refreshes are debounced and never poll.
+
+---
+
 ### 2026-10-12 — End-to-End Solana Wallet Creation, Import, and SLIP-0010 Ed25519 Derivation
 
 - **What / Why:**
@@ -2129,6 +2183,34 @@ fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
 
 ---
 
+### 2026-10-12 — Seed Vault removal, mock address elimination, and Discover Predict & dApps integration
+
+- **What / Why:**
+  - Removed Solana Seed Vault plugin, native module (`modules/seed-vault`), and gradle/native bindings per user direction. Otaku is a standalone, decentralized self-custody wallet using Android Keystore (`expo-secure-store`) and Ed25519 signing.
+  - Purged mock fallback address (`7xKXtg...`) and mock recovery phrases; hardened error handling across `walletAccountService`, `usePortfolio`, `useReceiveScreen`, `ReceiveScreen`, and `CreateWalletScreen` so financial balance and address operations never fail silently.
+  - Added **Predict** and **dApps** (Sites) to the Discover feature based on user reference screenshots, adhering strictly to the existing design system (`#1A1A1A`, `#202020`, `#252525`, Onest/Rubik fonts, `AppSquircle` tokens, no emojis, 60fps `@legendapp/list/react-native` virtualization).
+- **How:**
+  - Cleaned up native module references, removed `modules/seed-vault` and `src/services/wallet/seedVaultWallet.ts`.
+  - `src/features/discover/domain/discoverTypes.ts`: added `DiscoverSection = 'tokens' | 'predict' | 'dapps'`, `DappCategory`, `DappSite`, `DappSortOption`, `PredictCategory`, `PredictOutcome`, `PredictMarket`.
+  - `src/features/discover/data/discoverRepository.ts`: added curated Solana dApps (Jupiter, GMGN, pump.fun, Sol Incinerator, Raydium, Meteora, Photon, DEX Screener, Orca, Magic Eden, Phantom Terminal) and prediction markets (2026 Senate Control, 2028 US Presidential Election Winner with 8 candidates, 2028 Republican Nominee, Solana Flips ETH, Bitcoin $150k, FIFA World Cup 2026). Added `loadAsset` helper to ensure safe runtime asset evaluation.
+  - `src/features/discover/components/DiscoverSectionTabs.tsx`: 3-section pill switcher (`Tokens` | `Predict` | `dApps`) matching `ProfileTabs` / `AppSquircle` styling.
+  - `src/features/discover/components/RankBadge.tsx`: 8-point geometric star rosette badge for ranks 1 (Gold `#FEBC2F`), 2 (Silver `#E2E8F0`), and 3 (Bronze `#CD7F32`), and clean numeric text for rank 4+.
+  - `src/features/discover/components/DappFilterPills.tsx`: filter pills for `Rank ˅`, `Category ˅`, and `24h ˅` matching Screenshot 1.
+  - `src/features/discover/components/DappListItem.tsx`: ranked dApp row with rank badge, squircle icon, name, category, and `[ ↗ ]` action button opening `/browser?url=${dapp.url}`.
+  - `src/features/discover/components/PredictCategoryTabs.tsx`: category filter pills (`All`, `Politics`, `Crypto`, `Sports`, `Culture`).
+  - `src/features/discover/components/PredictMarketCard.tsx`: prediction market card matching Screenshot 2 with title, date, candidate rows, probability percentages, progress tracks, and expandable "See {N} more" accordion. Tapping opens the market in `/browser?url=${market.url}`.
+  - `src/features/discover/hooks/useDiscover.ts`: centralized hook managing active section, tabs, search query, category filters, and sorting.
+  - `src/features/discover/screens/DiscoverScreen.tsx`: unified screen dynamically rendering virtualized `LegendList` for whichever section is active.
+- **Tests:**
+  - `src/features/discover/data/__tests__/discoverRepository.test.ts`: tests for token sorting, dApp category filtering, rank sorting, and prediction market category filtering.
+  - `bun test src`: 163 tests passing across 28 test suites.
+  - `bun run typecheck`: 0 errors.
+  - `bun run lint`: 0 warnings, 0 errors across 301 files with 115 rules.
+- **Performance:**
+  - All 3 sections in Discover (`Tokens`, `Predict`, `dApps`) utilize `@legendapp/list/react-native` with recycling and estimated item sizes for guaranteed 60fps scrolling and minimal memory footprint.
+
+---
+
 ## Security Invariants
 
 - Non-custodial hardware-backed Android Keystore (`expo-secure-store`) is the sole custody source; app state holds public keys and display metadata only.
@@ -2155,19 +2237,15 @@ fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
 
 ## Open Items / Next
 
-- Seed Vault: account discovery (`Wallet.getAuthorizedSeeds`/`getAccounts`) and
-  `signTransaction`/`getPublicKey` in the module; route post-onboarding to the app.
-- Seed Vault: confirm the runtime `ACCESS_SEED_VAULT` grant flow on a Seeker/simulator
-  (now requested via `PermissionsAndroid` before each action).
-- `services/solana`: RPC reads, live balance polling with TTL cache and slot invalidation.
-- Offline queue with retry + idempotency (Implemented with MMKV persistence & 90s blockhash expiry validation).
-- Backend session: wire `authRepository.establishSession` into the onboarding/unlock flow so a live access token is available to push/referral sync (services + hooks are complete; UI wiring pending).
+- Backend session: wire `authRepository.establishSession` into the onboarding/unlock flow so a live access token is available to push/referral sync.
 - dApp signing: `signingService` + `signSerializedTransaction` are complete; the injected provider now shapes wallet-standard results (`Uint8Array` signatures, `PublicKey`, `tx.addSignature`). Remaining: manual QA of `signTransaction`/`signAllTransactions`/`signAndSendTransaction` against real dApps (Phantom/Jupiter).
 - dApp connect: `ConnectWalletModal` resolves the pending `connect` request behind explicit consent. Remaining: persist approved-domain permissions in MMKV with revocation.
 - Send: SOL and SPL (USDC/USDT/JUP/BONK) sends are real (build → simulate → biometric → sign → send → confirm). `.sol` domains resolve via the backend; priority fees + Token-2022 supported. Remaining: derive the send UI's balances from `services/solana/balance.ts` instead of the mock token values, and wire `useWalletRealtime` events into portfolio/token caches to replace remaining polling.
-- Realtime: mobile WS is live end-to-end (watch registry → webhook publish → socket). Remaining: persist the last event id for replay across app restarts and surface a connection badge in the UI.
-- `RefreshTokenApi`: pin `PushPlatform` enum to the backend (`expo | ios | android`) and keep `Idempotency-Key` on all mutating calls (done).
-- Confirm `com.solanamobile:seedvault-wallet-sdk` Maven coordinate at build time.
-- Consider re-enabling Gradle parallelism once the network is stable.
-- Delete now-unused assets: `assets/animations/onboarding.mp4` and the `expo-video`
-  dependency/plugin if the video stays unused.
+- Realtime: mobile WS is live end-to-end and now invalidates the portfolio UI. Remaining: surface a connection badge and use the reconnect to flush the offline queue immediately.
+- Portfolio: real backend data + realtime invalidation are wired. Remaining: wire `useWalletRealtime` events into the transaction-history list, and bind `services/solana/balance.ts` as an instant local fallback while the portfolio request is in flight.
+- Swap: real backend flow (quote → build → sign → submit) is wired. Remaining: live USD prices for the picker (reuse portfolio prices), slippage UI, and route/price-impact display.
+- Picker prices are static metadata; reuse the backend portfolio `price` when available.
+- dApp device QA (`signTransaction`/`signAllTransactions`) and sponsored/gasless send (backend `/api/v1/token/transfer` + `/token/submit-transaction`) remain.
+- Token picker shows real holdings; remaining: wire a live price feed so `priceUsd` is not static, and surface unknown SPL mints with proper metadata/icon.
+- Transaction history is live; remaining: hook `useWalletRealtime` events to refresh the history/portfolio lists automatically, and add a transaction detail view (signature → explorer).
+- Delete now-unused assets: `assets/animations/onboarding.mp4` and the `expo-video` dependency/plugin if the video stays unused.

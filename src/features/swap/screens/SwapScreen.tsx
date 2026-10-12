@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
 import { SwapHeader } from '../components/SwapHeader';
 import { SwapSwitchButton } from '../components/SwapSwitchButton';
 import { TokenAmountCard } from '../components/TokenAmountCard';
@@ -45,6 +46,8 @@ export const SwapScreen = memo(function SwapScreen({
     closePicker,
     selectToken,
   } = useSwapScreen(initialTokenTicker);
+
+  const { tokens } = useWalletTokens();
 
   const handleClose = useCallback(() => {
     if (router.canGoBack()) {
@@ -124,6 +127,7 @@ export const SwapScreen = memo(function SwapScreen({
         onClose={closePicker}
         onSelectToken={selectToken}
         selectedTokenId={pickerTarget === 'input' ? inputToken.id : outputToken.id}
+        tokens={tokens}
       />
     </AppScreen>
   );

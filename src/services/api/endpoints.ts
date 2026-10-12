@@ -31,5 +31,43 @@ export const Endpoints = {
     rpcUrl: '/api/v1/wallet/rpc-url',
     /** Resolve a Solana domain (e.g. `.sol`) to a public key (authenticated). */
     resolveDomain: '/api/v1/wallet/resolve-domain',
+    /** Enriched transaction history (authenticated). */
+    transactions: '/api/v1/wallet/transactions',
+  },
+  dapps: {
+    /** Tiered explore feed (preferred, geo, global). */
+    explore: '/api/v1/dapps/explore',
+    /** Catalog list with search and categories. */
+    list: '/api/v1/dapps/list',
+    /** All available dApp categories. */
+    categories: '/api/v1/dapps/categories',
+    /** Record dApp visit for ranking analytics (fire-and-forget). */
+    visit: '/api/v1/dapps/visit',
+  },
+  prediction: {
+    /** Panta prediction markets list. */
+    markets: '/api/v1/prediction-markets',
+    /** Active user prediction positions. */
+    positions: '/api/v1/prediction-markets/positions',
+    /** Quote order for prediction outcome. */
+    quote: '/api/v1/prediction-markets/orders/quote',
+    /** Build unsigned Solana transaction for prediction order. */
+    build: '/api/v1/prediction-markets/orders/build',
+    /** Submit signed prediction order. */
+    submit: '/api/v1/prediction-markets/orders/submit',
+  },
+  portfolio: {
+    /** Unified wallet portfolio: tokens, collectibles, totals (authenticated). */
+    get: '/api/v1/portfolio',
+    /** 7-day balance history series (authenticated). */
+    balanceHistory: '/api/v1/portfolio/balance-history',
+  },
+  token: {
+    /** Jupiter swap quote (authenticated). */
+    quote: '/api/v1/token/quote',
+    /** Build an unsigned swap transaction from a quote (authenticated). */
+    swap: '/api/v1/token/swap',
+    /** Submit a signed transaction (swap or transfer) for broadcast (authenticated). */
+    submit: '/api/v1/token/submit-transaction',
   },
 } as const;

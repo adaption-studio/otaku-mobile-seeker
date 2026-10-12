@@ -9,6 +9,7 @@ import { resolveSolanaDomain } from '@/services/solana/resolveDomain';
 import { sendRepository } from '../data/sendRepository';
 import type { TransactionPreview } from '@/services/solana/simulation';
 import { formatShortAddress, isValidSolanaAddress, resolveSendAsset } from '../domain/sendHelpers';
+import type { SendAsset } from '../domain/sendTypes';
 
 function describePreview(preview: TransactionPreview, ticker: string): string {
   const lines: string[] = [];
@@ -99,7 +100,12 @@ export function useSendScreen(initialTokenTicker?: string) {
       return;
     }
 
-    const asset = resolveSendAsset(token.id);
+    const asset: SendAsset | null =
+      token.id === 'sol'
+        ? { kind: 'sol' }
+        : token.mint !== undefined
+          ? { kind: 'spl', mint: token.mint, decimals: token.decimals ?? 0 }
+          : resolveSendAsset(token.id);
 
     if (asset === null) {
       showError('Unsupported Token', `${token.ticker} cannot be sent yet`);

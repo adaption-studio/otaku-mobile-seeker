@@ -18,6 +18,8 @@ interface TokenPickerModalProps {
   onClose: () => void;
   onSelectToken: (token: SwapToken) => void;
   selectedTokenId?: string;
+  /** Tokens to display. Defaults to the bundled list when omitted. */
+  tokens?: SwapToken[];
 }
 
 export const TokenPickerModal = memo(function TokenPickerModal({
@@ -25,6 +27,7 @@ export const TokenPickerModal = memo(function TokenPickerModal({
   onClose,
   onSelectToken,
   selectedTokenId,
+  tokens = MOCK_SWAP_TOKENS,
 }: TokenPickerModalProps) {
   const handleSelect = useCallback(
     (token: SwapToken) => {
@@ -51,7 +54,7 @@ export const TokenPickerModal = memo(function TokenPickerModal({
           </View>
 
           <View style={styles.tokenList}>
-            {MOCK_SWAP_TOKENS.map((token) => {
+            {tokens.map((token) => {
               const isSelected = token.id === selectedTokenId;
 
               return (

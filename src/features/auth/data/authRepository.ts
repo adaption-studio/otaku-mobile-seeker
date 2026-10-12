@@ -3,6 +3,7 @@ import { sessionStore, type SessionTokens } from '@/services/auth/sessionStore';
 import { ApiError, isTransientApiError } from '@/services/api/apiError';
 import { Endpoints } from '@/services/api/endpoints';
 import { requestQueue } from '@/services/queue/requestQueue';
+import { profileRepository } from '@/services/profile/profileRepository';
 import { getPrimaryPublicKey, signAuthChallenge } from '@/services/wallet/signingService';
 
 export type EstablishSessionResult = {
@@ -65,6 +66,14 @@ export const authRepository = {
 
     await sessionStore.setSession(result.session);
 
+    if (result.profile !== null) {
+      profileRepository.set({
+        username: result.profile.username,
+        displayName: result.profile.displayName,
+        avatarUrl: result.profile.avatarUrl,
+      });
+    }
+
     return { session: result.session, profile: result.profile, isNewUser };
   },
 
@@ -73,6 +82,7 @@ export const authRepository = {
     const refreshToken = sessionStore.getRefreshToken();
 
     await sessionStore.clearSession();
+    profileRepository.clear();
 
     if (refreshToken === null) {
       return;
@@ -106,5 +116,6 @@ export const authRepository = {
 
     await authApi.deleteAccount(refreshToken);
     await sessionStore.clearSession();
+    profileRepository.clear();
   },
 };

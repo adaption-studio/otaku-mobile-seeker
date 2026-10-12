@@ -29,7 +29,9 @@ export const StorageKeys = {
   settingsCompactMode: 'settings.compactMode',
   queueTransactions: 'queue.transactions',
   queueRequests: 'queue.requests',
+  realtimeLastEventId: 'realtime.lastEventId',
   walletActiveAddress: 'wallet.activeAddress',
+  walletProfile: 'wallet.profile',
   walletAccounts: 'wallet.accounts',
 } as const;
 

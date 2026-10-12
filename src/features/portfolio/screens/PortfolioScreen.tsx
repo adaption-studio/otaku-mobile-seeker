@@ -82,7 +82,10 @@ export function PortfolioScreen() {
     [],
   );
 
-  const handlePressHistory = useCallback(() => {}, []);
+  const handlePressHistory = useCallback(() => {
+    // SAFETY: Expo Router typegen will register the history route
+    router.push('/(app)/history' as never);
+  }, [router]);
 
   // Chunk collectibles into 2-column rows for LegendList virtualization
   const collectibleRows = useMemo<CollectibleRow[]>(() => {

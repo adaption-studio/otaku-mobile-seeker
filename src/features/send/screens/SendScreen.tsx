@@ -15,6 +15,7 @@ import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
 import { TokenAmountCard } from '@/features/swap/components/TokenAmountCard';
 import { TokenPickerModal } from '@/features/swap/components/TokenPickerModal';
+import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
 import { PrivateSendRow } from '../components/PrivateSendRow';
 import { RecipientInputCard } from '../components/RecipientInputCard';
 import { SendHeader } from '../components/SendHeader';
@@ -46,6 +47,8 @@ export const SendScreen = memo(function SendScreen({
     openPicker,
     closePicker,
   } = useSendScreen(initialTokenTicker);
+
+  const { tokens } = useWalletTokens();
 
   const handleClose = useCallback(() => {
     if (router.canGoBack()) {
@@ -124,6 +127,7 @@ export const SendScreen = memo(function SendScreen({
         onClose={closePicker}
         onSelectToken={setToken}
         selectedTokenId={token.id}
+        tokens={tokens}
       />
     </AppScreen>
   );

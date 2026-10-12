@@ -1,41 +1,60 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { authenticate } from '@/services/auth/deviceAuth';
+import { signSerializedTransaction } from '@/services/solana/transaction';
+import { buildSwapTransaction, getSwapQuote, submitSwapTransaction } from '@/services/token/tokenSwapApi';
+import { getPrimaryPublicKey } from '@/services/wallet/signingService';
 import { useNotification } from '@/shared/providers/NotificationProvider';
+import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
 import { MOCK_SWAP_TOKENS } from '../data/mockSwapTokens';
-import {
-  calculateSwapOutput,
-  formatDollarAmount,
-  formatSwapAmount,
-} from '../domain/swapHelpers';
+import { calculateSwapOutput, formatDollarAmount, formatSwapAmount } from '../domain/swapHelpers';
 import type { SwapToken } from '../domain/swapTypes';
+
+const SLIPPAGE_BPS = 50;
+
+function mintOf(token: SwapToken): string {
+  return token.mint ?? token.id;
+}
 
 export function useSwapScreen(initialTokenTicker?: string) {
   const { showSuccess, showError } = useNotification();
+  const { tokens } = useWalletTokens();
 
-  // Find initial token or default to TICKER
   const defaultInput = useMemo(() => {
     if (initialTokenTicker) {
-      const found = MOCK_SWAP_TOKENS.find(
-        (t) =>
-          t.ticker.toLowerCase() === initialTokenTicker.toLowerCase() ||
-          t.id.toLowerCase() === initialTokenTicker.toLowerCase(),
+      const found = tokens.find(
+        (token) =>
+          token.ticker.toLowerCase() === initialTokenTicker.toLowerCase() ||
+          token.id.toLowerCase() === initialTokenTicker.toLowerCase(),
       );
 
       if (found) return found;
     }
 
-    return MOCK_SWAP_TOKENS[0]!;
-  }, [initialTokenTicker]);
+    return tokens[0] ?? MOCK_SWAP_TOKENS[0]!;
+  }, [initialTokenTicker, tokens]);
 
   const defaultOutput = useMemo(() => {
-    return MOCK_SWAP_TOKENS[1]!; // Solana
-  }, []);
+    return tokens[1] ?? MOCK_SWAP_TOKENS[1]!;
+  }, [tokens]);
 
   const [inputToken, setInputToken] = useState<SwapToken>(defaultInput);
   const [outputToken, setOutputToken] = useState<SwapToken>(defaultOutput);
   const [inputAmount, setInputAmount] = useState<string>('');
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
   const [pickerTarget, setPickerTarget] = useState<'input' | 'output' | null>(null);
+  const initializedRef = useRef(false);
+
+  // Once real holdings load, replace the placeholder defaults exactly once.
+  useEffect(() => {
+    if (initializedRef.current || tokens.length === 0) {
+      return;
+    }
+
+    initializedRef.current = true;
+    setInputToken(defaultInput);
+    setOutputToken(defaultOutput);
+  }, [tokens, defaultInput, defaultOutput]);
 
   const parsedInput = useMemo(() => {
     const val = parseFloat(inputAmount);
@@ -43,14 +62,8 @@ export function useSwapScreen(initialTokenTicker?: string) {
     return Number.isNaN(val) || val < 0 ? 0 : val;
   }, [inputAmount]);
 
-  // Output calculated from rate and 0.1% fee
   const calculatedOutputTokens = useMemo(() => {
-    return calculateSwapOutput(
-      parsedInput,
-      inputToken.priceUsd,
-      outputToken.priceUsd,
-      0.001,
-    );
+    return calculateSwapOutput(parsedInput, inputToken.priceUsd, outputToken.priceUsd, 0.001);
   }, [parsedInput, inputToken.priceUsd, outputToken.priceUsd]);
 
   const outputAmount = useMemo(() => {
@@ -112,11 +125,14 @@ export function useSwapScreen(initialTokenTicker?: string) {
       return;
     }
 
+    if (inputToken.id === outputToken.id) {
+      showError('Swap Error', 'Select two different tokens');
+
+      return;
+    }
+
     if (parsedInput > inputToken.balance) {
-      showError(
-        'Insufficient Balance',
-        `You have ${inputToken.balance} ${inputToken.ticker}`,
-      );
+      showError('Insufficient Balance', `You have ${inputToken.balance} ${inputToken.ticker}`);
 
       return;
     }
@@ -124,28 +140,56 @@ export function useSwapScreen(initialTokenTicker?: string) {
     setIsSwapping(true);
 
     try {
-      await new Promise((r) => setTimeout(r, 1200));
+      // 1. Quote (backend normalizes human amount → base units).
+      const quote = await getSwapQuote({
+        inputMint: mintOf(inputToken),
+        outputMint: mintOf(outputToken),
+        amount: parsedInput,
+        slippageBps: SLIPPAGE_BPS,
+      });
+
+      // 2. Build the unsigned swap transaction.
+      const built = await buildSwapTransaction(quote.quoteResponse);
+
+      // 3. Explicit biometric/PIN intent gate before signing.
+      const gatePassed = await authenticate('Confirm to swap');
+
+      if (!gatePassed) {
+        showError('Authentication Required', 'Confirm with biometrics or PIN to swap.');
+
+        return;
+      }
+
+      const publicKey = await getPrimaryPublicKey();
+
+      if (publicKey === null) {
+        throw new Error('Unlock your wallet to swap.');
+      }
+
+      // 4. Sign the compiled message bytes and submit.
+      const signed = await signSerializedTransaction(built.swapTransaction, publicKey);
+
+      const signature = await submitSwapTransaction({
+        signedTransaction: signed.signedTransactionBase64,
+        jupiterRequestId: built.jupiterRequestId,
+      });
+
       showSuccess(
         'Swap Confirmed',
-        `Swapped ${inputAmount} ${inputToken.ticker} for ${outputAmount} ${outputToken.ticker}`,
+        `Swapped ${inputAmount} ${inputToken.ticker} → ~${quote.outAmount} ${outputToken.ticker}\n${signature.slice(0, 8)}…`,
       );
       setInputAmount('');
-    } catch (err: unknown) {
-      console.error(
-        '[useSwapScreen] Swap transaction error:',
-        err instanceof Error ? err.message : String(err)
-      );
-      showError('Swap Failed', 'Transaction could not be executed');
+    } catch (cause: unknown) {
+      console.error('[useSwapScreen] Swap failed:', cause);
+      showError('Swap Failed', cause instanceof Error ? cause.message : 'Transaction could not be executed');
     } finally {
       setIsSwapping(false);
     }
   }, [
     parsedInput,
-    inputToken.balance,
-    inputToken.ticker,
+    inputToken,
+    outputToken,
     inputAmount,
-    outputAmount,
-    outputToken.ticker,
     showError,
     showSuccess,
   ]);

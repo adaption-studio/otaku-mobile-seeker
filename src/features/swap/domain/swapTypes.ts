@@ -7,6 +7,10 @@ export interface SwapToken {
   icon: ImageProps['source'];
   priceUsd: number;
   balance: number;
+  /** SPL mint address (or native SOL mint); absent for legacy bundles. */
+  mint?: string;
+  /** Token decimals; absent for legacy bundles. */
+  decimals?: number;
 }
 
 export interface SwapQuote {

@@ -15,6 +15,7 @@ import { DiscoverSectionTabs } from '../components/DiscoverSectionTabs';
 import { DiscoverTokenListItem } from '../components/DiscoverTokenListItem';
 import { PredictCategoryTabs } from '../components/PredictCategoryTabs';
 import { PredictMarketCard } from '../components/PredictMarketCard';
+import { discoverRepository } from '../data/discoverRepository';
 import type { DappSite, DiscoverToken, PredictMarket } from '../domain/discoverTypes';
 import { useDiscover } from '../hooks/useDiscover';
 
@@ -50,6 +51,7 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
 
   const handlePressDapp = useCallback(
     (dapp: DappSite) => {
+      void discoverRepository.recordDappVisit(dapp.id, dapp.url);
       router.push({ pathname: '/browser', params: { url: dapp.url } });
     },
     [router],

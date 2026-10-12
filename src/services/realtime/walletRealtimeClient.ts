@@ -1,13 +1,17 @@
 import { Env } from '@/config/environment';
 import { parseJsonBody } from '@/services/api/json';
+import { requestQueue } from '@/services/queue/requestQueue';
+import { StorageKeys } from '@/services/storage/keys';
+import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
 
 /**
  * Wallet realtime WebSocket client.
  *
- * Replaces backend polling: authenticates with the wallet access token as an
- * `otaku.<jwt>` subprotocol, subscribes to the user's watched wallets, and
- * reconnects with exponential backoff + jitter. Emits typed wallet events
- * (`wallet.portfolio.invalidate`) to subscribers.
+ * Replaces backend polling: authenticates with the wallet access token via the
+ * `Authorization: Bearer` handshake header, subscribes to the user's watched
+ * wallets, and reconnects with exponential backoff + jitter. The last event id
+ * is persisted so missed events replay after an app restart. Emits typed wallet
+ * events (`wallet.portfolio.invalidate`) to subscribers.
  */
 export type WalletRealtimeEvent = {
   id?: string;
@@ -29,6 +33,19 @@ const RECONNECT_BASE_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 
 const HEARTBEAT_INTERVAL_MS = 25_000;
+
+type ReactNativeWebSocketOptions = { headers?: Record<string, string> };
+
+/**
+ * SAFETY: React Native's WebSocket accepts a third options argument with
+ * request headers (the DOM constructor has no such parameter). This assignment
+ * keeps the standard call signature while allowing `Authorization: Bearer`.
+ */
+const WebSocketWithHeaders: new (
+  url: string,
+  protocols?: string[],
+  options?: ReactNativeWebSocketOptions,
+) => WebSocket = WebSocket;
 
 function realtimeUrl(lastEventId: string | null): string {
   const base = Env.apiBaseUrl.replace(/^http/, 'ws');
@@ -52,6 +69,10 @@ class WalletRealtimeClient {
   connect(token: string): void {
     this.#token = token;
     this.#stopped = false;
+
+    if (this.#lastEventId === null) {
+      this.#lastEventId = nonSecretStorage.getString(StorageKeys.realtimeLastEventId) ?? null;
+    }
 
     if (this.#socket !== null) {
       return;
@@ -115,21 +136,31 @@ class WalletRealtimeClient {
     }
 
     try {
-      const socket = new WebSocket(realtimeUrl(this.#lastEventId), [`otaku.${this.#token}`]);
+      const socket = new WebSocketWithHeaders(realtimeUrl(this.#lastEventId), undefined, {
+        headers: { Authorization: `Bearer ${this.#token}` },
+      });
+
       this.#socket = socket;
 
       socket.onopen = () => {
         this.#attempt = 0;
         this.#startHeartbeat();
         this.#emitStatus(true);
+
+        // A fresh connection is the ideal moment to flush queued offline mutations.
+        void requestQueue.processPendingRequests().catch((cause: unknown) => {
+          console.warn('[WalletRealtime] Offline queue flush failed:', cause);
+        });
       };
 
       socket.onmessage = (event) => {
         this.#handleMessage(String(event.data));
       };
 
-      socket.onerror = () => {
-        // The close handler drives reconnection; nothing to do here.
+      socket.onerror = (event) => {
+        // Never swallow transport errors in a financial app: surface them.
+        console.error('[WalletRealtime] Socket error:', event.type, 'attempt', this.#attempt);
+        this.#emitStatus(false);
       };
 
       socket.onclose = () => {
@@ -162,6 +193,7 @@ class WalletRealtimeClient {
 
     if (message.id !== undefined) {
       this.#lastEventId = message.id;
+      nonSecretStorage.setString(StorageKeys.realtimeLastEventId, message.id);
     }
 
     for (const listener of this.#listeners) {

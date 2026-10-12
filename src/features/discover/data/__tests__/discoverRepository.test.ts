@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
+import { apiClient } from '@/services/api/apiClient';
 import { discoverRepository, MOCK_DAPPS, MOCK_PREDICT_MARKETS } from '../discoverRepository';
 
 describe('discoverRepository', () => {
@@ -76,6 +77,153 @@ describe('discoverRepository', () => {
       const sportsMarkets = discoverRepository.getPredictMarkets('Sports');
       expect(sportsMarkets.length).toBeGreaterThan(0);
       expect(sportsMarkets.every((m) => m.category === 'Sports')).toBe(true);
+    });
+  });
+
+  describe('fetchExploreDapps', () => {
+    it('returns explore feed dapps when apiClient succeeds', async () => {
+      const originalRequest = apiClient.request;
+
+      // SAFETY: mocking apiClient.request for unit test
+      (apiClient as { request: typeof originalRequest }).request = (async () => ({
+        success: true,
+        sections: [
+          {
+            type: 'global',
+            label: 'Trending',
+            dapps: [
+              {
+                id: 'dapp-1',
+                name: 'Kamino Finance',
+                url: 'https://kamino.finance',
+                icon: 'https://kamino.finance/logo.png',
+                category: 'defi',
+                tags: ['lending'],
+                rank: 1,
+              },
+            ],
+          },
+        ],
+      })) as typeof originalRequest;
+
+      try {
+        const dapps = await discoverRepository.fetchExploreDapps();
+
+        expect(dapps.length).toBe(1);
+        expect(dapps[0].id).toBe('dapp-1');
+        expect(dapps[0].name).toBe('Kamino Finance');
+        expect(dapps[0].category).toBe('DeFi');
+        expect(dapps[0].rank).toBe(1);
+      } finally {
+        apiClient.request = originalRequest;
+      }
+    });
+
+    it('falls back to curated dApps when backend request rejects', async () => {
+      const originalRequest = apiClient.request;
+
+      // SAFETY: mocking apiClient.request for unit test
+      (apiClient as { request: typeof originalRequest }).request = (async () => {
+        throw new Error('Network error');
+      }) as typeof originalRequest;
+
+      try {
+        const dapps = await discoverRepository.fetchExploreDapps('Tools');
+
+        expect(dapps.length).toBeGreaterThan(0);
+        expect(dapps.some((d) => d.name === 'Sol Incinerator')).toBe(true);
+      } finally {
+        apiClient.request = originalRequest;
+      }
+    });
+  });
+
+  describe('fetchPredictionMarkets', () => {
+    it('returns Panta prediction markets when apiClient succeeds', async () => {
+      const originalRequest = apiClient.request;
+
+      // SAFETY: mocking apiClient.request for unit test
+      (apiClient as { request: typeof originalRequest }).request = (async () => ({
+        success: true,
+        data: {
+          items: [
+            {
+              marketId: 'panta-market-1',
+              title: 'Will Solana hit $500 in 2026?',
+              category: 'crypto',
+              description: 'Prediction market',
+              images: [],
+              phase: 'primary',
+              marketType: 'binary',
+              startTime: 1700000000,
+              endTime: 1800000000,
+              resolutionTime: 1800000000,
+              region: 'global',
+              resolved: false,
+              status: 'active',
+              volumeUsdc: '500000',
+              campaignId: null,
+              createdByPartner: false,
+              yesPrice: '0.72',
+              noPrice: '0.28',
+              primaryYesPrice: null,
+              primaryNoPrice: null,
+              secondaryYesPrice: null,
+              secondaryNoPrice: null,
+            },
+          ],
+        },
+      })) as typeof originalRequest;
+
+      try {
+        const markets = await discoverRepository.fetchPredictionMarkets();
+
+        expect(markets.length).toBe(1);
+        expect(markets[0].id).toBe('panta-market-1');
+        expect(markets[0].title).toBe('Will Solana hit $500 in 2026?');
+        expect(markets[0].category).toBe('Crypto');
+        expect(markets[0].outcomes[0].probabilityPercent).toBe(72);
+        expect(markets[0].outcomes[1].probabilityPercent).toBe(28);
+      } finally {
+        apiClient.request = originalRequest;
+      }
+    });
+
+    it('falls back to curated markets when backend request fails', async () => {
+      const originalRequest = apiClient.request;
+
+      // SAFETY: mocking apiClient.request for unit test
+      (apiClient as { request: typeof originalRequest }).request = (async () => {
+        throw new Error('Service unavailable');
+      }) as typeof originalRequest;
+
+      try {
+        const markets = await discoverRepository.fetchPredictionMarkets('Politics');
+
+        expect(markets.length).toBeGreaterThan(0);
+        expect(markets.some((m) => m.title.includes('2026 Senate Control'))).toBe(true);
+      } finally {
+        apiClient.request = originalRequest;
+      }
+    });
+  });
+
+  describe('recordDappVisit', () => {
+    it('safely calls visit without throwing on failure', async () => {
+      const originalRequest = apiClient.request;
+
+      // SAFETY: mocking apiClient.request for unit test
+      (apiClient as { request: typeof originalRequest }).request = (async () => {
+        throw new Error('Silent fail');
+      }) as typeof originalRequest;
+
+      try {
+        await expect(
+          discoverRepository.recordDappVisit('dapp-1', 'https://example.com'),
+        ).resolves.toBeUndefined();
+      } finally {
+        apiClient.request = originalRequest;
+      }
     });
   });
 });
