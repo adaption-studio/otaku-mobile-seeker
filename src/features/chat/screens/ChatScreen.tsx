@@ -19,11 +19,13 @@ import { useChatSession } from '../hooks/useChatSession';
 interface ChatScreenProps {
   initialToken?: AttachedToken;
   initialTitle?: string;
+  chatId?: string;
 }
 
 export const ChatScreen = memo(function ChatScreen({
   initialToken,
   initialTitle,
+  chatId,
 }: ChatScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -39,7 +41,7 @@ export const ChatScreen = memo(function ChatScreen({
     attachedMedia,
     setAttachedMedia,
     removeAttachedMedia,
-  } = useChatSession(initialToken);
+  } = useChatSession(initialToken, chatId);
 
   const handleBack = useCallback(() => {
     if (router.canGoBack()) {

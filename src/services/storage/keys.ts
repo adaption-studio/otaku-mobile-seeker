@@ -10,6 +10,8 @@ export const StorageKeys = {
   onboardingReferralCode: 'onboarding.referralCode',
   onboardingNotificationsEnabled: 'onboarding.notificationsEnabled',
   onboardingVoiceAssistantEnabled: 'onboarding.voiceAssistantEnabled',
+  onboardingCameraEnabled: 'onboarding.cameraEnabled',
+  onboardingScreenCaptureEnabled: 'onboarding.screenCaptureEnabled',
   lockEnabled: 'lock.enabled',
   lockMethod: 'lock.method',
   lockPinSet: 'lock.pinSet',
@@ -30,9 +32,11 @@ export const StorageKeys = {
   queueTransactions: 'queue.transactions',
   queueRequests: 'queue.requests',
   realtimeLastEventId: 'realtime.lastEventId',
+  gamificationStats: 'gamification.stats',
   walletActiveAddress: 'wallet.activeAddress',
   walletProfile: 'wallet.profile',
   walletAccounts: 'wallet.accounts',
+  predictFavorites: 'predict.favorites',
 } as const;
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];

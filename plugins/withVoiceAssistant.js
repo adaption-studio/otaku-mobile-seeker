@@ -23,6 +23,9 @@ const withVoiceAssistantManifest = (config) => {
       "android.permission.SYSTEM_ALERT_WINDOW",
       "android.permission.MODIFY_AUDIO_SETTINGS",
       "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.CAMERA",
     ];
 
     for (const permission of requiredPermissions) {
@@ -136,6 +139,90 @@ const withVoiceAssistantManifest = (config) => {
                 },
               },
             ],
+          },
+        ],
+      });
+    }
+
+    const PICKER_ACTIVITY =
+      "finance.otaku.wallet.assistant.AssistantPickerActivity";
+
+    application.activity = application.activity || [];
+
+    const hasPickerActivity = application.activity.some(
+      (a) => a.$?.["android:name"] === PICKER_ACTIVITY,
+    );
+
+    if (!hasPickerActivity) {
+      application.activity.push({
+        $: {
+          "android:name": PICKER_ACTIVITY,
+          "android:exported": "false",
+          "android:excludeFromRecents": "true",
+          "android:launchMode": "singleTask",
+          "android:theme": "@android:style/Theme.Translucent.NoTitleBar",
+        },
+      });
+    }
+
+    const SCREEN_CONSENT_ACTIVITY =
+      "finance.otaku.wallet.assistant.ScreenCaptureConsentActivity";
+
+    const hasConsentActivity = application.activity.some(
+      (a) => a.$?.["android:name"] === SCREEN_CONSENT_ACTIVITY,
+    );
+
+    if (!hasConsentActivity) {
+      application.activity.push({
+        $: {
+          "android:name": SCREEN_CONSENT_ACTIVITY,
+          "android:exported": "false",
+          "android:excludeFromRecents": "true",
+          "android:theme": "@android:style/Theme.Translucent.NoTitleBar",
+        },
+      });
+    }
+
+    const SCREEN_CAPTURE_SERVICE =
+      "finance.otaku.wallet.assistant.ScreenCaptureService";
+
+    const hasScreenCaptureService = application.service.some(
+      (s) => s.$?.["android:name"] === SCREEN_CAPTURE_SERVICE,
+    );
+
+    if (!hasScreenCaptureService) {
+      application.service.push({
+        $: {
+          "android:name": SCREEN_CAPTURE_SERVICE,
+          "android:foregroundServiceType": "mediaProjection",
+          "android:exported": "false",
+          "android:stopWithTask": "true",
+        },
+      });
+    }
+
+    const FILE_PROVIDER = "androidx.core.content.FileProvider";
+
+    application.provider = application.provider || [];
+
+    const hasFileProvider = application.provider.some(
+      (p) => p.$?.["android:name"] === FILE_PROVIDER,
+    );
+
+    if (!hasFileProvider) {
+      application.provider.push({
+        $: {
+          "android:name": FILE_PROVIDER,
+          "android:authorities": "${applicationId}.fileprovider",
+          "android:exported": "false",
+          "android:grantUriPermissions": "true",
+        },
+        "meta-data": [
+          {
+            $: {
+              "android:name": "android.support.FILE_PROVIDER_PATHS",
+              "android:resource": "@xml/assistant_file_paths",
+            },
           },
         ],
       });

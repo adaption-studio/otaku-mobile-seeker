@@ -43,6 +43,22 @@ export const onboardingRepository = {
     nonSecretStorage.setBoolean(StorageKeys.onboardingVoiceAssistantEnabled, enabled);
   },
 
+  hasCameraEnabled(): boolean {
+    return nonSecretStorage.getBoolean(StorageKeys.onboardingCameraEnabled) ?? false;
+  },
+
+  setCameraEnabled(enabled: boolean): void {
+    nonSecretStorage.setBoolean(StorageKeys.onboardingCameraEnabled, enabled);
+  },
+
+  hasScreenCaptureEnabled(): boolean {
+    return nonSecretStorage.getBoolean(StorageKeys.onboardingScreenCaptureEnabled) ?? false;
+  },
+
+  setScreenCaptureEnabled(enabled: boolean): void {
+    nonSecretStorage.setBoolean(StorageKeys.onboardingScreenCaptureEnabled, enabled);
+  },
+
   isLockEnabled(): boolean {
     return nonSecretStorage.getBoolean(StorageKeys.lockEnabled) ?? false;
   },

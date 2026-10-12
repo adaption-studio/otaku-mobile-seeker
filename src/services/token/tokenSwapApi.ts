@@ -16,6 +16,8 @@ export interface JupiterQuote {
   outAmount: string;
   slippageBps?: number;
   requestId?: string;
+  /** USD value of the output, when Jupiter provides it (string or number). */
+  outUsdValue?: string | number;
 }
 
 export interface SwapQuote {

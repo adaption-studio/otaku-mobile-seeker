@@ -3,6 +3,7 @@ package finance.otaku.wallet.assistant
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -14,8 +15,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.service.voice.VoiceInteractionSession
-import android.text.Html
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -31,8 +33,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.graphics.PathParser
-
-data class AssistantAnswer(val html: String, val plainText: String)
 
 class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(context) {
   companion object {
@@ -55,7 +55,38 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
   }
 
   private var currentPlainText: String = ""
-  private var activeSubmitQuery: ((String) -> Unit)? = null
+  private var activeSubmitQuery: ((String, List<Map<String, Any>>) -> Unit)? = null
+
+  private var responseTextView: TextView? = null
+  private var idleLayout: LinearLayout? = null
+  private var responseLayout: LinearLayout? = null
+  private var titleView: TextView? = null
+  private var thinkingView: TextView? = null
+  private val pendingAttachments = mutableListOf<Map<String, Any>>()
+
+  /** Streamed assistant text pushed from JS (always applied on the UI thread). */
+  fun updateResponse(text: String, isFinal: Boolean) {
+    Handler(Looper.getMainLooper()).post {
+      currentPlainText = text
+      idleLayout?.visibility = View.GONE
+      responseLayout?.visibility = View.VISIBLE
+      responseTextView?.text = text
+      if (isFinal) {
+        setThinking(false)
+      }
+    }
+  }
+
+  /** Toggles the native overlay "thinking" indicator. */
+  fun setThinking(thinking: Boolean) {
+    Handler(Looper.getMainLooper()).post {
+      thinkingView?.visibility = if (thinking) View.VISIBLE else View.GONE
+    }
+  }
+
+  fun addAttachment(attachment: Map<String, Any>) {
+    pendingAttachments.add(attachment)
+  }
 
   private fun dpToPx(dp: Float): Int {
     return TypedValue.applyDimension(
@@ -105,102 +136,6 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
 
       @Deprecated("Deprecated in Java")
       override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-    }
-  }
-
-  private fun getDummyResponse(query: String): AssistantAnswer {
-    val q = query.lowercase().trim()
-
-    return when {
-      q.contains("noun") -> AssistantAnswer(
-        html = "<b>A noun</b> is a word that names a person, place, thing, or idea.<br><br>" +
-          "Here are the main types:<br><br>" +
-          "• <b>Common Nouns</b>: General names for items (e.g., <i>city</i>, <i>developer</i>, <i>token</i>).<br><br>" +
-          "• <b>Proper Nouns</b>: Specific names that are capitalized (e.g., <i>Otaku</i>, <i>Solana</i>, <i>Seeker</i>).<br><br>" +
-          "• <b>Concrete Nouns</b>: Physical things you can interact with through the senses (e.g., <i>laptop</i>, <i>coffee</i>, <i>ocean</i>).<br><br>" +
-          "• <b>Abstract Nouns</b>: Concepts, qualities, or ideas (e.g., <i>freedom</i>, <i>code</i>, <i>speed</i>).<br><br>" +
-          "• <b>Collective Nouns</b>: Groups of individuals or items (e.g., <i>team</i>, <i>cluster</i>, <i>crowd</i>).",
-        plainText = "A noun is a word that names a person, place, thing, or idea.\n\n" +
-          "Here are the main types:\n\n" +
-          "• Common Nouns: General names for items (e.g., city, developer, token).\n" +
-          "• Proper Nouns: Specific names that are capitalized (e.g., Otaku, Solana, Seeker).\n" +
-          "• Concrete Nouns: Physical things you can interact with through the senses (e.g., laptop, coffee, ocean).\n" +
-          "• Abstract Nouns: Concepts, qualities, or ideas (e.g., freedom, code, speed).\n" +
-          "• Collective Nouns: Groups of individuals or items (e.g., team, cluster, crowd)."
-      )
-
-      q.contains("swap") || q.contains("trade") -> AssistantAnswer(
-        html = "<b>Token Swap Route</b><br><br>" +
-          "• <b>Route</b>: 0.5 SOL → ~75.25 USDC<br>" +
-          "• <b>Best Execution</b>: Raydium / Whirlpools via Jupiter<br>" +
-          "• <b>Network Fee</b>: &lt;0.00001 SOL<br>" +
-          "• <b>Slippage</b>: 0.5% (Protected)<br><br>" +
-          "Hardware Seed Vault biometrics required before on-chain execution.",
-        plainText = "Token Swap Route:\n\n" +
-          "• Route: 0.5 SOL -> ~75.25 USDC\n" +
-          "• Best Execution: Raydium / Whirlpools via Jupiter\n" +
-          "• Network Fee: <0.00001 SOL\n" +
-          "• Slippage: 0.5% (Protected)\n\n" +
-          "Hardware Seed Vault biometrics required before on-chain execution."
-      )
-
-      q.contains("balance") || q.contains("sol") || q.contains("portfolio") -> AssistantAnswer(
-        html = "<b>Portfolio Overview</b><br><br>" +
-          "• <b>SOL Balance</b>: 4.85 SOL (~$727.50 USD)<br>" +
-          "• <b>USDC Balance</b>: 250.00 USDC<br>" +
-          "• <b>Seed Vault</b>: Custody locked & secure on dedicated Seeker hardware.<br>" +
-          "• <b>24h Change</b>: +5.2% (+$48.10 USD)",
-        plainText = "Portfolio Overview:\n\n" +
-          "• SOL Balance: 4.85 SOL (~$727.50 USD)\n" +
-          "• USDC Balance: 250.00 USDC\n" +
-          "• Seed Vault: Custody locked & secure on dedicated Seeker hardware.\n" +
-          "• 24h Change: +5.2% (+$48.10 USD)"
-      )
-
-      q.contains("agent") || q.contains("bot") || q.contains("strategy") -> AssistantAnswer(
-        html = "<b>Otaku AI Agent</b><br><br>" +
-          "• <b>Status</b>: Active (Auto-rebalance)<br>" +
-          "• <b>Strategy</b>: Momentum & Yield Aggregation<br>" +
-          "• <b>Allocations</b>: 60% SOL / 30% USDC / 10% Jup<br>" +
-          "• <b>Uptime</b>: 99.98% across 14 trading cycles",
-        plainText = "Otaku AI Agent:\n\n" +
-          "• Status: Active (Auto-rebalance)\n" +
-          "• Strategy: Momentum & Yield Aggregation\n" +
-          "• Allocations: 60% SOL / 30% USDC / 10% Jup\n" +
-          "• Uptime: 99.98% across 14 trading cycles"
-      )
-
-      q.contains("hey") || q.contains("hi") || q.contains("hello") -> AssistantAnswer(
-        html = "Hey! How can I help you out today?<br><br>" +
-          "I'm Otaku, your agentic AI assistant on Solana Seeker.<br><br>" +
-          "You can ask me to:<br>" +
-          "• Check token balances and portfolio stats<br>" +
-          "• Simulate token swaps and transfers<br>" +
-          "• Track automated AI trading agents<br>" +
-          "• Answer general knowledge and crypto questions",
-        plainText = "Hey! How can I help you out today?\n\n" +
-          "I'm Otaku, your agentic AI assistant on Solana Seeker.\n\n" +
-          "You can ask me to:\n" +
-          "• Check token balances and portfolio stats\n" +
-          "• Simulate token swaps and transfers\n" +
-          "• Track automated AI trading agents\n" +
-          "• Answer general knowledge and crypto questions"
-      )
-
-      else -> AssistantAnswer(
-        html = "<b>Otaku Assistant</b><br><br>" +
-          "I processed your query: <b>\"$query\"</b>.<br><br>" +
-          "• <b>Intent</b>: Understood on-device with zero cloud latency.<br>" +
-          "• <b>Ecosystem</b>: Connected to Solana Seeker hardware layer.<br>" +
-          "• <b>Seed Vault</b>: Custody remains 100% locked and safe on your device.<br><br>" +
-          "Feel free to ask follow-up questions!",
-        plainText = "Otaku Assistant:\n\n" +
-          "I processed your query: \"$query\".\n\n" +
-          "• Intent: Understood on-device with zero cloud latency.\n" +
-          "• Ecosystem: Connected to Solana Seeker hardware layer.\n" +
-          "• Seed Vault: Custody remains 100% locked and safe on your device.\n\n" +
-          "Feel free to ask follow-up questions!"
-      )
     }
   }
 
@@ -288,6 +223,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     headerRow.addView(titleText)
     headerRow.addView(closeBtn)
     topCard.addView(headerRow)
+    titleView = titleText
 
     // Idle View Layout
     val idleLayout = LinearLayout(context).apply {
@@ -326,6 +262,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     }
     idleLayout.addView(noticeText)
     topCard.addView(idleLayout)
+    this.idleLayout = idleLayout
 
     // Response View Layout (Shown when user asks a question)
     val responseLayout = LinearLayout(context).apply {
@@ -372,6 +309,23 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       )
     }
     innerResponseLayout.addView(responseTextView)
+
+    val thinkingText = TextView(context).apply {
+      text = "Otaku is thinking…"
+      setTextColor(Color.parseColor("#B0B0B0"))
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+      visibility = View.GONE
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      ).apply {
+        topMargin = dpToPx(8f)
+      }
+    }
+
+    innerResponseLayout.addView(thinkingText)
+    thinkingView = thinkingText
+    this.responseTextView = responseTextView
 
     // Action Row (Thumbs up, Thumbs down, Copy, Speaker)
     val responseActionsRow = LinearLayout(context).apply {
@@ -452,6 +406,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     responseScrollView.addView(innerResponseLayout)
     responseLayout.addView(responseScrollView)
     topCard.addView(responseLayout)
+    this.responseLayout = responseLayout
 
     sheetContainer.addView(topCard)
 
@@ -488,6 +443,56 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       }
     }
     bottomCard.addView(handlePill)
+
+    // Attachment row: Screen / Photos / Camera / Files
+    val attachRow = LinearLayout(context).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      ).apply {
+        bottomMargin = dpToPx(10f)
+      }
+    }
+
+    fun makeAttachButton(label: String, kind: String): TextView {
+      val pillBg = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = 18f * density
+        setColor(Color.parseColor("#2C2C2E"))
+      }
+
+      return TextView(context).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        background = pillBg
+        gravity = Gravity.CENTER
+        setPadding(dpToPx(14f), dpToPx(9f), dpToPx(14f), dpToPx(9f))
+        layoutParams = LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+          rightMargin = dpToPx(8f)
+        }
+        isClickable = true
+        setOnClickListener {
+          val pickerIntent = Intent(context, AssistantPickerActivity::class.java).apply {
+            putExtra(AssistantPickerActivity.EXTRA_KIND, kind)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+          context.startActivity(pickerIntent)
+        }
+      }
+    }
+
+    attachRow.addView(makeAttachButton("Screen", "screen"))
+    attachRow.addView(makeAttachButton("Photos", "photos"))
+    attachRow.addView(makeAttachButton("Camera", "camera"))
+    attachRow.addView(makeAttachButton("Files", "files"))
+    bottomCard.addView(attachRow)
 
     // Input Field
     val inputField = EditText(context).apply {
@@ -597,23 +602,28 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       val trimmed = query.trim()
       if (trimmed.isEmpty()) return
 
-      val answer = getDummyResponse(trimmed)
-      currentPlainText = answer.plainText
+      val attachments = pendingAttachments.toList()
+      pendingAttachments.clear()
 
-      // Update UI in-place with instant response without opening the application
+      titleView = titleText
       titleText.text = "Otaku Assistant"
       idleLayout.visibility = View.GONE
       responseLayout.visibility = View.VISIBLE
-      responseTextView.text = Html.fromHtml(answer.html, Html.FROM_HTML_MODE_COMPACT)
+      responseTextView.text = ""
+      setThinking(true)
 
       inputField.setText("")
 
-      // Dismiss software keyboard so answer is visible
+      // Dismiss software keyboard so the response is visible
       val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
       imm?.hideSoftInputFromWindow(inputField.windowToken, 0)
+
+      // Hand the query (and any attachments) to JS, which streams the AI reply
+      // back via NativeAssistantModule.updateAssistantResponse.
+      NativeAssistantModule.notifyQuery(trimmed, attachments)
     }
 
-    activeSubmitQuery = ::submitQuery
+    activeSubmitQuery = { q, _ -> submitQuery(q) }
 
     sendBtn.setOnClickListener {
       submitQuery(inputField.text.toString())
@@ -642,18 +652,20 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
   override fun onShow(args: Bundle?, showFlags: Int) {
     super.onShow(args, showFlags)
     Log.i(TAG, "OtakuVoiceInteractionSession shown.")
+    NativeAssistantModule.setActiveSession(this)
     val triggerSource = args?.getString("trigger_source") ?: "system_assist"
     NativeAssistantModule.notifyTriggered(triggerSource, "")
 
     val initialPrompt = args?.getString("initialPrompt") ?: ""
     if (initialPrompt.isNotBlank()) {
-      activeSubmitQuery?.invoke(initialPrompt)
+      activeSubmitQuery?.invoke(initialPrompt, emptyList())
     }
   }
 
   override fun onHide() {
     super.onHide()
     Log.i(TAG, "OtakuVoiceInteractionSession hidden.")
+    NativeAssistantModule.clearActiveSession(this)
     NativeAssistantModule.notifyDismissed()
   }
 }

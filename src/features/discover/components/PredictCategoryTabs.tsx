@@ -3,16 +3,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
+import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import type { PredictCategory } from '../domain/discoverTypes';
 
-const PREDICT_CATEGORIES: PredictCategory[] = [
-  'All',
-  'Politics',
-  'Crypto',
-  'Sports',
-  'Culture',
-];
+const PREDICT_CATEGORIES: PredictCategory[] = ['All', 'Politics', 'Crypto', 'Sports', 'Culture'];
 
 type PredictCategoryTabsProps = {
   activeCategory: PredictCategory;
@@ -35,20 +30,15 @@ export const PredictCategoryTabs = memo(function PredictCategoryTabs({
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={`${category} category`}
             onPress={() => onSelectCategory(category)}
-            style={({ pressed }) => pressed && styles.pressed}
+            style={({ pressed }) => [styles.pressable, pressed && styles.pressed]}
           >
             <AppSquircle
-              borderRadius={14}
+              borderRadius={16}
               borderSmoothing={1}
-              backgroundColor={isActive ? 'rgba(255, 255, 255, 0.15)' : '#252525'}
+              backgroundColor={isActive ? palette.white : '#252525'}
               style={styles.pill}
             >
-              <AppText
-                style={[
-                  styles.pillText,
-                  isActive ? styles.activeText : styles.inactiveText,
-                ]}
-              >
+              <AppText style={[styles.pillText, isActive ? styles.activeText : styles.inactiveText]}>
                 {category}
               </AppText>
             </AppSquircle>
@@ -68,20 +58,23 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     flexWrap: 'wrap',
   },
+  pressable: {
+    borderRadius: 16,
+  },
   pill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
   pressed: {
-    opacity: 0.75,
+    opacity: 0.8,
   },
   pillText: {
     fontFamily: Fonts.medium,
-    fontSize: 13,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 18,
   },
   activeText: {
-    color: '#FFFFFF',
+    color: '#1A1A1A',
   },
   inactiveText: {
     color: 'rgba(255, 255, 255, 0.40)',

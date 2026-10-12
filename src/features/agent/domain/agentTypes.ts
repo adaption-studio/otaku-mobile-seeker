@@ -4,6 +4,9 @@ export type AgentItem = {
   id: string;
   name: string;
   status: AgentStatus;
+  walletAddress?: string;
+  deploymentLabel?: string;
+  createdAt?: string;
   balanceUsd: number;
   balanceHistory: number[];
   uptimeDays: number;

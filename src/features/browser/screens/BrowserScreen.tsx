@@ -3,20 +3,8 @@ import type WebView from '@metamask/react-native-webview';
 import type { WebViewMessageEvent, WebViewNavigation } from '@metamask/react-native-webview';
 import { router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Keyboard,
-  Pressable,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import { Keyboard, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
@@ -24,6 +12,8 @@ import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { dappRequestStore, type DappRequestMethod, type DappRequestParams } from '@/shared/dapp/dappRequestStore';
 import { DappBrowser } from '../components/DappBrowser';
+import { TabSwitcher } from '../components/TabSwitcher';
+import { createBrowserTab, domainOf, normalizeBrowserInput, type BrowserTab } from '../domain/browserTabs';
 
 const DEFAULT_URL = 'https://jup.ag';
 
@@ -40,45 +30,50 @@ export const BrowserScreen = memo(function BrowserScreen() {
   }, [params.url]);
 
   const webViewRef = useRef<WebView | null>(null);
-  const [currentUrl, setCurrentUrl] = useState(initialUrl);
+  const [tabs, setTabs] = useState<BrowserTab[]>(() => [createBrowserTab(initialUrl)]);
+  const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0]?.id ?? '');
   const [inputUrl, setInputUrl] = useState(initialUrl);
   const [isEditingUrl, setIsEditingUrl] = useState(false);
+  const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
   const progressAnim = useSharedValue(0);
 
-  const displayDomain = useMemo(() => {
-    try {
-      const parsed = new URL(currentUrl);
+  const activeTab = useMemo(
+    () => tabs.find((tab) => tab.id === activeTabId) ?? tabs[0],
+    [tabs, activeTabId],
+  );
 
-      return parsed.hostname.replace(/^www\./, '');
-    } catch (err: unknown) {
-      console.warn(
-        '[BrowserScreen] Failed to parse URL for display domain:',
-        err instanceof Error ? err.message : String(err)
+  const currentUrl = activeTab?.url ?? DEFAULT_URL;
+
+  const displayDomain = useMemo(() => domainOf(currentUrl), [currentUrl]);
+  const isHttps = useMemo(() => currentUrl.startsWith('https://'), [currentUrl]);
+
+  const updateActiveTab = useCallback(
+    (patch: Partial<Pick<BrowserTab, 'url' | 'title'>>) => {
+      setTabs((prev) =>
+        prev.map((tab) => (tab.id === activeTabId ? { ...tab, ...patch } : tab)),
       );
+    },
+    [activeTabId],
+  );
 
-      return currentUrl;
-    }
-  }, [currentUrl]);
+  const handleNavChange = useCallback(
+    (navState: WebViewNavigation) => {
+      setCanGoBack(navState.canGoBack);
+      setCanGoForward(navState.canGoForward);
 
-  const isHttps = useMemo(() => {
-    return currentUrl.startsWith('https://');
-  }, [currentUrl]);
+      if (navState.url && navState.url !== 'about:blank') {
+        updateActiveTab({ url: navState.url, title: navState.title || domainOf(navState.url) });
 
-  const handleNavChange = useCallback((navState: WebViewNavigation) => {
-    setCanGoBack(navState.canGoBack);
-    setCanGoForward(navState.canGoForward);
-
-    if (navState.url && navState.url !== 'about:blank') {
-      setCurrentUrl(navState.url);
-
-      if (!isEditingUrl) {
-        setInputUrl(navState.url);
+        if (!isEditingUrl) {
+          setInputUrl(navState.url);
+        }
       }
-    }
-  }, [isEditingUrl]);
+    },
+    [isEditingUrl, updateActiveTab],
+  );
 
   const handleLoadStart = useCallback(() => {
     setIsLoading(true);
@@ -92,29 +87,22 @@ export const BrowserScreen = memo(function BrowserScreen() {
     });
   }, [progressAnim]);
 
-  const handleProgress = useCallback((progress: number) => {
-    progressAnim.value = progress;
-  }, [progressAnim]);
+  const handleProgress = useCallback(
+    (progress: number) => {
+      progressAnim.value = progress;
+    },
+    [progressAnim],
+  );
 
   const handleSubmitUrl = useCallback(() => {
     Keyboard.dismiss();
     setIsEditingUrl(false);
 
-    let trimmed = inputUrl.trim();
+    const nextUrl = normalizeBrowserInput(inputUrl, DEFAULT_URL);
 
-    if (!trimmed) {
-      trimmed = DEFAULT_URL;
-    } else if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
-      if (trimmed.includes('.') && !trimmed.includes(' ')) {
-        trimmed = `https://${trimmed}`;
-      } else {
-        trimmed = `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`;
-      }
-    }
-
-    setInputUrl(trimmed);
-    setCurrentUrl(trimmed);
-  }, [inputUrl]);
+    setInputUrl(nextUrl);
+    updateActiveTab({ url: nextUrl });
+  }, [inputUrl, updateActiveTab]);
 
   const handleReload = useCallback(() => {
     if (isLoading) {
@@ -139,17 +127,61 @@ export const BrowserScreen = memo(function BrowserScreen() {
 
   const handleShare = useCallback(async () => {
     try {
-      await Share.share({
-        url: currentUrl,
-        message: currentUrl,
-      });
+      await Share.share({ url: currentUrl, message: currentUrl });
     } catch (err: unknown) {
-      console.warn(
-        '[BrowserScreen] Share invocation failed:',
-        err instanceof Error ? err.message : String(err)
-      );
+      console.warn('[BrowserScreen] Share invocation failed:', err instanceof Error ? err.message : String(err));
     }
   }, [currentUrl]);
+
+  const addTab = useCallback(() => {
+    const tab = createBrowserTab(DEFAULT_URL);
+
+    setTabs((prev) => [...prev, tab]);
+    setActiveTabId(tab.id);
+    setInputUrl(DEFAULT_URL);
+    setCanGoBack(false);
+    setCanGoForward(false);
+    setIsSwitcherOpen(false);
+  }, []);
+
+  const selectTab = useCallback(
+    (id: string) => {
+      const tab = tabs.find((candidate) => candidate.id === id);
+
+      if (tab) {
+        setActiveTabId(id);
+        setInputUrl(tab.url);
+        setCanGoBack(false);
+        setCanGoForward(false);
+        setIsSwitcherOpen(false);
+      }
+    },
+    [tabs],
+  );
+
+  const closeTab = useCallback(
+    (id: string) => {
+      setTabs((prev) => {
+        const remaining = prev.filter((tab) => tab.id !== id);
+
+        if (remaining.length === 0) {
+          router.back();
+
+          return prev;
+        }
+
+        if (id === activeTabId) {
+          const nextActive = remaining[remaining.length - 1]!;
+
+          setActiveTabId(nextActive.id);
+          setInputUrl(nextActive.url);
+        }
+
+        return remaining;
+      });
+    },
+    [activeTabId],
+  );
 
   const handleMessage = useCallback((event: WebViewMessageEvent) => {
     const rawData = event.nativeEvent.data;
@@ -207,32 +239,28 @@ export const BrowserScreen = memo(function BrowserScreen() {
   // Forward approval outcomes from the modals back into the WebView provider.
   useEffect(() => {
     const unsubscribe = dappRequestStore.subscribe((response) => {
-      const script = `window.__otakuRpcResponse(${JSON.stringify(response)}); true;`;
-
-      webViewRef.current?.injectJavaScript(script);
+      webViewRef.current?.injectJavaScript(`window.__otakuRpcResponse(${JSON.stringify(response)}); true;`);
     });
 
     return unsubscribe;
   }, []);
 
-  const progressBarStyle = useAnimatedStyle(() => {
-    return {
-      width: `${Math.min(100, progressAnim.value * 100)}%`,
-      opacity: progressAnim.value > 0 && progressAnim.value < 1 ? 1 : 0,
-    };
-  });
+  const progressBarStyle = useAnimatedStyle(() => ({
+    width: `${Math.min(100, progressAnim.value * 100)}%`,
+    opacity: progressAnim.value > 0 && progressAnim.value < 1 ? 1 : 0,
+  }));
 
   return (
-    <AppScreen style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      {/* Top Address & Navigation Bar */}
+    <AppScreen style={styles.container}>
       <View style={styles.headerBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close browser"
-          style={styles.headerIconBtn}
-          onPress={() => router.back()}
+          accessibilityLabel={`Open tabs (${tabs.length})`}
+          style={styles.tabsBtn}
+          onPress={() => setIsSwitcherOpen(true)}
         >
-          <Ionicons name="close" size={22} color={palette.sand} />
+          <Ionicons name="copy-outline" size={16} color={palette.sand} />
+          <Text style={styles.tabsCount}>{tabs.length}</Text>
         </Pressable>
 
         <View style={styles.urlInputContainer}>
@@ -272,26 +300,30 @@ export const BrowserScreen = memo(function BrowserScreen() {
 
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="Close browser"
+          style={styles.headerIconBtn}
+          onPress={() => router.back()}
+        >
+          <Ionicons name="close" size={22} color={palette.sand} />
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel={isLoading ? 'Stop loading' : 'Reload page'}
           style={styles.headerIconBtn}
           onPress={handleReload}
         >
-          <Ionicons
-            name={isLoading ? 'close-outline' : 'reload-outline'}
-            size={20}
-            color={palette.sand}
-          />
+          <Ionicons name={isLoading ? 'close-outline' : 'reload-outline'} size={20} color={palette.sand} />
         </Pressable>
       </View>
 
-      {/* Progress Bar */}
       <View style={styles.progressTrack}>
         <Animated.View style={[styles.progressBar, progressBarStyle]} />
       </View>
 
-      {/* Hardware-Accelerated WebView */}
       <View style={styles.viewport}>
         <DappBrowser
+          key={activeTab?.id}
           ref={webViewRef}
           url={currentUrl}
           onLoadStart={handleLoadStart}
@@ -302,8 +334,7 @@ export const BrowserScreen = memo(function BrowserScreen() {
         />
       </View>
 
-      {/* Bottom Browser Toolbar */}
-      <View style={styles.toolbar}>
+      <View style={[styles.toolbar, { paddingBottom: insets.bottom }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Go back"
@@ -311,11 +342,7 @@ export const BrowserScreen = memo(function BrowserScreen() {
           onPress={handleGoBack}
           disabled={!canGoBack}
         >
-          <Ionicons
-            name="chevron-back"
-            size={22}
-            color={canGoBack ? palette.sand : 'rgba(255, 250, 242, 0.25)'}
-          />
+          <Ionicons name="chevron-back" size={22} color={canGoBack ? palette.sand : 'rgba(255, 250, 242, 0.25)'} />
         </Pressable>
 
         <Pressable
@@ -325,23 +352,16 @@ export const BrowserScreen = memo(function BrowserScreen() {
           onPress={handleGoForward}
           disabled={!canGoForward}
         >
-          <Ionicons
-            name="chevron-forward"
-            size={22}
-            color={canGoForward ? palette.sand : 'rgba(255, 250, 242, 0.25)'}
-          />
+          <Ionicons name="chevron-forward" size={22} color={canGoForward ? palette.sand : 'rgba(255, 250, 242, 0.25)'} />
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Home"
+          accessibilityLabel="New tab"
           style={styles.toolBtn}
-          onPress={() => {
-            setCurrentUrl(DEFAULT_URL);
-            setInputUrl(DEFAULT_URL);
-          }}
+          onPress={addTab}
         >
-          <Ionicons name="home-outline" size={20} color={palette.sand} />
+          <Ionicons name="add-circle-outline" size={22} color={palette.sand} />
         </Pressable>
 
         <Pressable
@@ -353,6 +373,16 @@ export const BrowserScreen = memo(function BrowserScreen() {
           <Ionicons name="share-outline" size={20} color={palette.sand} />
         </Pressable>
       </View>
+
+      <TabSwitcher
+        visible={isSwitcherOpen}
+        tabs={tabs}
+        activeTabId={activeTabId}
+        onSelect={selectTab}
+        onCloseTab={closeTab}
+        onNewTab={addTab}
+        onDismiss={() => setIsSwitcherOpen(false)}
+      />
     </AppScreen>
   );
 });
@@ -403,6 +433,21 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontSize: 14,
   },
+  tabsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: 32,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 250, 242, 0.16)',
+  },
+  tabsCount: {
+    color: palette.sand,
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+  },
   progressTrack: {
     height: 2,
     width: '100%',
@@ -417,10 +462,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#121212',
   },
   toolbar: {
-    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
+    paddingTop: 6,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 250, 242, 0.08)',
     backgroundColor: '#1A1A1A',

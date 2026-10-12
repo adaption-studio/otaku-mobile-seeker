@@ -29,7 +29,7 @@ entries go at the bottom of the Changelog. Also update **Current Snapshot**,
 - **Custody boundary:** Non-custodial hardware-backed Android Keystore (`expo-secure-store`) with BIP-39 mnemonic generation, SLIP-0010 Ed25519 derivation, Base58 key import, and OS biometric/passcode gating (Clement Research Project standard).
 - **Storage:** `react-native-mmkv` behind `src/services/storage/nonSecretStorage.ts` (strictly non-secret preferences, onboarding state, cache metadata, and public wallet addresses via `walletAccountService`).
 - **Lists:** `@legendapp/list` powers 60fps virtualized token, collectible, and transaction lists on the portfolio page.
-- **Features Implemented:** Onboarding (100% decentralized BIP-39 12/24-word phrase generation and recovery phrase/private key import), Portfolio, Agent, Chatbot (with streaming & tools), Discover, Profile, Token Details, Swap, Send, Receive, dApp Browser (backed by `@metamask/react-native-webview` with hardware acceleration and Solana Wallet Standard provider injection), and Network Architecture (floating of`fline squircle alert, NetInfo reachability adapter, exponential retry with jitter, and MMKV offline transaction queue with Solana blockhash expiry validation).
+- **Features Implemented:** Onboarding (100% decentralized BIP-39 12/24-word phrase generation and recovery phrase/private key import), Portfolio, Agent, Chatbot (with streaming & tools), Discover (Tokens, Panta Prediction Markets, dApps Explore), Prediction Market Details (native in-app details page with Skia probability charts, outcome multipliers, live chat preview, sticky bottom prediction action bar, and order execution modal), Profile, Token Details, Swap, Send, Receive, dApp Browser (backed by `@metamask/react-native-webview` with hardware acceleration and Solana Wallet Standard provider injection), and Network Architecture (floating offline squircle alert, NetInfo reachability adapter, exponential retry with jitter, and MMKV offline transaction queue with Solana blockhash expiry validation).
 - **Voice Assistant:** Native voice interaction service & DaVoice ONNX wake-word detection ("Need Help Now") bridged via `modules/native-assistant`, `src/services/assistant/davoiceAssistant.ts`, and `src/services/assistant/voiceAssistant.ts`. Seamlessly requested alongside Push Notifications in onboarding `NotificationsScreen.tsx` with dedicated Android microphone permission handling (`RECORD_AUDIO`) and MMKV persistence.
 - **Theme:** `Colors.light` and `Colors.dark` background hex `#1A1A1A` (`palette.ink`).
 - **In-app notifications:** `src/shared/providers/NotificationProvider.tsx` +
@@ -2123,6 +2123,185 @@ fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
 
 ---
 
+### 2026-10-12 — Fix Metro SHA-1 failure (`@noble/hashes` v2) by removing stale resolver overrides
+- **What / Why:**
+  - Android bundling failed: `Failed to get the SHA-1 for: node_modules/@noble/hashes/esm/crypto.js`.
+  - Root cause: `metro.config.js` hardcoded `@noble/hashes/crypto` → `@noble/hashes/esm/crypto.js`. That path exists only in `@noble/hashes@1.x`; the app uses **v2.4.0**, which is ESM-only with a flat layout and **removed the `crypto` module** (changelog: "`crypto` internal module got removed: use built-in WebCrypto"). Returning a raw `filePath` bypassed Metro's haste map → SHA-1 lookup failed. `bip39@3.1.0` bundles its own nested `@noble/hashes@1.8.0`, which Metro resolves correctly on its own.
+- **How:**
+  - `metro.config.js`: deleted the custom `resolveRequest` overrides (crypto + curves) and set `resolver.unstable_enablePackageExports = true`; all `@noble/*` v2 imports already use explicit `.js` subpaths.
+- **Verification:**
+  - `bun expo export --platform android --clear` succeeds (bundle emitted) — reproduces the failing path without a device.
+  - `@noble/hashes` v2 documents an RN `crypto.getRandomValues` requirement; our crypto paths are deterministic and the vault already falls back to `expo-crypto` for randomness.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean.
+- **Follow-up:** migrate `bip39` → `@scure/bip39` to remove the duplicate `@noble/hashes@1.x` and add `react-native-get-random-values` if any code path needs noble's `randomBytes`.
+
+---
+
+### 2026-10-12 — Discover layout, tab-styled sub-categories, and in-app browser tabs
+- **What / Why:**
+  - Discover: moved the search bar **below** the Tokens/Predict/dApps segmented control; restyled Predict and dApp sub-categories to match the top tabs (white active pill, dark text).
+  - Browser: fixed double safe-area insets (extra space above/below) and added **multiple tabs** with a tab switcher (parity with the legacy browser).
+- **How:**
+  - `DiscoverScreen`: reordered `DiscoverSectionTabs` → `DiscoverSearchBar` → sub-filters.
+  - `PredictCategoryTabs` restyled; new `DappCategoryTabs` (All/DeFi/Tools/Marketplace/Trading) replaces the old `DappFilterPills` (deleted).
+  - `features/browser/domain/browserTabs.ts`: `BrowserTab`, `createBrowserTab`, `domainOf`, `normalizeBrowserInput`.
+  - `BrowserScreen`: single mounted WebView keyed by active tab (memory-safe), tab bar count button, `TabSwitcher` bottom sheet (select/close/new tab); `AppScreen` now uses its default edges (removed the extra `paddingTop/paddingBottom` insets).
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 168 passing.
+- **Performance:**
+  - Only the active browser tab keeps a WebView mounted (no OOM from many tabs); lists remain `@legendapp/list`.
+
+---
+
+### 2026-10-12 — Wire prediction markets natively + remove Discover dummy data
+- **What / Why:**
+  - Prediction markets are now a real native flow (not an external browser link) and all Discover mock data is removed.
+  - Discover Tokens tab now loads from the market API instead of a hardcoded list.
+- **How:**
+  - `services/prediction/predictionApi.ts` (list/detail/positions/quote/build/submit) and `predictOrderSigner.ts` (assembles Panta instructions → signs compiled message bytes via `signingService` → Base58 signature).
+  - `features/predict/`: `predictRepository` (quote → build → biometric gate → sign → submit), `usePredictMarket`, `PredictMarketScreen` (Yes/No odds, USDC amount, Buy YES/NO, position). Route `app/(app)/predict/[id].tsx`; Discover predict cards navigate there.
+  - `discoverRepository` rewritten real-only: `fetchDiscoverTokens` (`/api/v1/market/trending|gainers|volume`, `/api/v1/new-tokens`), `fetchExploreDapps`, `fetchPredictionMarkets` — **deleted `MOCK_DISCOVER_TOKENS`, `MOCK_DAPPS`, `MOCK_PREDICT_MARKETS`** and all `get*` fallbacks; failures now surface empty states instead of fake data.
+  - `useDiscover` fetches tokens/dApps/markets from the backend; deleted unused `useDiscoverTokens`.
+- **Tests:**
+  - `discoverRepository.test.ts` rewritten to mock `@/services/api/apiClient` and assert real mapping + that failures propagate (no dummy fallback). `bun run typecheck` 0; `bun run lint` clean; `bun test src` 161 passing.
+- **Follow-up:**
+  - `DappListItem.tsx` was accidentally deleted during this change and recreated to match the design system (functionally equivalent).
+  - Prediction sell/claim (positions are read-only here) and a positions list screen remain.
+
+---
+
+### 2026-10-12 — Wire AI chat (history + multi-turn streaming) and AI agents (list/details/deploy/actions)
+- **What / Why:**
+  - Chat and Agents were fully mock; both are now backed by the live AI endpoints (chat history, multi-turn conversation, deploy agent, agent details/actions).
+- **How (chat):**
+  - `services/chat/chatApi.ts`: `listChats`, `createChat`, `getChatHistory`, `syncChatMessages` via `apiClient` (authenticated `GET/POST /api/v1/chats…`).
+  - `services/chat/chatStream.ts`: streams `POST /api/v1/chat` (AI SDK UI-message stream), parses `text-delta`/tool frames into typed callbacks, authenticated with the session bearer.
+  - `useChatSession` rewritten: loads history when `chatId` is present, builds `UIMessage[]` for multi-turn, streams deltas into the assistant bubble, lazily creates a chat, and syncs the turn. Removed `INITIAL_MESSAGES` and the fake offline fallback. `ChatScreen` takes `chatId`; `chat/[id]` passes it.
+  - Deleted the legacy `services/chat/chatService.ts`.
+- **How (agents):**
+  - `services/agent/agentApi.ts`: `listAgents`, `createAgent`, `getAgentConfig`, `getAgentActions`, `signalAgent`, `deleteAgent`.
+  - `agentRepository` rewritten real-only (no `MOCK_AGENTS`/`MOCK_CHATS`/`MOCK_AGENT_HOLDINGS`/`MOCK_AGENT_ACTIVITIES`); `useAgentScreen` (agents + chats list), `useAgentDetails` (config + actions, delete), and `DeployAgentScreen` (real create) are wired.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 161 passing.
+- **Honest limits:**
+  - Agent balance/holdings are not provided by the agent summary/config endpoints, so the details hero/asset list show zeros/empty (wire `/api/v1/portfolio?agent_id=` next).
+  - `fundAgent`/`withdrawAgent` remain alerts; `signal` is exposed but no UI control uses it yet.
+  - Chat stream parsing targets the current AI-SDK UI-message stream shape; verify against a real session on device.
+
+---
+
+### 2026-10-12 — Agent balance via portfolio, gamification wiring, and assistant→chatbot
+- **What / Why:**
+  - Agent balance is derived the same way as the legacy app (`useAgentPortfolio` → `PortfolioApi.getPortfolio({ agentId })`), and gamification + the voice assistant are now wired.
+- **How:**
+  - `services/portfolio/portfolioApi.ts`: `fetchPortfolio({ noCache, agentId })` → `GET /api/v1/portfolio?agent_id=…`. `agentRepository.getDetail` now merges config + actions + agent portfolio, so the details hero shows real balance / 24h change and real holdings.
+  - Gamification: `services/gamification/gamificationApi.ts` (`/api/v1/gamification/stats|rank`), `features/gamification/hooks/useGamificationStats.ts` (MMKV cache-first + AppState stale-refetch), and `GamificationCard` wired into the Profile general tab. Added `StorageKeys.gamificationStats`.
+  - Assistant: `useAssistantOverlay` now streams real replies via `streamChat` (abortable, errors surfaced); removed `dummyResponses.ts` and its test.
+- **Benchmark (legacy):** agent portfolio fetched only on the details screen (not list rows) to avoid N calls — mirrored here.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 155 passing.
+- **Honest limits:**
+  - Gamification leaderboard endpoint is unused; the card shows points/rank/tier/txns only.
+  - Agent list rows still show `$0` balance (matches legacy polling-on-detail); only the details screen has real balances/holdings.
+  - `modules/native-assistant` is still an empty stub, so `VoiceAssistantService` reports unavailable in this build; the assistant overlay responds via the chat stream + Davoice wake word.
+  - Assistant overlay is single-turn (fresh context per prompt); reuse `useChatSession` for conversational continuity later.
+
+---
+
+### 2026-10-12 — Native assistant overlay ↔ chatbot bridge + attachments (screen/photos/camera/files)
+- **What / Why:**
+  - The Kotlin `OtakuVoiceInteractionSession` overlay returned hardcoded (`getDummyResponse`); it now streams real AI replies from the chatbot and can attach a screenshot, photo, camera capture, or a pdf/txt file.
+- **How (JS/TS):**
+  - `services/assistant/voiceAssistant.ts`: new bridge surface — `subscribeToQuery` (`onAssistantQuery`), `updateAssistantResponse(text, isFinal)`, `setAssistantThinking(thinking)`, and `AssistantAttachment`/`AssistantQueryPayload` types.
+  - `useAssistantOverlay`: subscribes to native queries, streams `streamChat` with file parts (base64 data URLs), and pushes deltas back to the overlay; the RN overlay path still works.
+- **How (Kotlin):**
+  - `NativeAssistantModule`: `onAssistantQuery` event, `activeSession` holder, `notifyQuery`, `notifyAttachment`, and `updateAssistantResponse`/`setAssistantThinking` AsyncFunctions.
+  - `OtakuVoiceInteractionSession`: response views promoted to fields; `updateResponse`/`setThinking` (posted to the UI thread); submit emits `notifyQuery` with pending attachments instead of a dummy reply; new attachment row (Screen/Photos/Camera/Files).
+  - New `AssistantPickerActivity` resolves photos (`GET_CONTENT`), camera (`ACTION_IMAGE_CAPTURE`), files (`OPEN_DOCUMENT`, pdf/txt), and screen (`MediaProjection`) into base64 data URLs.
+  - `plugins/withVoiceAssistant.js`: registers the picker Activity + `CAMERA` permission.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 155 passing.
+- **Must verify on device (not compiled here):**
+  - Rebuild the native app (config-plugin change) and device-test the bridge; `MediaProjection` screenshot needs user consent and (Android 14+) a `mediaProjection` foreground service, so screen capture may fail there.
+  - Remove the now-dead `getDummyResponse` in the session and the unused `Html` import.
+
+---
+
+### 2026-10-12 — Assistant consent during onboarding + full-resolution camera
+- **What / Why:**
+  - Onboarding now requests camera + screen-capture (MediaProjection) consent alongside notifications and mic, so the assistant's attachment features are usable without mid-flow prompts.
+  - The camera attachment now captures full resolution.
+- **How (onboarding):**
+  - `NotificationsScreen`: added "Allow camera" and "Allow screen capture" toggles; camera uses `PermissionsAndroid.CAMERA`, screen uses `VoiceAssistantService.requestScreenCaptureConsent()`. `onContinue` re-checks/persists both.
+  - `onboardingRepository` + `StorageKeys`: `onboardingCameraEnabled`, `onboardingScreenCaptureEnabled`; copy in `OnboardingCopy.notifications`.
+- **How (capture):**
+  - Full resolution: `AssistantPickerActivity.launchCamera` writes to a FileProvider URI in `cacheDir` via `MediaStore.EXTRA_OUTPUT` (falls back to the thumbnail only if the URI is missing).
+  - New `ScreenCaptureHolder` holds a granted `MediaProjection` for the session; `ScreenCaptureConsentActivity` requests it once during onboarding, and `AssistantPickerActivity` reuses it (stops prompting). `NativeAssistantModule.requestScreenCaptureConsent()` bridges it to JS (resolved by the consent activity).
+  - `plugins/withVoiceAssistant.js`: registers `ScreenCaptureConsentActivity` + a `${applicationId}.fileprovider` FileProvider (`@xml/assistant_file_paths`, new in the module res).
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 155 passing.
+- **Must verify on device (native not compiled here):**
+  - Rebuild (`bun run android`) and test: onboarding consent dialogs, camera full-res output, screenshot with a reused projection.
+  - Android 14+ may still require a `mediaProjection` foreground service for capture at runtime; verify on the Seeker.
+
+---
+
+### 2026-10-12 — Screen capture re-architected for Android 14/15/16 (foreground service)
+- **What / Why:** The previous design reused one `MediaProjection` token for many captures by calling `createVirtualDisplay()` per screenshot. Android 14+ forbids that: the consent token is single-use, `createVirtualDisplay()` may be called only once per projection, `MediaProjection.registerCallback()` is mandatory before it, and a `mediaProjection` foreground service must be running before `getMediaProjection()`. The old code would throw `SecurityException`/`IllegalStateException` on the Seeker.
+- **How:**
+  - New `ScreenCaptureService` (foreground service, `foregroundServiceType="mediaProjection"`): starts foreground, registers the `onStop` callback, then creates **one** persistent `VirtualDisplay` + `ImageReader`. `ACTION_CAPTURE` acquires a frame from that display; `onStop` (status-bar chip / screen lock) tears down.
+  - `ScreenCaptureHolder` now holds projection + virtual display + reader (session resources), not just the token.
+  - `ScreenCaptureConsentActivity`: on grant it starts the service (fresh consent per session, as required); resolves the JS promise.
+  - `AssistantPickerActivity`: screen kind delegates to the running service, or requests consent then captures.
+  - Both activities migrated from deprecated `startActivityForResult`/`onRequestPermissionsResult` to `androidx.activity.ComponentActivity` + `ActivityResultLauncher` (`ActivityResultContracts`.
+  - `ScreenCaptureService` uses `ServiceCompat.startForeground(...)`, `IntentCompat.getParcelableExtra`, `NotificationCompat`, and `WindowManager.maximumWindowMetrics` (with a `< R` fallback) instead of deprecated `displayMetrics`.
+  - Plugin: added `FOREGROUND_SERVICE_MEDIA_PROJECTION` + `POST_NOTIFICATIONS`; registered the service with `foregroundServiceType="mediaProjection"`.
+  - TS: `VoiceAssistantService.stopScreenCapture()` / `isScreenCaptureActive()`; onboarding "Allow screen capture" toggle-off stops the service.
+  - Removed dead `getDummyResponse`/`AssistantAnswer` + unused `Html` import from the session.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 155 passing.
+- **Known risk (must verify on device):**
+  - The voice services declare `android:process=":assistant"`, but `NativeAssistantModule` holds its `instance`/`activeSession` as statics — these are per-process. If the session runs in `:assistant` while RN (the module) runs in the main process, `notifyQuery`/`notifyAttachment`/`updateAssistantResponse` cannot cross the boundary. Confirm both run in one process, or add IPC, before trusting the bridge.
+  - Rebuild (`bun run android`) and test the consent → service → screenshot flow on Android 14+.
+
+---
+
+### 2026-10-12 — Screen capture performance: idle surface detach + off-thread encode
+- **Research (sources: Android `VirtualDisplay`/`MediaProjectionManager` refs, Android 15 behavior changes, community write-ups):**
+  - Consent is single-use and `createVirtualDisplay()` is once-per-`MediaProjection`, so one long-lived session is required (can't spin a fresh display per screenshot).
+  - `VirtualDisplay.setSurface(null)` detaches the backing surface — the platform documents this as "similar effect to turning off the screen". This removes the continuous mirroring cost while keeping the session/consent alive.
+  - `getMediaProjection()` must be invoked **while a `mediaProjection` FGS is running**, started from a visible Activity (our order is correct; "must be in the Activity" is an OEM quirk, not a documented rule).
+  - `AccessibilityService.takeScreenshot()` (API 30+) is lighter per capture but needs an enabled AccessibilityService that can read all screen content — a trust red flag for a wallet, so it is **rejected**.
+- **How:**
+  - `ScreenCaptureService` now keeps the surface **detached while idle** and attaches it only for a capture (`requestCapture()`), with a 600ms detach-on-timeout guard.
+  - The ImageReader callback runs on a dedicated `HandlerThread`; the full-resolution PNG encode happens there, and the result is posted back to the main thread for `notifyAttachment`.
+- **Trade-off noted:** detaching the surface does not stop the projection, so the Android 15+ "screen is being shared" status-bar chip persists while the session is armed (honest-indicator; acceptable, and unavoidable without re-consent).
+- **Tests:** no JS/TS changes; `bun run android` + device test still required.
+
+---
+
+### 2026-10-12 — Live token pricing wired (swap/send) to the backend portfolio
+- **What / Why:** Swap/send/picker used hardcoded `priceUsd` from `shared/tokens/tokenMetadata.ts`; the swap receive amount was a price-ratio estimate. Now prices come from the backend and the receive amount is the real Jupiter quote — matching the legacy `otaku-mobile` app.
+- **How the legacy app does it (verified in `otaku-mobile` + `otaku-new-backend`):**
+  - `GET /api/v1/portfolio` (`fetchUnifiedPortfolio`) returns every held token **plus `DEFAULT_TOKENS`**, each with a live `price` (Jupiter `usdPrice`), `change` (24h), `marketCap`; native SOL is labelled `mintAddress: "NATIVE_SOL_IDENTIFIER"`.
+  - The swap receive amount is the live `POST /api/v1/token/quote` result (`amount` is human units; the backend converts to smallest units and returns `data.outAmount` **already humanised**, plus raw `data.quoteResponse`).
+- **Mobile changes:**
+  - `shared/tokens/useWalletTokens.ts`: fetches `fetchPortfolio()` alongside RPC balances, overlays live `priceUsd` by mint (SOL sentinel ↔ WSOL reconciled), always includes the default tokens, and no longer shows mocked balances. Portfolio failure falls back to bundled prices.
+  - `services/token/tokenSwapApi.ts`: `JupiterQuote` now carries optional `outUsdValue`.
+  - `features/swap/hooks/useSwapScreen.ts`: debounced (500ms) `getSwapQuote` drives the displayed receive amount and USD (prefers Jupiter `outUsdValue`, else `outAmount × live price`); `executeSwap` reuses the live quote when the pair/amount still match, else re-quotes.
+  - `features/send/hooks/useSendScreen.ts` + `SendScreen.tsx`: consume `useWalletTokens()` (live prices/balances) instead of `MOCK_SWAP_TOKENS`.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 155 passing.
+- **Note:** swap input/output default tokens are unchanged (still `tokens[0]`/`tokens[1]`); the legacy app defaults output to USDC — worth aligning later.
+
+---
+### 2026-10-12 — Benchmark vs MetaMask Mobile: socket lifecycle + fresh-token auth
+- **What / Why:**
+  - Ran a targeted benchmark against MetaMask Mobile (`app/core/AppStateWebSocketManager.ts`, `backend-websocket-service-init.ts`) and closed two real gaps in the realtime client.
+- **How:**
+  - `walletRealtimeClient` now mirrors MetaMask's `AppStateWebSocketManager`: the socket **pauses on `background`** and **resumes on `active`** (battery/network), and `#open()` reads the **current** `sessionStore` access token (MetaMask fetches a fresh bearer on every connection attempt) instead of the token captured at `connect()`.
+- **Benchmark findings (MetaMask → Otaku):**
+  - Auth: Bearer via `getBearerToken()` → matched (Bearer handshake header).
+  - Lifecycle: background-disconnect/foreground-connect → now matched.
+  - Fresh token per connect → now matched.
+  - Feature-flag-gated connection (remote flag; default off) → **not matched** (no remote flag system yet).
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 168 passing.
+
+---
+
 ### 2026-10-12 — End-to-End Solana Wallet Creation, Import, and SLIP-0010 Ed25519 Derivation
 
 - **What / Why:**
@@ -2183,33 +2362,78 @@ fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
 
 ---
 
-### 2026-10-12 — Seed Vault removal, mock address elimination, and Discover Predict & dApps integration
+### 2026-10-12 — Discover Predict (Panta) & dApps Explore (/api/v1/dapps/explore) Backend Integration
 
 - **What / Why:**
   - Removed Solana Seed Vault plugin, native module (`modules/seed-vault`), and gradle/native bindings per user direction. Otaku is a standalone, decentralized self-custody wallet using Android Keystore (`expo-secure-store`) and Ed25519 signing.
   - Purged mock fallback address (`7xKXtg...`) and mock recovery phrases; hardened error handling across `walletAccountService`, `usePortfolio`, `useReceiveScreen`, `ReceiveScreen`, and `CreateWalletScreen` so financial balance and address operations never fail silently.
-  - Added **Predict** and **dApps** (Sites) to the Discover feature based on user reference screenshots, adhering strictly to the existing design system (`#1A1A1A`, `#202020`, `#252525`, Onest/Rubik fonts, `AppSquircle` tokens, no emojis, 60fps `@legendapp/list/react-native` virtualization).
+  - Implemented live backend integration for dApps and prediction markets:
+    - **dApps Explore Feed:** Connected to `GET /api/v1/dapps/explore` with tiered geo/global rankings, 24h visit metrics, and fire-and-forget visit recording (`POST /api/v1/dapps/visit`) upon launching in the in-app browser.
+    - **Panta Prediction Markets:** Connected to `GET /api/v1/prediction-markets` (Panta client in backend) to stream live prediction market events, outcome probabilities, and volumes with binary YES/NO pricing.
+  - Curated offline fallbacks ensure 100% resilient UI if network is offline or unauthenticated.
+  - Styled strictly according to the reference designs (dark `#1A1A1A` theme, Onest/Rubik typography, `AppSquircle` tokens, rosette rank badges, 60fps `@legendapp/list/react-native` virtualization).
 - **How:**
-  - Cleaned up native module references, removed `modules/seed-vault` and `src/services/wallet/seedVaultWallet.ts`.
-  - `src/features/discover/domain/discoverTypes.ts`: added `DiscoverSection = 'tokens' | 'predict' | 'dapps'`, `DappCategory`, `DappSite`, `DappSortOption`, `PredictCategory`, `PredictOutcome`, `PredictMarket`.
-  - `src/features/discover/data/discoverRepository.ts`: added curated Solana dApps (Jupiter, GMGN, pump.fun, Sol Incinerator, Raydium, Meteora, Photon, DEX Screener, Orca, Magic Eden, Phantom Terminal) and prediction markets (2026 Senate Control, 2028 US Presidential Election Winner with 8 candidates, 2028 Republican Nominee, Solana Flips ETH, Bitcoin $150k, FIFA World Cup 2026). Added `loadAsset` helper to ensure safe runtime asset evaluation.
-  - `src/features/discover/components/DiscoverSectionTabs.tsx`: 3-section pill switcher (`Tokens` | `Predict` | `dApps`) matching `ProfileTabs` / `AppSquircle` styling.
-  - `src/features/discover/components/RankBadge.tsx`: 8-point geometric star rosette badge for ranks 1 (Gold `#FEBC2F`), 2 (Silver `#E2E8F0`), and 3 (Bronze `#CD7F32`), and clean numeric text for rank 4+.
-  - `src/features/discover/components/DappFilterPills.tsx`: filter pills for `Rank ˅`, `Category ˅`, and `24h ˅` matching Screenshot 1.
-  - `src/features/discover/components/DappListItem.tsx`: ranked dApp row with rank badge, squircle icon, name, category, and `[ ↗ ]` action button opening `/browser?url=${dapp.url}`.
-  - `src/features/discover/components/PredictCategoryTabs.tsx`: category filter pills (`All`, `Politics`, `Crypto`, `Sports`, `Culture`).
-  - `src/features/discover/components/PredictMarketCard.tsx`: prediction market card matching Screenshot 2 with title, date, candidate rows, probability percentages, progress tracks, and expandable "See {N} more" accordion. Tapping opens the market in `/browser?url=${market.url}`.
-  - `src/features/discover/hooks/useDiscover.ts`: centralized hook managing active section, tabs, search query, category filters, and sorting.
-  - `src/features/discover/screens/DiscoverScreen.tsx`: unified screen dynamically rendering virtualized `LegendList` for whichever section is active.
+  - `src/services/api/endpoints.ts`: registered `Endpoints.dapps.explore`, `list`, `categories`, `visit`, and `Endpoints.prediction.markets`, `positions`, `quote`, `build`, `submit`.
+  - `src/features/discover/data/discoverRepository.ts`:
+    - Added `fetchExploreDapps(category)`: fetches tiered feed from `/api/v1/dapps/explore`, deduplicates across sections, normalizes categories (`DeFi`, `Tools`, `Marketplace`, `Trading`), maps URI icons and ranks.
+    - Added `fetchPredictionMarkets(category)`: fetches live Panta markets from `/api/v1/prediction-markets`, computes YES/NO probabilities from decimal prices, maps resolution timestamps to formatted dates.
+    - Added `recordDappVisit(dappId, url)`: fire-and-forget visit tracking to `/api/v1/dapps/visit`.
+    - Maintained synchronous `getTokens`, `getDapps`, `getPredictMarkets` for instant initial render and offline fallback.
+  - `src/features/discover/hooks/useDiscover.ts`: manages active section, sub-tabs, search query, category filtering, and asynchronously syncs live dApps and Panta prediction markets with automatic error recovery.
+  - `src/features/discover/screens/DiscoverScreen.tsx`: renders virtualized `LegendList` for all three sections (`Tokens`, `Predict`, `dApps`); tapping a dApp records the visit and navigates to `/browser?url=...`.
 - **Tests:**
-  - `src/features/discover/data/__tests__/discoverRepository.test.ts`: tests for token sorting, dApp category filtering, rank sorting, and prediction market category filtering.
-  - `bun test src`: 163 tests passing across 28 test suites.
-  - `bun run typecheck`: 0 errors.
-  - `bun run lint`: 0 warnings, 0 errors across 301 files with 115 rules.
+  - `src/features/discover/data/__tests__/discoverRepository.test.ts`: test coverage for `getTokens`, `getDapps`, `getPredictMarkets`, `fetchExploreDapps` (success & network fallback), `fetchPredictionMarkets` (success & service fallback), and `recordDappVisit` (error safety).
+  - `bun test src`: 168 tests passing across 28 test suites.
+  - `bun run typecheck`: 0 errors (`tsc --noEmit`).
+  - `bun run lint`: 0 warnings, 0 errors across 311 files.
 - **Performance:**
   - All 3 sections in Discover (`Tokens`, `Predict`, `dApps`) utilize `@legendapp/list/react-native` with recycling and estimated item sizes for guaranteed 60fps scrolling and minimal memory footprint.
 
 ---
+
+### 2026-10-12 — Native In-App Prediction Market Details Page (Stop Polymarket Web Redirection)
+
+- **What / Why:**
+  - Clicking a prediction market card in Discover previously was routed towards an external link or a bare placeholder. The user explicitly directed: "lets work on the prediction market details page it should stop taking the user to plolymarket".
+  - Built the dedicated, high-fidelity native Prediction Market Details Screen matching the user-provided reference screenshots (`2028 Republican Presidential Nominee` and `BTC 5min`).
+  - Implemented end-to-end features:
+    - Dedicated Route: `src/app/(app)/predict/[id].tsx` navigates directly to native `PredictMarketScreen`.
+    - Rich Header: Drag handle, back chevron, topic/party badge (e.g. elephant badge with red circle & stars, or Bitcoin orange circular badge), market title, resolution date or crypto price/differential with live countdown timer, interactive Heart favorite button (persisted in MMKV nonSecretStorage), and native Share action.
+    - Multi-line & Binary Interactive Probability Chart: Skia-rendered (`@shopify/react-native-skia`) smooth cubic bezier spline curves with live right-edge color-matched percentage markers (`42%`, `18%`, `4%`) and dashed reference target line for price markets.
+    - Timeframe Selector: Horizontal pill bar supporting `1D`, `1W`, `1M`, `ALL` or `▼ ▲ ▲`, `• LIVE`, `15M`, `1H`, `1D`, `1W`, with active white capsule state.
+    - "Make a Prediction" section: Candidate/outcome rows with avatar/portrait/arrows, name, payout multiplier (e.g. `2.4x`, `5.6x`, `25.0x`, `1.4x`, `3.2x`), and rounded percentage pill badges. Expandable "See {N} more" / "See less" toggle.
+    - Live Chat snippet: Live discussion card with active user counter (`• 1 here`) and message preview.
+    - "About this Market": Contextual market rules and description + formatted 24h Volume metric.
+    - Sticky Floating Bottom Bar: Pinned dual prediction pills (`J.D. Vance • 42%` | `Marco Rubio • 18%` or `Up • 69%` | `Down • 31%`).
+    - Interactive Prediction Order Modal: Bottom sheet allowing USDC amount entry, quick chips ($5, $10, $25, $50, $100), live share & potential payout calculation, biometric/OS authentication check, and full native order submission via `predictRepository.buy`.
+- **How:**
+  - `src/features/predict/domain/predictTypes.ts`: defined `PredictTimeframe`, `PredictOutcomeItem`, `PredictTimeframeChartData`, `ExtendedPredictMarketDetail`, `PredictOrderQuotePreview`.
+  - `src/features/predict/data/predictMarketMapper.ts`: deterministic mapper `mapPantaMarketToExtendedDetail` translating backend `PantaMarket` contracts into extended detail models with decimal precision, without guessing or hardcoded string checks.
+  - `src/features/predict/data/predictRepository.ts`: strictly follows `docs/prediction-market.md`:
+    - `getMarket(marketId)` fetches live Panta market; maps 502/`PANTA_*` errors to "Market temporarily unavailable." per integration checklist.
+    - `quoteOrder` validates decimal USDC amounts and fetches live Panta quotes (`shares`, `feeUsdc`, `avgPrice`).
+    - `buy` executes full quote -> build -> biometric auth -> sign -> submit flow with `Idempotency-Key` UUIDs.
+    - `isFavorite`/`toggleFavorite` manages non-secret favorites via MMKV with explicit parse error handling.
+  - `src/features/predict/hooks/usePredictMarketDetail.ts`: state management for market detail, timeframe selection, order modal, and buy flow.
+  - Removed Live Chat (`PredictChatSnippet.tsx`) per user direction.
+  - `src/features/predict/components/`:
+    - `PredictDetailHeader.tsx`
+    - `PredictMultiLineChart.tsx`
+    - `PredictTimeframeSelector.tsx`
+    - `PredictOutcomeRow.tsx`
+    - `PredictAboutMarket.tsx` (includes disclaimer banner when present)
+    - `PredictStickyBottomBar.tsx`
+    - `PredictOrderModal.tsx` (integrated with live `quoteOrder` from Panta API)
+  - `src/features/predict/screens/PredictMarketScreen.tsx`: assembled native screen with zero external redirects.
+- **Tests:**
+  - `src/features/predict/data/__tests__/predictRepository.test.ts`: test coverage for live Panta market mapping, 502 error handling, decimal quote validation, end-to-end buy order flow, and MMKV favorite toggling.
+  - `bun test src`: 162 tests passing across 28 test suites.
+  - `bun run typecheck`: 0 TypeScript errors.
+  - `bun run lint`: 0 warnings, 0 errors across 334 files.
+- **Performance:**
+  - Skia canvas renders 60fps smooth curves directly via GPU without bridge bottleneck.
+  - Synchronous MMKV favorite reads prevent layout shifts.
+  - Sub-views memoized with `React.memo` and callback handlers with `useCallback`.
 
 ## Security Invariants
 

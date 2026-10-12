@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { authenticate } from '@/services/auth/deviceAuth';
 import { signSerializedTransaction } from '@/services/solana/transaction';
-import { buildSwapTransaction, getSwapQuote, submitSwapTransaction } from '@/services/token/tokenSwapApi';
+import {
+  buildSwapTransaction,
+  getSwapQuote,
+  submitSwapTransaction,
+  type SwapQuote as SwapQuoteResponse,
+} from '@/services/token/tokenSwapApi';
 import { getPrimaryPublicKey } from '@/services/wallet/signingService';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
@@ -12,8 +17,18 @@ import type { SwapToken } from '../domain/swapTypes';
 
 const SLIPPAGE_BPS = 50;
 
+/** Debounce for the live quote request (matches the legacy app). */
+const QUOTE_DEBOUNCE_MS = 500;
+
 function mintOf(token: SwapToken): string {
   return token.mint ?? token.id;
+}
+
+/** Reads Jupiter's optional `outUsdValue` (string or number) as a finite USD number. */
+function quoteUsd(quote: SwapQuoteResponse): number | null {
+  const value = Number(quote.quoteResponse.outUsdValue);
+
+  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 export function useSwapScreen(initialTokenTicker?: string) {
@@ -42,6 +57,7 @@ export function useSwapScreen(initialTokenTicker?: string) {
   const [outputToken, setOutputToken] = useState<SwapToken>(defaultOutput);
   const [inputAmount, setInputAmount] = useState<string>('');
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
+  const [quote, setQuote] = useState<SwapQuoteResponse | null>(null);
   const [pickerTarget, setPickerTarget] = useState<'input' | 'output' | null>(null);
   const initializedRef = useRef(false);
 
@@ -62,15 +78,57 @@ export function useSwapScreen(initialTokenTicker?: string) {
     return Number.isNaN(val) || val < 0 ? 0 : val;
   }, [inputAmount]);
 
-  const calculatedOutputTokens = useMemo(() => {
+  const inputMint = mintOf(inputToken);
+  const outputMint = mintOf(outputToken);
+
+  // Live quote: the receive amount is Jupiter's real output, not a price ratio.
+  useEffect(() => {
+    if (parsedInput <= 0 || inputMint === outputMint) {
+      setQuote(null);
+
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    const timeoutId = setTimeout(() => {
+      void (async () => {
+        try {
+          const next = await getSwapQuote({
+            inputMint,
+            outputMint,
+            amount: parsedInput,
+            slippageBps: SLIPPAGE_BPS,
+          });
+
+          if (!cancelled) {
+            setQuote(next);
+          }
+        } catch (cause: unknown) {
+          if (!cancelled) {
+            console.warn('[useSwapScreen] Quote failed:', cause);
+            setQuote(null);
+          }
+        }
+      })();
+    }, QUOTE_DEBOUNCE_MS);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [parsedInput, inputMint, outputMint]);
+
+  // Fallback estimate only until the first quote lands.
+  const estimatedOutput = useMemo(() => {
     return calculateSwapOutput(parsedInput, inputToken.priceUsd, outputToken.priceUsd, 0.001);
   }, [parsedInput, inputToken.priceUsd, outputToken.priceUsd]);
 
   const outputAmount = useMemo(() => {
     if (parsedInput <= 0) return '0';
 
-    return formatSwapAmount(calculatedOutputTokens);
-  }, [parsedInput, calculatedOutputTokens]);
+    return formatSwapAmount(quote !== null ? quote.outAmount : estimatedOutput);
+  }, [parsedInput, quote, estimatedOutput]);
 
   const inputDollarAmount = useMemo(() => {
     if (parsedInput <= 0) return '$0';
@@ -81,8 +139,12 @@ export function useSwapScreen(initialTokenTicker?: string) {
   const outputDollarAmount = useMemo(() => {
     if (parsedInput <= 0) return '$0.00';
 
-    return formatDollarAmount(calculatedOutputTokens * outputToken.priceUsd);
-  }, [parsedInput, calculatedOutputTokens, outputToken.priceUsd]);
+    if (quote !== null) {
+      return formatDollarAmount(quoteUsd(quote) ?? quote.outAmount * outputToken.priceUsd);
+    }
+
+    return formatDollarAmount(estimatedOutput * outputToken.priceUsd);
+  }, [parsedInput, quote, estimatedOutput, outputToken.priceUsd]);
 
   const switchTokens = useCallback(() => {
     setInputToken(outputToken);
@@ -140,18 +202,25 @@ export function useSwapScreen(initialTokenTicker?: string) {
     setIsSwapping(true);
 
     try {
-      // 1. Quote (backend normalizes human amount → base units).
-      const quote = await getSwapQuote({
-        inputMint: mintOf(inputToken),
-        outputMint: mintOf(outputToken),
-        amount: parsedInput,
-        slippageBps: SLIPPAGE_BPS,
-      });
+      // Reuse the live quote when it still matches the current pair and amount,
+      // otherwise request a fresh one (the backend cache makes this cheap).
+      const activeQuote =
+        quote !== null &&
+        quote.inputMint === inputMint &&
+        quote.outputMint === outputMint &&
+        quote.inAmount === parsedInput
+          ? quote
+          : await getSwapQuote({
+              inputMint,
+              outputMint,
+              amount: parsedInput,
+              slippageBps: SLIPPAGE_BPS,
+            });
 
-      // 2. Build the unsigned swap transaction.
-      const built = await buildSwapTransaction(quote.quoteResponse);
+      // Build the unsigned swap transaction.
+      const built = await buildSwapTransaction(activeQuote.quoteResponse);
 
-      // 3. Explicit biometric/PIN intent gate before signing.
+      // Explicit biometric/PIN intent gate before signing.
       const gatePassed = await authenticate('Confirm to swap');
 
       if (!gatePassed) {
@@ -166,7 +235,7 @@ export function useSwapScreen(initialTokenTicker?: string) {
         throw new Error('Unlock your wallet to swap.');
       }
 
-      // 4. Sign the compiled message bytes and submit.
+      // Sign the compiled message bytes and submit.
       const signed = await signSerializedTransaction(built.swapTransaction, publicKey);
 
       const signature = await submitSwapTransaction({
@@ -176,9 +245,10 @@ export function useSwapScreen(initialTokenTicker?: string) {
 
       showSuccess(
         'Swap Confirmed',
-        `Swapped ${inputAmount} ${inputToken.ticker} → ~${quote.outAmount} ${outputToken.ticker}\n${signature.slice(0, 8)}…`,
+        `Swapped ${inputAmount} ${inputToken.ticker} → ~${activeQuote.outAmount} ${outputToken.ticker}\n${signature.slice(0, 8)}…`,
       );
       setInputAmount('');
+      setQuote(null);
     } catch (cause: unknown) {
       console.error('[useSwapScreen] Swap failed:', cause);
       showError('Swap Failed', cause instanceof Error ? cause.message : 'Transaction could not be executed');
@@ -189,7 +259,10 @@ export function useSwapScreen(initialTokenTicker?: string) {
     parsedInput,
     inputToken,
     outputToken,
+    inputMint,
+    outputMint,
     inputAmount,
+    quote,
     showError,
     showSuccess,
   ]);

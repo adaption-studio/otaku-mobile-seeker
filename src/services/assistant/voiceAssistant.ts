@@ -6,6 +6,22 @@ export interface AssistantEventPayload {
   initialPrompt?: string;
 }
 
+export type AssistantAttachmentKind = 'screen' | 'photos' | 'camera' | 'files';
+
+/** Attachment forwarded from the native overlay into the chat stream. */
+export interface AssistantAttachment {
+  kind: AssistantAttachmentKind;
+  mediaType: string;
+  dataUrl: string;
+  name?: string;
+}
+
+/** Query submitted inside the native assistant overlay. */
+export interface AssistantQueryPayload {
+  query: string;
+  attachments: AssistantAttachment[];
+}
+
 type NativeAssistantBridge = {
   isDefaultAssistant(): Promise<boolean>;
   openDefaultAssistantSettings(): Promise<void>;
@@ -13,7 +29,13 @@ type NativeAssistantBridge = {
   stopWakeWordListening(): Promise<void>;
   showAssistantOverlay(initialPrompt?: string): Promise<void>;
   hideAssistantOverlay(): Promise<void>;
+  updateAssistantResponse(text: string, isFinal: boolean): Promise<void>;
+  setAssistantThinking(thinking: boolean): Promise<void>;
+  requestScreenCaptureConsent(): Promise<boolean>;
+  isScreenCaptureActive(): Promise<boolean>;
+  stopScreenCapture(): Promise<void>;
   addListener(eventName: string, listener: (event: AssistantEventPayload) => void): EventSubscription;
+  addQueryListener?(eventName: string, listener: (event: AssistantQueryPayload) => void): EventSubscription;
   removeListeners?(count: number): void;
 };
 
@@ -196,5 +218,103 @@ export const VoiceAssistantService = {
     return () => {
       sub.remove();
     };
+  },
+
+  /**
+   * Subscribes to queries submitted inside the native overlay so JS can stream
+   * an AI reply and push it back with `updateAssistantResponse`.
+   */
+  subscribeToQuery(onQuery: (payload: AssistantQueryPayload) => void): () => void {
+    if (!nativeModule?.addQueryListener) {
+      return () => {};
+    }
+
+    const sub = nativeModule.addQueryListener('onAssistantQuery', onQuery);
+
+    return () => {
+      sub.remove();
+    };
+  },
+
+  /** Pushes streamed assistant text into the native overlay. */
+  async updateAssistantResponse(text: string, isFinal: boolean): Promise<void> {
+    if (!nativeModule) {
+      return;
+    }
+
+    try {
+      await nativeModule.updateAssistantResponse(text, isFinal);
+    } catch (err: unknown) {
+      console.warn(
+        '[VoiceAssistant] Failed to update overlay response:',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  },
+
+  /** Toggles the native overlay's "thinking" indicator. */
+  async setAssistantThinking(thinking: boolean): Promise<void> {
+    if (!nativeModule) {
+      return;
+    }
+
+    try {
+      await nativeModule.setAssistantThinking(thinking);
+    } catch (err: unknown) {
+      console.warn(
+        '[VoiceAssistant] Failed to toggle thinking state:',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  },
+
+  /**
+   * Requests MediaProjection (screen capture) consent via the system dialog and
+   * starts the background capture service. Returns whether it is now active.
+   */
+  async requestScreenCaptureConsent(): Promise<boolean> {
+    if (!nativeModule) {
+      return false;
+    }
+
+    try {
+      return await nativeModule.requestScreenCaptureConsent();
+    } catch (err: unknown) {
+      console.warn(
+        '[VoiceAssistant] Failed to request screen capture consent:',
+        err instanceof Error ? err.message : String(err)
+      );
+
+      return false;
+    }
+  },
+
+  /** Whether a MediaProjection session is currently active and ready to capture. */
+  async isScreenCaptureActive(): Promise<boolean> {
+    if (!nativeModule) {
+      return false;
+    }
+
+    try {
+      return await nativeModule.isScreenCaptureActive();
+    } catch {
+      return false;
+    }
+  },
+
+  /** Stops the screen capture session and its foreground service. */
+  async stopScreenCapture(): Promise<void> {
+    if (!nativeModule) {
+      return;
+    }
+
+    try {
+      await nativeModule.stopScreenCapture();
+    } catch (err: unknown) {
+      console.warn(
+        '[VoiceAssistant] Failed to stop screen capture:',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
   },
 };

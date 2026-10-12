@@ -53,6 +53,10 @@ export const OnboardingCopy = {
     label: "Turn on notifications",
     voiceLabel: "Turn on voice activation",
     voiceSubtitle: 'Say "Need Help Now" to wake Otaku',
+    cameraLabel: "Allow camera for the assistant",
+    cameraSubtitle: "Snap a photo and attach it to Otaku AI",
+    screenLabel: "Allow screen capture for the assistant",
+    screenSubtitle: "Share a screenshot with Otaku AI in one tap",
     action: "Continue",
   },
 

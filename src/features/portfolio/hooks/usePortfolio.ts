@@ -63,7 +63,7 @@ export function usePortfolio(): UsePortfolioResult {
 
       try {
         const [nextPortfolio, history] = await Promise.all([
-          fetchPortfolio(options?.noCache ?? false),
+          fetchPortfolio({ noCache: options?.noCache ?? false }),
           fetchBalanceHistory().catch(() => ({ points: [], solPrice: 0 })),
         ]);
 

@@ -70,4 +70,35 @@ export const Endpoints = {
     /** Submit a signed transaction (swap or transfer) for broadcast (authenticated). */
     submit: '/api/v1/token/submit-transaction',
   },
+  market: {
+    /** Trending tokens (authenticated). */
+    trending: '/api/v1/market/trending',
+    /** Top gainers (authenticated). */
+    gainers: '/api/v1/market/gainers',
+    /** Highest 24h volume (authenticated). */
+    volume: '/api/v1/market/volume',
+    /** Newly launched tokens (authenticated). */
+    newTokens: '/api/v1/new-tokens',
+  },
+  ai: {
+    /** Streaming AI chat (authenticated). */
+    chat: '/api/v1/chat',
+    /** Chat session collection: list (GET) / create (POST). */
+    chats: '/api/v1/chats',
+    /** AI memory: read (GET) / clear (DELETE). */
+    memory: '/api/v1/ai/memory',
+  },
+  agents: {
+    /** Agent collection: list (GET) / create (POST at /create). */
+    base: '/api/v1/agents',
+    create: '/api/v1/agents/create',
+  },
+  gamification: {
+    /** Full user gamification stats (points, tier, rank). */
+    stats: '/api/v1/gamification/stats',
+    /** User rank + total players (public). */
+    rank: '/api/v1/gamification/rank',
+    /** Global leaderboard (public). */
+    leaderboard: '/api/v1/gamification/leaderboard',
+  },
 } as const;

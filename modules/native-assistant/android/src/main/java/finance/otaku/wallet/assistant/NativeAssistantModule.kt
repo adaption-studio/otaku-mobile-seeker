@@ -15,8 +15,13 @@ class NativeAssistantModule : Module() {
     private const val TAG = "NativeAssistantModule"
     private const val EVENT_TRIGGERED = "onAssistantTriggered"
     private const val EVENT_DISMISSED = "onAssistantDismissed"
+    private const val EVENT_QUERY = "onAssistantQuery"
+
     @Volatile
     private var instance: NativeAssistantModule? = null
+
+    @Volatile
+    private var activeSession: OtakuVoiceInteractionSession? = null
 
     fun notifyTriggered(triggerSource: String, initialPrompt: String = "") {
       instance?.sendEvent(EVENT_TRIGGERED, mapOf(
@@ -28,19 +33,53 @@ class NativeAssistantModule : Module() {
     fun notifyDismissed() {
       instance?.sendEvent(EVENT_DISMISSED, emptyMap<String, Any>())
     }
+
+    /**
+     * Emits a query submitted inside the native overlay so JS can stream an AI
+     * reply and push it back with `updateAssistantResponse`.
+     */
+    fun notifyQuery(query: String, attachments: List<Map<String, Any>>) {
+      instance?.sendEvent(EVENT_QUERY, mapOf(
+        "query" to query,
+        "attachments" to attachments
+      ))
+    }
+
+    fun setActiveSession(session: OtakuVoiceInteractionSession) {
+      activeSession = session
+    }
+
+    fun clearActiveSession(session: OtakuVoiceInteractionSession) {
+      if (activeSession === session) {
+        activeSession = null
+      }
+    }
+
+    /** Called by the picker Activity once an attachment is read (base64 data URL). */
+    fun notifyAttachment(attachment: Map<String, Any>) {
+      activeSession?.addAttachment(attachment)
+    }
+
+    /** Resolves a pending `requestScreenCaptureConsent` call. */
+    fun resolveScreenConsent(granted: Boolean) {
+      instance?.screenConsentPromise?.resolve(granted)
+      instance?.screenConsentPromise = null
+    }
   }
+
+  private var screenConsentPromise: Promise? = null
 
   override fun definition() = ModuleDefinition {
     Name("NativeAssistant")
 
-    Events(EVENT_TRIGGERED, EVENT_DISMISSED)
+    Events(EVENT_TRIGGERED, EVENT_DISMISSED, EVENT_QUERY)
 
     OnCreate {
       instance = this@NativeAssistantModule
     }
 
     OnDestroy {
-      if (instance == this@NativeAssistantModule) {
+      if (instance === this@NativeAssistantModule) {
         instance = null
       }
     }
@@ -153,6 +192,58 @@ class NativeAssistantModule : Module() {
     AsyncFunction("hideAssistantOverlay") { promise: Promise ->
       Log.i(TAG, "Hide assistant overlay requested.")
       notifyDismissed()
+      promise.resolve(null)
+    }
+
+    /** Streamed assistant text pushed from JS into the native overlay. */
+    AsyncFunction("updateAssistantResponse") { text: String, isFinal: Boolean, promise: Promise ->
+      activeSession?.updateResponse(text, isFinal)
+      promise.resolve(null)
+    }
+
+    /** Toggles the native overlay thinking indicator. */
+    AsyncFunction("setAssistantThinking") { thinking: Boolean, promise: Promise ->
+      activeSession?.setThinking(thinking)
+      promise.resolve(null)
+    }
+
+    /** Requests MediaProjection consent and starts the capture foreground service. */
+    AsyncFunction("requestScreenCaptureConsent") { promise: Promise ->
+      val context = appContext.reactContext ?: run {
+        promise.resolve(false)
+        return@AsyncFunction
+      }
+
+      screenConsentPromise = promise
+      try {
+        val intent = Intent(context, ScreenCaptureConsentActivity::class.java).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+      } catch (e: Exception) {
+        Log.e(TAG, "Failed to start screen consent activity", e)
+        screenConsentPromise = null
+        promise.resolve(false)
+      }
+    }
+
+    /** True while a MediaProjection session is active and ready to capture. */
+    AsyncFunction("isScreenCaptureActive") { promise: Promise ->
+      promise.resolve(ScreenCaptureService.isActive())
+    }
+
+    /** Stops the screen capture session and its foreground service. */
+    AsyncFunction("stopScreenCapture") { promise: Promise ->
+      val context = appContext.reactContext ?: run {
+        promise.resolve(null)
+        return@AsyncFunction
+      }
+
+      try {
+        ScreenCaptureService.stop(context)
+      } catch (e: Exception) {
+        Log.e(TAG, "Failed to stop screen capture", e)
+      }
       promise.resolve(null)
     }
   }

@@ -38,6 +38,7 @@ export const AgentDetailsScreen = memo(function AgentDetailsScreen({
     isDeleteModalVisible,
     openDeleteModal,
     closeDeleteModal,
+    confirmDelete,
   } = useAgentDetails(agentId);
 
   const handleBack = useCallback(() => {
@@ -50,9 +51,8 @@ export const AgentDetailsScreen = memo(function AgentDetailsScreen({
   }, [router]);
 
   const handleConfirmDelete = useCallback(() => {
-    closeDeleteModal();
-    handleBack();
-  }, [closeDeleteModal, handleBack]);
+    void confirmDelete().then(() => handleBack());
+  }, [confirmDelete, handleBack]);
 
   const handlePressThought = useCallback(() => {
     // SAFETY: Expo Router dynamic typegen route with search params

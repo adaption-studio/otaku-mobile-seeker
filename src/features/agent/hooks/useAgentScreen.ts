@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { MOCK_AGENTS, MOCK_CHATS } from '../data/agentRepository';
+import { agentRepository } from '../data/agentRepository';
 import type {
   AgentFilterType,
   AgentItem,
@@ -10,11 +10,36 @@ import type {
 
 export function useAgentScreen() {
   const [activeTab, setActiveTab] = useState<AgentTabType>('agents');
-  const [agents] = useState<AgentItem[]>(MOCK_AGENTS);
-  const [chats, setChats] = useState<ChatItem[]>(MOCK_CHATS);
+  const [agents, setAgents] = useState<AgentItem[]>([]);
+  const [chats, setChats] = useState<ChatItem[]>([]);
   const [filter, setFilter] = useState<AgentFilterType>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchActive, setIsSearchActive] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    setIsLoading(true);
+
+    try {
+      const [nextAgents, nextChats] = await Promise.all([
+        agentRepository.listAgents(),
+        agentRepository.listChats().catch(() => []),
+      ]);
+
+      setAgents(nextAgents);
+      setChats(nextChats);
+      setError(null);
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : 'Failed to load your agents.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   const cycleFilter = useCallback(() => {
     setFilter((prev) => {
@@ -27,19 +52,17 @@ export function useAgentScreen() {
   }, []);
 
   const toggleSearch = useCallback(() => {
-    setIsSearchActive((prev) => !prev);
+    setIsSearchActive((prev) => {
+      if (prev) {
+        setSearchQuery('');
+      }
 
-    if (isSearchActive) {
-      setSearchQuery('');
-    }
-  }, [isSearchActive]);
+      return !prev;
+    });
+  }, []);
 
   const togglePinChat = useCallback((chatId: string) => {
-    setChats((prev) =>
-      prev.map((chat) =>
-        chat.id === chatId ? { ...chat, isPinned: !chat.isPinned } : chat,
-      ),
-    );
+    setChats((prev) => prev.map((chat) => (chat.id === chatId ? { ...chat, isPinned: !chat.isPinned } : chat)));
   }, []);
 
   const deleteChat = useCallback((chatId: string) => {
@@ -54,12 +77,9 @@ export function useAgentScreen() {
 
   const filteredChats = useMemo(() => {
     const list = searchQuery.trim()
-      ? chats.filter((c) =>
-          c.title.toLowerCase().includes(searchQuery.toLowerCase().trim()),
-        )
+      ? chats.filter((chat) => chat.title.toLowerCase().includes(searchQuery.toLowerCase().trim()))
       : chats;
 
-    // Pinned chats appear first, preserving order within each group
     return [...list].sort((a, b) => {
       if (a.isPinned === b.isPinned) return 0;
 
@@ -80,5 +100,8 @@ export function useAgentScreen() {
     toggleSearch,
     togglePinChat,
     deleteChat,
+    isLoading,
+    error,
+    refresh,
   };
 }

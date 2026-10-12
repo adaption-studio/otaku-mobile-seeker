@@ -35,10 +35,10 @@ export const DappListItem = memo(function DappListItem({
       <AppSquircle
         borderRadius={14}
         borderSmoothing={1}
-        backgroundColor={dapp.icon ? 'rgba(255, 255, 255, 0.05)' : (dapp.iconBgColor ?? '#374151')}
+        backgroundColor={dapp.icon !== undefined ? 'rgba(255, 255, 255, 0.05)' : (dapp.iconBgColor ?? '#374151')}
         style={styles.iconContainer}
       >
-        {dapp.icon ? (
+        {dapp.icon !== undefined ? (
           <Image source={dapp.icon} style={styles.icon} contentFit="cover" />
         ) : (
           <AppText style={styles.iconLetter}>{dapp.iconLetter ?? dapp.name[0]}</AppText>
@@ -50,6 +50,7 @@ export const DappListItem = memo(function DappListItem({
         <AppText style={styles.nameText} numberOfLines={1}>
           {dapp.name}
         </AppText>
+
         <AppText style={styles.categoryText} numberOfLines={1}>
           {dapp.category}
         </AppText>

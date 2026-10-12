@@ -1,33 +1,18 @@
-const path = require('path');
-
 const { getDefaultConfig } = require('expo/metro-config');
 
+/** @type {import('expo/metro-config').MetroConfig} */
 const config = getDefaultConfig(__dirname);
 
-const originalResolveRequest = config.resolver.resolveRequest;
-
-// Directly resolve @noble/hashes/crypto to its ESM entry point to avoid Metro export map
-// fallback warnings caused by missing .js subpath mapping in @noble/hashes/package.json.
-config.resolver.resolveRequest = (context, moduleName, platform) => {
-  if (moduleName === '@noble/hashes/crypto' || moduleName === '@noble/hashes/crypto.js') {
-    return {
-      type: 'sourceFile',
-      filePath: path.resolve(__dirname, 'node_modules/@noble/hashes/esm/crypto.js'),
-    };
-  }
-
-  if (moduleName === '@noble/curves/ed25519') {
-    return {
-      type: 'sourceFile',
-      filePath: path.resolve(__dirname, 'node_modules/@noble/curves/ed25519.js'),
-    };
-  }
-
-  if (originalResolveRequest) {
-    return originalResolveRequest(context, moduleName, platform);
-  }
-
-  return context.resolveRequest(context, moduleName, platform);
-};
+/**
+ * Noble crypto (`@noble/hashes` / `@noble/curves`) v2 is ESM-only with a flat
+ * layout and explicit `.js` export subpaths (e.g. `@noble/hashes/sha2.js`).
+ * The internal `@noble/hashes/crypto` module was REMOVED in v2.
+ *
+ * Resolve everything through Metro's package-exports resolver — do NOT override
+ * subpaths with hardcoded `filePath`s (that bypasses Metro's haste map and
+ * throws "Failed to get the SHA-1"). `bip39` ships its own nested
+ * `@noble/hashes@1.x`, which Metro resolves correctly on its own.
+ */
+config.resolver.unstable_enablePackageExports = true;
 
 module.exports = config;

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
-import { DappFilterPills } from '../components/DappFilterPills';
+import { DappCategoryTabs } from '../components/DappCategoryTabs';
 import { DappListItem } from '../components/DappListItem';
 import { DiscoverFilterTabs } from '../components/DiscoverFilterTabs';
 import { DiscoverSearchBar } from '../components/DiscoverSearchBar';
@@ -33,8 +33,6 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
     clearSearch,
     dappCategory,
     setDappCategory,
-    dappSort,
-    setDappSort,
     predictCategory,
     setPredictCategory,
     tokens,
@@ -59,14 +57,11 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
 
   const handlePressPredict = useCallback(
     (market: PredictMarket) => {
-      router.push({ pathname: '/browser', params: { url: market.url } });
+      // SAFETY: Expo Router typegen will register the predict route
+      router.push({ pathname: '/predict/[id]', params: { id: market.id } } as never);
     },
     [router],
   );
-
-  const handleToggleDappSort = useCallback(() => {
-    setDappSort((prev) => (prev === 'rank' ? 'name' : 'rank'));
-  }, [setDappSort]);
 
   const renderTokenItem = useCallback(
     ({ item }: { item: DiscoverToken }) => (
@@ -121,6 +116,12 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 14 }]}>
+      {/* Top Section Segmented Tabs: Tokens | Predict | dApps */}
+      <DiscoverSectionTabs
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+      />
+
       {/* Search Input Bar */}
       <View style={styles.searchSection}>
         <DiscoverSearchBar
@@ -129,12 +130,6 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
           onClear={clearSearch}
         />
       </View>
-
-      {/* Top Section Segmented Tabs: Tokens | Predict | dApps */}
-      <DiscoverSectionTabs
-        activeSection={activeSection}
-        onSelectSection={setActiveSection}
-      />
 
       {/* Sub-Filters based on Active Section */}
       {activeSection === 'tokens' && (
@@ -147,11 +142,9 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
       )}
 
       {activeSection === 'dapps' && (
-        <DappFilterPills
+        <DappCategoryTabs
           activeCategory={dappCategory}
           onSelectCategory={setDappCategory}
-          activeSort={dappSort}
-          onToggleSort={handleToggleDappSort}
         />
       )}
 

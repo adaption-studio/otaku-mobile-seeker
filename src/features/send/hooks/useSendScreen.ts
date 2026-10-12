@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { MOCK_SWAP_TOKENS } from '@/features/swap/data/mockSwapTokens';
@@ -29,12 +29,15 @@ function describePreview(preview: TransactionPreview, ticker: string): string {
   return `You are sending ${ticker}.\n\n${lines.join('\n')}`;
 }
 
-export function useSendScreen(initialTokenTicker?: string) {
+export function useSendScreen(
+  initialTokenTicker?: string,
+  availableTokens: SwapToken[] = MOCK_SWAP_TOKENS,
+) {
   const { showSuccess, showError, showWarning } = useNotification();
 
   const defaultToken = useMemo(() => {
     if (initialTokenTicker) {
-      const found = MOCK_SWAP_TOKENS.find(
+      const found = availableTokens.find(
         (t) =>
           t.ticker.toLowerCase() === initialTokenTicker.toLowerCase() ||
           t.id.toLowerCase() === initialTokenTicker.toLowerCase(),
@@ -43,8 +46,8 @@ export function useSendScreen(initialTokenTicker?: string) {
       if (found) return found;
     }
 
-    return MOCK_SWAP_TOKENS[1]!; // Solana
-  }, [initialTokenTicker]);
+    return availableTokens.find((t) => t.id === 'sol') ?? availableTokens[0] ?? MOCK_SWAP_TOKENS[1]!;
+  }, [initialTokenTicker, availableTokens]);
 
   const [token, setToken] = useState<SwapToken>(defaultToken);
   const [amount, setAmount] = useState<string>('');
@@ -52,6 +55,17 @@ export function useSendScreen(initialTokenTicker?: string) {
   const [isPrivate, setIsPrivate] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
+  const initializedRef = useRef(false);
+
+  // Once live tokens load, replace the placeholder default exactly once.
+  useEffect(() => {
+    if (initializedRef.current || availableTokens.length === 0) {
+      return;
+    }
+
+    initializedRef.current = true;
+    setToken(defaultToken);
+  }, [availableTokens, defaultToken]);
 
   const parsedAmount = useMemo(() => {
     const val = parseFloat(amount);

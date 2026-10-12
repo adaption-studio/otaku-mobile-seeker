@@ -37,12 +37,29 @@ interface PortfolioEnvelope {
   data?: UnifiedPortfolio;
 }
 
-/** Fetches the authenticated wallet's unified portfolio (optionally bypassing cache). */
-export async function fetchPortfolio(noCache = false): Promise<UnifiedPortfolio> {
+export interface FetchPortfolioOptions {
+  /** Bypass the backend cache for a fresh read. */
+  noCache?: boolean;
+  /** Fetch a specific trading agent's portfolio instead of the user wallet. */
+  agentId?: string;
+}
+
+/** Fetches a unified portfolio: the user's wallet, or a specific agent when `agentId` is set. */
+export async function fetchPortfolio(options: FetchPortfolioOptions = {}): Promise<UnifiedPortfolio> {
+  const query: Record<string, string | number | boolean> = {};
+
+  if (options.noCache === true) {
+    query.no_cache = 'true';
+  }
+
+  if (options.agentId !== undefined) {
+    query.agent_id = options.agentId;
+  }
+
   const envelope = await apiClient.request<PortfolioEnvelope, undefined>({
     method: 'GET',
     path: Endpoints.portfolio.get,
-    query: noCache ? { no_cache: 'true' } : undefined,
+    query: Object.keys(query).length > 0 ? query : undefined,
     auth: true,
     parse: parseJsonBody<PortfolioEnvelope>,
   });

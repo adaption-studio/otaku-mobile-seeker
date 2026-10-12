@@ -5,6 +5,7 @@ import { PermissionsAndroid, Text, View } from 'react-native';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppSwitch } from '@/design/components/AppSwitch';
 import { DaVoiceAssistantService } from '@/services/assistant/davoiceAssistant';
+import { VoiceAssistantService } from '@/services/assistant/voiceAssistant';
 import { usePushNotifications } from '@/shared/providers/PushNotificationsProvider';
 import { RedButton, styles } from '../components/onboardingUi';
 import { onboardingRepository } from '../data/onboardingRepository';
@@ -19,6 +20,14 @@ export function NotificationsScreen() {
 
   const [voiceEnabled, setVoiceEnabled] = useState(() =>
     onboardingRepository.hasVoiceAssistantEnabled()
+  );
+
+  const [cameraEnabled, setCameraEnabled] = useState(() =>
+    onboardingRepository.hasCameraEnabled()
+  );
+
+  const [screenEnabled, setScreenEnabled] = useState(() =>
+    onboardingRepository.hasScreenCaptureEnabled()
   );
 
   const [isWorking, setIsWorking] = useState(false);
@@ -51,6 +60,48 @@ export function NotificationsScreen() {
       );
       setVoiceEnabled(false);
     }
+  }, []);
+
+  const handleCameraToggle = useCallback(async (value: boolean) => {
+    if (!value) {
+      setCameraEnabled(false);
+
+      return;
+    }
+
+    try {
+      const granted = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.CAMERA,
+        {
+          title: 'Otaku Camera Permission',
+          message:
+            'Otaku needs camera access to snap a photo and attach it to the assistant.',
+          buttonPositive: 'Allow',
+          buttonNegative: 'Deny',
+        }
+      );
+
+      setCameraEnabled(granted === PermissionsAndroid.RESULTS.GRANTED);
+    } catch (err: unknown) {
+      console.warn(
+        '[NotificationsScreen] Failed to request CAMERA permission:',
+        err instanceof Error ? err.message : String(err)
+      );
+      setCameraEnabled(false);
+    }
+  }, []);
+
+  const handleScreenToggle = useCallback(async (value: boolean) => {
+    if (!value) {
+      setScreenEnabled(false);
+      void VoiceAssistantService.stopScreenCapture();
+
+      return;
+    }
+
+    const granted = await VoiceAssistantService.requestScreenCaptureConsent();
+
+    setScreenEnabled(granted);
   }, []);
 
   const onContinue = useCallback(async () => {
@@ -95,12 +146,41 @@ export function NotificationsScreen() {
       } else {
         onboardingRepository.setVoiceAssistantEnabled(false);
       }
+
+      if (cameraEnabled) {
+        const hasCamera = await PermissionsAndroid.check(
+          PermissionsAndroid.PERMISSIONS.CAMERA
+        );
+
+        let cameraGranted = hasCamera;
+
+        if (!hasCamera) {
+          const res = await PermissionsAndroid.request(
+            PermissionsAndroid.PERMISSIONS.CAMERA,
+            {
+              title: 'Otaku Camera Permission',
+              message:
+                'Otaku needs camera access to snap a photo and attach it to the assistant.',
+              buttonPositive: 'Allow',
+              buttonNegative: 'Deny',
+            }
+          );
+
+          cameraGranted = res === PermissionsAndroid.RESULTS.GRANTED;
+        }
+
+        onboardingRepository.setCameraEnabled(cameraGranted);
+      } else {
+        onboardingRepository.setCameraEnabled(false);
+      }
+
+      onboardingRepository.setScreenCaptureEnabled(screenEnabled);
     } finally {
       setIsWorking(false);
     }
 
     router.push('/(auth)/lock');
-  }, [enabled, isWorking, requestPermission, voiceEnabled]);
+  }, [cameraEnabled, enabled, isWorking, requestPermission, screenEnabled, voiceEnabled]);
 
   return (
     <AppScreen style={styles.container}>
@@ -133,6 +213,40 @@ export function NotificationsScreen() {
                 value={voiceEnabled}
                 onValueChange={(val) => {
                   void handleVoiceToggle(val);
+                }}
+              />
+            </View>
+
+            <View style={styles.switchContainer}>
+              <View style={styles.switchTextGroup}>
+                <Text style={styles.switchLabel}>
+                  {OnboardingCopy.notifications.cameraLabel}
+                </Text>
+                <Text style={styles.switchSubLabel}>
+                  {OnboardingCopy.notifications.cameraSubtitle}
+                </Text>
+              </View>
+              <AppSwitch
+                value={cameraEnabled}
+                onValueChange={(val) => {
+                  void handleCameraToggle(val);
+                }}
+              />
+            </View>
+
+            <View style={styles.switchContainer}>
+              <View style={styles.switchTextGroup}>
+                <Text style={styles.switchLabel}>
+                  {OnboardingCopy.notifications.screenLabel}
+                </Text>
+                <Text style={styles.switchSubLabel}>
+                  {OnboardingCopy.notifications.screenSubtitle}
+                </Text>
+              </View>
+              <AppSwitch
+                value={screenEnabled}
+                onValueChange={(val) => {
+                  void handleScreenToggle(val);
                 }}
               />
             </View>

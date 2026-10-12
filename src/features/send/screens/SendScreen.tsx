@@ -31,6 +31,8 @@ export const SendScreen = memo(function SendScreen({
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
+  const { tokens } = useWalletTokens();
+
   const {
     token,
     setToken,
@@ -46,9 +48,7 @@ export const SendScreen = memo(function SendScreen({
     isPickerOpen,
     openPicker,
     closePicker,
-  } = useSendScreen(initialTokenTicker);
-
-  const { tokens } = useWalletTokens();
+  } = useSendScreen(initialTokenTicker, tokens);
 
   const handleClose = useCallback(() => {
     if (router.canGoBack()) {

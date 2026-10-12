@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { agentRepository } from '../data/agentRepository';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 
 const BACK_ICON = require('@/assets/chatbot-screen/Icon Container.svg');
@@ -83,19 +84,26 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
     setIsDeploying(true);
 
     try {
-      // Simulate deployment delay
-      await new Promise((r) => setTimeout(r, 1200));
-      showSuccess('Agent Deployed', `Agent "${agentName.trim()}" successfully configured!`);
+      const agent = await agentRepository.create({
+        agentName: agentName.trim(),
+        systemInstruction: instruction.trim(),
+        watchWallets: walletAddresses.map((value) => value.trim()).filter((value) => value.length > 0),
+        watchTwitter: xAccounts.map((value) => value.trim()).filter((value) => value.length > 0),
+      });
+
+      showSuccess('Agent Deployed', `"${agent.name}" is ${agent.deploymentLabel ?? agent.status}.`);
+      // SAFETY: dynamic agent route pending Expo Router typegen
+      router.replace(`/(app)/agent/${agent.id}` as never);
     } catch (err: unknown) {
       console.error(
         '[DeployAgent] Agent deployment error:',
         err instanceof Error ? err.message : String(err)
       );
-      showError('Deployment Failed', 'Could not deploy agent. Please try again.');
+      showError('Deployment Failed', err instanceof Error ? err.message : 'Could not deploy agent.');
     } finally {
       setIsDeploying(false);
     }
-  }, [agentName, instruction, showError, showSuccess, router]);
+  }, [agentName, instruction, xAccounts, walletAddresses, showError, showSuccess, router]);
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top }]}>

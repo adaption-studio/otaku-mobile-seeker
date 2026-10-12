@@ -1,5 +1,8 @@
+import { AppState, type AppStateStatus } from 'react-native';
+
 import { Env } from '@/config/environment';
 import { parseJsonBody } from '@/services/api/json';
+import { sessionStore } from '@/services/auth/sessionStore';
 import { requestQueue } from '@/services/queue/requestQueue';
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
@@ -64,11 +67,25 @@ class WalletRealtimeClient {
   #heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   #attempt = 0;
   #stopped = true;
+  #paused = false;
+
+  constructor() {
+    // Benchmark: MetaMask disconnects the backend socket on background and
+    // reconnects on foreground to save battery/network. Mirror that lifecycle.
+    AppState.addEventListener('change', (state: AppStateStatus) => {
+      if (state === 'background') {
+        this.#pause();
+      } else if (state === 'active') {
+        this.#resume();
+      }
+    });
+  }
 
   /** Connects (or reconnects) with a wallet access token. Idempotent per token. */
   connect(token: string): void {
     this.#token = token;
     this.#stopped = false;
+    this.#paused = false;
 
     if (this.#lastEventId === null) {
       this.#lastEventId = nonSecretStorage.getString(StorageKeys.realtimeLastEventId) ?? null;
@@ -131,13 +148,18 @@ class WalletRealtimeClient {
   }
 
   #open(): void {
-    if (this.#stopped || this.#token === null) {
+    // Benchmark: MetaMask fetches a fresh bearer token on every connection
+    // attempt (the access token rotates on 401). Prefer the current session
+    // token over the one captured at `connect()` time.
+    const token = sessionStore.getAccessToken() ?? this.#token;
+
+    if (this.#stopped || this.#paused || token === null) {
       return;
     }
 
     try {
       const socket = new WebSocketWithHeaders(realtimeUrl(this.#lastEventId), undefined, {
-        headers: { Authorization: `Bearer ${this.#token}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
 
       this.#socket = socket;
@@ -206,7 +228,7 @@ class WalletRealtimeClient {
   }
 
   #scheduleReconnect(): void {
-    if (this.#stopped || this.#reconnectTimer !== null) {
+    if (this.#stopped || this.#paused || this.#reconnectTimer !== null) {
       return;
     }
 
@@ -218,6 +240,39 @@ class WalletRealtimeClient {
       this.#reconnectTimer = null;
       this.#open();
     }, delay);
+  }
+
+  /** Background: pause (close the socket, no reconnection) to save battery/network. */
+  #pause(): void {
+    if (this.#stopped || this.#paused) {
+      return;
+    }
+
+    this.#paused = true;
+    this.#clearTimers();
+
+    if (this.#socket !== null) {
+      const socket = this.#socket;
+      this.#socket = null;
+
+      try {
+        socket.close();
+      } catch (cause: unknown) {
+        console.warn('[WalletRealtime] Failed to close socket on background:', cause);
+      }
+    }
+
+    this.#emitStatus(false);
+  }
+
+  /** Foreground: resume the connection if a session token is still available. */
+  #resume(): void {
+    if (this.#stopped || !this.#paused) {
+      return;
+    }
+
+    this.#paused = false;
+    this.#open();
   }
 
   #startHeartbeat(): void {

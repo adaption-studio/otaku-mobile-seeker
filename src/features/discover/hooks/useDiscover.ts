@@ -20,53 +20,56 @@ export function useDiscover() {
   const [dappSort, setDappSort] = useState<DappSortOption>('rank');
   const [predictCategory, setPredictCategory] = useState<PredictCategory>('All');
 
-  const [rawDapps, setRawDapps] = useState<DappSite[]>(() =>
-    discoverRepository.getDapps(dappCategory, dappSort)
-  );
-
-  const [rawPredictMarkets, setRawPredictMarkets] = useState<PredictMarket[]>(() =>
-    discoverRepository.getPredictMarkets(predictCategory)
-  );
-
+  const [rawTokens, setRawTokens] = useState<DiscoverToken[]>([]);
+  const [rawDapps, setRawDapps] = useState<DappSite[]>([]);
+  const [rawPredictMarkets, setRawPredictMarkets] = useState<PredictMarket[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Sync dApps from backend explore feed
+  const loadTokens = useCallback(async (tab: DiscoverTab) => {
+    setIsLoading(true);
+
+    try {
+      setRawTokens(await discoverRepository.fetchDiscoverTokens(tab));
+    } catch (err: unknown) {
+      console.warn('[useDiscover] Failed to load tokens:', err instanceof Error ? err.message : String(err));
+      setRawTokens([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   const loadExploreDapps = useCallback(async (category: DappCategory) => {
     setIsLoading(true);
 
     try {
-      const live = await discoverRepository.fetchExploreDapps(category);
-
-      setRawDapps(live);
+      setRawDapps(await discoverRepository.fetchExploreDapps(category));
     } catch (err: unknown) {
-      console.warn(
-        '[useDiscover] Failed to load explore feed:',
-        err instanceof Error ? err.message : String(err)
-      );
+      console.warn('[useDiscover] Failed to load explore feed:', err instanceof Error ? err.message : String(err));
+      setRawDapps([]);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
-  // Sync prediction markets from Panta
   const loadPredictMarkets = useCallback(async (category: PredictCategory) => {
     setIsLoading(true);
 
     try {
-      const live = await discoverRepository.fetchPredictionMarkets(category);
-
-      setRawPredictMarkets(live);
+      setRawPredictMarkets(await discoverRepository.fetchPredictionMarkets(category));
     } catch (err: unknown) {
-      console.warn(
-        '[useDiscover] Failed to load prediction markets:',
-        err instanceof Error ? err.message : String(err)
-      );
+      console.warn('[useDiscover] Failed to load prediction markets:', err instanceof Error ? err.message : String(err));
+      setRawPredictMarkets([]);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
-  // Trigger loads when active section or categories change
+  useEffect(() => {
+    if (activeSection === 'tokens') {
+      void loadTokens(tokensTab);
+    }
+  }, [activeSection, tokensTab, loadTokens]);
+
   useEffect(() => {
     if (activeSection === 'dapps') {
       void loadExploreDapps(dappCategory);
@@ -80,20 +83,16 @@ export function useDiscover() {
   }, [activeSection, predictCategory, loadPredictMarkets]);
 
   const tokens = useMemo<DiscoverToken[]>(() => {
-    const baseTokens = discoverRepository.getTokens(tokensTab);
     const query = searchQuery.trim().toLowerCase();
 
     if (!query) {
-      return baseTokens;
+      return rawTokens;
     }
 
-    return baseTokens.filter((token) => {
-      const nameMatch = token.name.toLowerCase().includes(query);
-      const tickerMatch = token.ticker.toLowerCase().includes(query);
-
-      return nameMatch || tickerMatch;
-    });
-  }, [tokensTab, searchQuery]);
+    return rawTokens.filter(
+      (token) => token.name.toLowerCase().includes(query) || token.ticker.toLowerCase().includes(query),
+    );
+  }, [rawTokens, searchQuery]);
 
   const dapps = useMemo<DappSite[]>(() => {
     let list = [...rawDapps];
@@ -102,11 +101,7 @@ export function useDiscover() {
       list = list.filter((item) => item.category === dappCategory);
     }
 
-    if (dappSort === 'name') {
-      list.sort((a, b) => a.name.localeCompare(b.name));
-    } else {
-      list.sort((a, b) => a.rank - b.rank);
-    }
+    list.sort(dappSort === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => a.rank - b.rank);
 
     const query = searchQuery.trim().toLowerCase();
 
@@ -114,12 +109,9 @@ export function useDiscover() {
       return list;
     }
 
-    return list.filter((dapp) => {
-      const nameMatch = dapp.name.toLowerCase().includes(query);
-      const categoryMatch = dapp.category.toLowerCase().includes(query);
-
-      return nameMatch || categoryMatch;
-    });
+    return list.filter(
+      (dapp) => dapp.name.toLowerCase().includes(query) || dapp.category.toLowerCase().includes(query),
+    );
   }, [rawDapps, dappCategory, dappSort, searchQuery]);
 
   const predictMarkets = useMemo<PredictMarket[]>(() => {
@@ -135,16 +127,12 @@ export function useDiscover() {
       return list;
     }
 
-    return list.filter((market) => {
-      const titleMatch = market.title.toLowerCase().includes(query);
-      const categoryMatch = market.category.toLowerCase().includes(query);
-
-      const outcomeMatch = market.outcomes.some((outcome) =>
-        outcome.name.toLowerCase().includes(query)
-      );
-
-      return titleMatch || categoryMatch || outcomeMatch;
-    });
+    return list.filter(
+      (market) =>
+        market.title.toLowerCase().includes(query) ||
+        market.category.toLowerCase().includes(query) ||
+        market.outcomes.some((outcome) => outcome.name.toLowerCase().includes(query)),
+    );
   }, [rawPredictMarkets, predictCategory, searchQuery]);
 
   const clearSearch = () => {
@@ -152,12 +140,14 @@ export function useDiscover() {
   };
 
   const refresh = useCallback(async () => {
-    if (activeSection === 'dapps') {
+    if (activeSection === 'tokens') {
+      await loadTokens(tokensTab);
+    } else if (activeSection === 'dapps') {
       await loadExploreDapps(dappCategory);
     } else if (activeSection === 'predict') {
       await loadPredictMarkets(predictCategory);
     }
-  }, [activeSection, dappCategory, predictCategory, loadExploreDapps, loadPredictMarkets]);
+  }, [activeSection, tokensTab, dappCategory, predictCategory, loadTokens, loadExploreDapps, loadPredictMarkets]);
 
   return {
     activeSection,

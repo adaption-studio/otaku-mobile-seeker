@@ -1,3 +1,16 @@
+import {
+  createAgent,
+  deleteAgent,
+  getAgentActions,
+  getAgentConfig,
+  listAgents,
+  signalAgent,
+  type AgentAction,
+  type AgentSummary,
+  type CreateAgentInput,
+} from '@/services/agent/agentApi';
+import { listChats, type ChatSessionSummary } from '@/services/chat/chatApi';
+import { fetchPortfolio, type PortfolioToken } from '@/services/portfolio/portfolioApi';
 import type {
   AgentActivityItem,
   AgentDetailModel,
@@ -6,210 +19,146 @@ import type {
   ChatItem,
 } from '../domain/agentTypes';
 
-const SOL_ICON = require('@/assets/home-screen/token/solana.png');
+function formatRelative(iso: string): string {
+  const time = Date.parse(iso);
 
-const USDC_ICON = require('@/assets/home-screen/token/usdc-token.png');
+  if (Number.isNaN(time)) {
+    return '';
+  }
 
-const OTAKU_ICON = require('@/assets/home-screen/token/otaku-token.png');
+  const minutes = Math.floor((Date.now() - time) / 60000);
 
-const JUP_ICON = require('@/assets/home-screen/token/jup-token.jpg');
+  if (minutes < 1) return 'Just now';
 
-const MICHI_ICON = require('@/assets/home-screen/token/random-token.png');
+  if (minutes < 60) return `${minutes}m ago`;
 
-const FROGGY_ICON = require('@/assets/home-screen/token/froggy-token.jpg');
+  const hours = Math.floor(minutes / 60);
 
-export const MOCK_AGENTS: AgentItem[] = [
-  {
-    id: 'agent-1',
-    name: 'Agent 1',
-    status: 'active',
-    balanceUsd: 270.3,
-    balanceHistory: [
-      210.0, 205.0, 225.0, 218.0, 245.0, 230.0, 215.0, 220.0, 212.0, 238.0,
-      225.0, 210.0, 228.0, 220.0, 235.0, 228.0, 242.0, 260.0, 255.0, 270.3,
-    ],
-    uptimeDays: 11,
-    change24hUsd: 28.09,
-    change24hPercent: 12.06,
-  },
-  {
-    id: 'agent-2',
-    name: 'Agents Name',
-    status: 'active',
-    balanceUsd: 20.3,
-    balanceHistory: [
-      22.0, 21.0, 21.5, 20.0, 21.8, 20.5, 21.0, 19.5, 20.5, 18.5, 21.5, 19.8,
-      21.0, 17.5, 20.3,
-    ],
-    uptimeDays: 11,
-    change24hUsd: -10.01,
-    change24hPercent: -4.06,
-  },
-  {
-    id: 'agent-3',
-    name: 'Agents Name',
-    status: 'stopped',
-    balanceUsd: 20.3,
-    balanceHistory: [20.3, 20.3, 20.3, 20.3, 20.3, 20.3, 20.3],
-    uptimeDays: 11,
+  if (hours < 24) return `${hours}h ago`;
+
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
+function toActivityType(raw: string): AgentActivityItem['type'] {
+  const type = raw.toLowerCase();
+
+  if (type.includes('buy')) return 'buy';
+
+  if (type.includes('sell') || type.includes('take_profit')) return 'sell';
+
+  if (type.includes('rebalance') || type.includes('alloc')) return 'rebalance';
+
+  return 'swap';
+}
+
+function mapAgent(summary: AgentSummary): AgentItem {
+  return {
+    id: summary.id,
+    name: summary.name,
+    status: summary.status === 'active' ? 'active' : 'stopped',
+    walletAddress: summary.walletAddress,
+    deploymentLabel: summary.deploymentLabel,
+    createdAt: summary.createdAt,
+    balanceUsd: 0,
+    balanceHistory: [],
+    uptimeDays: 0,
     change24hUsd: 0,
     change24hPercent: 0,
-  },
-  {
-    id: 'agent-4',
-    name: 'Otaku Whale Trader',
-    status: 'active',
-    balanceUsd: 100000.0,
-    balanceHistory: [
-      92000, 94500, 93000, 96000, 95200, 98000, 97500, 100000,
-    ],
-    uptimeDays: 45,
-    change24hUsd: 4250.0,
-    change24hPercent: 4.44,
-  },
-  {
-    id: 'agent-5',
-    name: 'DeFi Arbitrage Bot',
-    status: 'active',
-    balanceUsd: 12560.21,
-    balanceHistory: [11800, 12100, 11950, 12300, 12150, 12400, 12560.21],
-    uptimeDays: 28,
-    change24hUsd: 840.5,
-    change24hPercent: 7.17,
-  },
-];
-
-export const MOCK_CHATS: ChatItem[] = [
-  {
-    id: 'chat-1',
-    title: 'Fringilla turpis praesent',
-    timestamp: 'Today - 08:00AM',
-    isPinned: true,
-  },
-  {
-    id: 'chat-2',
-    title: 'Fringilla turpis praesent',
-    timestamp: 'Today - 08:00AM',
-    isPinned: false,
-  },
-  {
-    id: 'chat-3',
-    title: 'Fringilla turpis praesent nullam phasell...',
-    timestamp: 'May 17 - 08:00AM',
-    isPinned: false,
-  },
-  {
-    id: 'chat-4',
-    title: 'Fringilla turpis praesent',
-    timestamp: 'Yesterday - 06:56PM',
-    isPinned: false,
-  },
-  {
-    id: 'chat-5',
-    title: 'Solana yield farming optimization',
-    timestamp: 'Yesterday - 02:15PM',
-    isPinned: false,
-  },
-];
-
-export const MOCK_AGENT_HOLDINGS: AgentTokenHolding[] = [
-  {
-    id: 'holding-sol',
-    name: 'Solana',
-    symbol: '$SOL',
-    avatar: SOL_ICON,
-    change1hPercent: 23.06,
-    priceUsd: 0.045,
-    marketCapUsd: '$580K',
-  },
-  {
-    id: 'holding-usdc',
-    name: 'Token name',
-    symbol: '$SOL',
-    avatar: USDC_ICON,
-    change1hPercent: 23.06,
-    priceUsd: 0.045,
-    marketCapUsd: '$580K',
-  },
-  {
-    id: 'holding-otaku',
-    name: 'Token name',
-    symbol: '$SOL',
-    avatar: OTAKU_ICON,
-    change1hPercent: 23.06,
-    priceUsd: 0.045,
-    marketCapUsd: '$580K',
-  },
-  {
-    id: 'holding-jup',
-    name: 'Token name',
-    symbol: '$SOL',
-    avatar: JUP_ICON,
-    change1hPercent: 23.06,
-    priceUsd: 0.045,
-    marketCapUsd: '$580K',
-  },
-  {
-    id: 'holding-michi',
-    name: 'Token name',
-    symbol: '$SOL',
-    avatar: MICHI_ICON,
-    change1hPercent: 23.06,
-    priceUsd: 0.045,
-    marketCapUsd: '$580K',
-  },
-  {
-    id: 'holding-froggy',
-    name: 'Token name',
-    symbol: '$SOL',
-    avatar: FROGGY_ICON,
-    change1hPercent: 23.06,
-    priceUsd: 0.045,
-    marketCapUsd: '$580K',
-  },
-];
-
-export const MOCK_AGENT_ACTIVITIES: AgentActivityItem[] = [
-  {
-    id: 'act-1',
-    type: 'swap',
-    description: 'Swapped 1.5 SOL for 45,000 OTAKU',
-    timestamp: '2m ago',
-    amountUsd: '$225.00',
-    status: 'confirmed',
-  },
-  {
-    id: 'act-2',
-    type: 'sell',
-    description: 'Take Profit: Sold 20% JUP position',
-    timestamp: '1h ago',
-    amountUsd: '$84.20',
-    status: 'confirmed',
-  },
-  {
-    id: 'act-3',
-    type: 'rebalance',
-    description: 'Rebalanced: Allocated 10% to USDC',
-    timestamp: '3h ago',
-    amountUsd: '$150.00',
-    status: 'confirmed',
-  },
-  {
-    id: 'act-4',
-    type: 'buy',
-    description: 'Limit Buy: 0.8 SOL of MICHI executed',
-    timestamp: '6h ago',
-    amountUsd: '$120.00',
-    status: 'confirmed',
-  },
-];
-
-export function getAgentDetail(id: string): AgentDetailModel {
-  const agent = MOCK_AGENTS.find((a) => a.id === id) ?? MOCK_AGENTS[0];
-
-  return {
-    ...agent,
-    holdings: MOCK_AGENT_HOLDINGS,
-    activities: MOCK_AGENT_ACTIVITIES,
   };
 }
+
+function mapChat(chat: ChatSessionSummary): ChatItem {
+  return {
+    id: chat.id,
+    title: chat.title.length > 0 ? chat.title : 'Untitled Chat',
+    timestamp: formatRelative(chat.updatedAt),
+    isPinned: false,
+  };
+}
+
+function mapAction(action: AgentAction): AgentActivityItem {
+  return {
+    id: action.id,
+    type: toActivityType(action.type),
+    description: action.message ?? action.type,
+    timestamp: formatRelative(action.timestamp),
+    amountUsd: '',
+    status: 'confirmed',
+  };
+}
+
+function formatMarketCap(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) {
+    return '—';
+  }
+
+  if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(1)}B`;
+
+  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
+
+  if (value >= 1_000) return `$${(value / 1_000).toFixed(1)}K`;
+
+  return `$${value.toFixed(2)}`;
+}
+
+function mapHolding(token: PortfolioToken): AgentTokenHolding {
+  return {
+    id: token.mintAddress.length > 0 ? token.mintAddress : token.symbol,
+    name: token.name,
+    symbol: `$${token.symbol.toUpperCase()}`,
+    avatar: token.icon.length > 0 ? { uri: token.icon } : undefined,
+    change1hPercent: token.change,
+    priceUsd: token.price,
+    marketCapUsd: formatMarketCap(token.marketCap),
+  };
+}
+
+/** Agent data layer — backend-backed, no mock data. */
+export const agentRepository = {
+  async listAgents(): Promise<AgentItem[]> {
+    return (await listAgents()).map(mapAgent);
+  },
+
+  async listChats(): Promise<ChatItem[]> {
+    return (await listChats()).chats.map(mapChat);
+  },
+
+  async getDetail(agentId: string): Promise<AgentDetailModel> {
+    const [config, actions, portfolio] = await Promise.all([
+      getAgentConfig(agentId),
+      getAgentActions(agentId).catch(() => []),
+      fetchPortfolio({ agentId, noCache: true }).catch(() => null),
+    ]);
+
+    const activities = actions.map(mapAction);
+    const holdings = portfolio?.items.map(mapHolding) ?? [];
+
+    return {
+      id: config.agentId,
+      name: config.agentName,
+      status: config.deploymentStatus === 'active' ? 'active' : 'stopped',
+      walletAddress: config.walletAddress,
+      deploymentLabel: config.deploymentLabel,
+      createdAt: new Date().toISOString(),
+      balanceUsd: portfolio?.totalBalance ?? 0,
+      balanceHistory: [],
+      uptimeDays: 0,
+      change24hUsd: portfolio?.totalChange.value ?? 0,
+      change24hPercent: portfolio?.totalChange.percentage ?? 0,
+      holdings,
+      activities,
+    };
+  },
+
+  create(input: CreateAgentInput): Promise<AgentSummary> {
+    return createAgent(input);
+  },
+
+  signal(agentId: string, type: string): Promise<void> {
+    return signalAgent(agentId, { type });
+  },
+
+  remove(agentId: string): Promise<void> {
+    return deleteAgent(agentId);
+  },
+};

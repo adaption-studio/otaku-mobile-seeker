@@ -7,6 +7,7 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { GamificationCard } from '@/features/gamification';
 import { ProfileSettingCard } from '../components/ProfileSettingCard';
 import { ProfileTabs } from '../components/ProfileTabs';
 import { SegmentedCurrencyToggle } from '../components/SegmentedCurrencyToggle';
@@ -37,6 +38,8 @@ export const ProfileScreen = memo(function ProfileScreen() {
   const renderGeneralTab = useCallback(
     () => (
       <>
+        <GamificationCard />
+
         {/* Username */}
         <ProfileSettingCard
           title="Username"
