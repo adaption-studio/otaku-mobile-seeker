@@ -1,3 +1,5 @@
+import type { UIMessage } from 'ai';
+
 export interface AttachedToken {
   address: string;
   symbol: string;
@@ -10,10 +12,18 @@ export interface AttachedToken {
 
 export interface AttachedMedia {
   uri: string;
+  /** Request-only image bytes, never persisted in chat history. */
+  dataUrl?: string;
   name?: string;
   type?: string;
   size?: number;
 }
+
+export type ChatUIMessage = UIMessage<{
+  createdAt: number;
+  attachedToken?: AttachedToken;
+  attachedMedia?: AttachedMedia;
+}>;
 
 export interface ToolCallItem {
   id: string;

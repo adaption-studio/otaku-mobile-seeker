@@ -1,6 +1,10 @@
+import { safeValidateUIMessages, type UIMessage } from 'ai';
+
 import { apiClient } from '@/services/api/apiClient';
 import { Endpoints } from '@/services/api/endpoints';
 import { parseJsonBody } from '@/services/api/json';
+import { serializeChatMessage, chatMessageText } from './chatProtocol';
+import { chatHistorySchema } from './chatHistorySchema';
 
 /** Chat session + history contracts (mirror `chatHistoryController.ts`). */
 export interface ChatSessionSummary {
@@ -14,6 +18,7 @@ export interface ChatHistoryMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
+  parts: UIMessage['parts'];
   createdAt: string;
 }
 
@@ -34,17 +39,6 @@ interface SessionDto {
 interface SessionsEnvelope {
   success?: boolean;
   chats?: SessionDto[];
-  next_cursor?: string | null;
-  has_more?: boolean;
-}
-
-interface ChatEnvelope {
-  success?: boolean;
-  chat_id?: string;
-  title?: string;
-  created_at?: string;
-  updated_at?: string;
-  messages?: Array<{ id?: string; role?: string; content?: string; created_at?: string }>;
   next_cursor?: string | null;
   has_more?: boolean;
 }
@@ -95,19 +89,29 @@ export async function createChat(title?: string): Promise<ChatSessionSummary> {
 export async function getChatHistory(chatId: string, limit = 50, cursor?: string): Promise<ChatHistory> {
   const query: Record<string, string | number | boolean> = cursor === undefined ? { limit } : { limit, cursor };
 
-  const envelope = await apiClient.request<ChatEnvelope, undefined>({
+  const envelope = await apiClient.request({
     method: 'GET',
     path: `${Endpoints.ai.chats}/${encodeURIComponent(chatId)}`,
     query,
     auth: true,
-    parse: parseJsonBody<ChatEnvelope>,
+    parse: (body) => chatHistorySchema.parse(JSON.parse(body)),
   });
 
-  const messages = (envelope.messages ?? []).map((message, index): ChatHistoryMessage => ({
-    id: message.id ?? `${chatId}-${index}`,
-    role: message.role === 'assistant' ? 'assistant' : message.role === 'system' ? 'system' : 'user',
-    content: message.content ?? '',
-    createdAt: message.created_at ?? new Date().toISOString(),
+  const messages = await Promise.all(envelope.messages.map(async (message): Promise<ChatHistoryMessage> => {
+    const { id, role } = message;
+    let content = message.content.text ?? '';
+    let parts: UIMessage['parts'] = [{ type: 'text', text: content }];
+
+    if (message.content.parts?.length) {
+      const validated = await safeValidateUIMessages({ messages: [{ id, role, parts: message.content.parts }] });
+
+      if (validated.success) {
+        parts = validated.data[0].parts;
+        content = content || chatMessageText(validated.data[0]);
+      }
+    }
+
+    return { id, role, content, parts, createdAt: message.created_at ?? new Date().toISOString() };
   }));
 
   return {
@@ -125,24 +129,22 @@ export async function getChatHistory(chatId: string, limit = 50, cursor?: string
 
 export async function syncChatMessages(
   chatId: string,
-  messages: Array<{ id: string; role: 'user' | 'assistant'; content: string }>,
+  messages: UIMessage[],
 ): Promise<number> {
   const body = {
-    messages: messages.map((message) => ({
-      id: message.id,
-      role: message.role,
-      parts: [{ type: 'text', text: message.content }],
-    })),
+    messages: messages.map(serializeChatMessage),
   };
 
-  const envelope = await apiClient.request<{ success?: boolean; synced_messages?: number }, typeof body>({
+  type SyncEnvelope = { success?: boolean; synced_messages?: Array<{ local_id: string; server_id: string; created_at: string }> };
+
+  const envelope = await apiClient.request<SyncEnvelope, typeof body>({
     method: 'POST',
     path: `${Endpoints.ai.chats}/${encodeURIComponent(chatId)}/sync`,
     body,
     auth: true,
     retry: false,
-    parse: parseJsonBody<{ success?: boolean; synced_messages?: number }>,
+    parse: parseJsonBody<SyncEnvelope>,
   });
 
-  return envelope.synced_messages ?? 0;
+  return envelope.synced_messages?.length ?? 0;
 }

@@ -1,14 +1,19 @@
+import { LegendList, type LegendListRef } from '@legendapp/list/react-native';
 import { useRouter } from 'expo-router';
 import { memo, useCallback, useMemo, useRef } from 'react';
 import {
   KeyboardAvoidingView,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
+import { AppText } from '@/design/components/AppText';
+import { AppButton } from '@/design/components/AppButton';
+import { AppListSkeleton } from '@/design/components/AppListSkeleton';
+import { Spacing } from '@/design/foundations/spacing';
+import { useTheme } from '@/design/hooks/useTheme';
 import { ChatAssistantMessage } from '../components/ChatAssistantMessage';
 import { ChatHeader } from '../components/ChatHeader';
 import { ChatInputBar } from '../components/ChatInputBar';
@@ -29,11 +34,21 @@ export const ChatScreen = memo(function ChatScreen({
 }: ChatScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const theme = useTheme();
+  const listRef = useRef<LegendListRef>(null);
 
   const {
     messages,
     isGenerating,
+    isLoadingHistory,
+    historyError,
+    saveError,
+    error,
+    canRetryResponse,
+    retryResponse,
+    retryHistory,
+    retrySave,
+    stopResponse,
     sendMessage,
     resetChat,
     attachedToken,
@@ -57,10 +72,8 @@ export const ChatScreen = memo(function ChatScreen({
 
   const handleSend = useCallback(
     (text: string) => {
-      sendMessage(text, attachedMedia, attachedToken);
-      setTimeout(() => {
-        scrollViewRef.current?.scrollToEnd({ animated: true });
-      }, 100);
+      void sendMessage(text, attachedMedia, attachedToken);
+      listRef.current?.scrollToEnd({ animated: true });
     },
     [sendMessage, attachedMedia, attachedToken],
   );
@@ -79,8 +92,22 @@ export const ChatScreen = memo(function ChatScreen({
     return 'Untitled Chat';
   }, [initialTitle, attachedToken]);
 
+  const renderMessage = useCallback(({ item: message }: { item: ChatMessage }) => {
+    if (message.role === 'system') return null;
+
+    if (message.role === 'user') return <ChatUserBubble text={message.content} media={message.attachedMedia} />;
+
+    return <ChatAssistantMessage
+      content={message.content}
+      tools={message.tools}
+      tasksCount={message.tasksCount}
+      duration={message.duration}
+      isStreaming={message.isStreaming}
+    />;
+  }, []);
+
   return (
-    <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top }]}>
+    <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top, backgroundColor: theme.background }]}>
       {/* Header (Figma 445:977, 445:982, 445:979) */}
       <ChatHeader
         title={chatTitle}
@@ -94,40 +121,40 @@ export const ChatScreen = memo(function ChatScreen({
         keyboardVerticalOffset={0}
       >
         {/* Messages List on bare background */}
-        <ScrollView
-          ref={scrollViewRef}
-          style={styles.scrollView}
+        <LegendList
+          ref={listRef}
+          data={messages}
+          renderItem={renderMessage}
+          keyExtractor={(message) => message.id}
+          recycleItems={false}
+          maintainScrollAtEnd
+          maintainVisibleContentPosition
+          style={styles.list}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
-          onContentSizeChange={() => {
-            scrollViewRef.current?.scrollToEnd({ animated: false });
-          }}
-        >
-          {messages.map((message: ChatMessage) => {
-            if (message.role === 'user') {
-              return (
-                <ChatUserBubble
-                  key={message.id}
-                  text={message.content}
-                  media={message.attachedMedia}
-                />
-              );
-            }
-
-            return (
-              <ChatAssistantMessage
-                key={message.id}
-                content={message.content}
-                tools={message.tools}
-                tasksCount={message.tasksCount}
-                duration={message.duration}
-              />
-            );
-          })}
-        </ScrollView>
+          ListEmptyComponent={isLoadingHistory ? <View style={styles.status}><AppListSkeleton rows={3} /></View> : null}
+          ListFooterComponent={
+            <View style={styles.status}>
+              {isGenerating && messages[messages.length - 1]?.role !== 'assistant'
+                ? <AppText color="textSecondary">Thinking...</AppText> : null}
+              {historyError ? <>
+                <AppText color="textSecondary">{historyError}</AppText>
+                <AppButton label="Retry loading" variant="secondary" onPress={() => { void retryHistory(); }} />
+              </> : null}
+              {error ? <>
+                <AppText color="danger">{error}</AppText>
+                {canRetryResponse ? <AppButton label="Retry response" variant="secondary" onPress={() => { void retryResponse(); }} /> : null}
+              </> : null}
+              {saveError ? <>
+                <AppText color="textSecondary">{saveError}</AppText>
+                <AppButton label="Retry saving" variant="secondary" onPress={() => { void retrySave(); }} />
+              </> : null}
+            </View>
+          }
+        />
 
         {/* Input Container (Figma 457:640, 457:649, 457:678) */}
-        <View style={[styles.inputWrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <View style={[styles.inputWrapper, { paddingBottom: Math.max(insets.bottom, Spacing.three) }]}>
           <ChatInputBar
             onSend={handleSend}
             attachedToken={attachedToken}
@@ -135,7 +162,8 @@ export const ChatScreen = memo(function ChatScreen({
             attachedMedia={attachedMedia}
             onRemoveMedia={removeAttachedMedia}
             onAttachMedia={setAttachedMedia}
-            disabled={isGenerating}
+            disabled={isGenerating || isLoadingHistory || Boolean(historyError)}
+            onStop={isGenerating ? () => { void stopResponse(); } : undefined}
           />
         </View>
       </KeyboardAvoidingView>
@@ -146,18 +174,21 @@ export const ChatScreen = memo(function ChatScreen({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#1A1A1A',
   },
   keyboardContainer: {
     flex: 1,
   },
-  scrollView: {
+  list: {
     flex: 1,
   },
   scrollContent: {
-    paddingVertical: 12,
+    paddingVertical: Spacing.three,
   },
   inputWrapper: {
-    paddingTop: 4,
+    paddingTop: Spacing.one,
+  },
+  status: {
+    paddingHorizontal: Spacing.three,
+    gap: Spacing.two,
   },
 });

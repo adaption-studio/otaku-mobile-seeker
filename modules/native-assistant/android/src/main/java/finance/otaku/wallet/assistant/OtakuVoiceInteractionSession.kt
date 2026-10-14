@@ -3,7 +3,6 @@ package finance.otaku.wallet.assistant
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -50,8 +49,6 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     private const val COPY_PATH =
       "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"
 
-    private const val SPEAKER_PATH =
-      "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"
   }
 
   private var currentPlainText: String = ""
@@ -327,7 +324,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     thinkingView = thinkingText
     this.responseTextView = responseTextView
 
-    // Action Row (Thumbs up, Thumbs down, Copy, Speaker)
+    // Action Row (Thumbs up, Thumbs down, Copy)
     val responseActionsRow = LinearLayout(context).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
@@ -376,31 +373,9 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       }
     }
 
-    val actionSpacer = View(context).apply {
-      layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-    }
-
-    val speakerBg = GradientDrawable().apply {
-      shape = GradientDrawable.OVAL
-      setColor(Color.parseColor("#2C2C2E"))
-    }
-
-    val speakerBtn = ImageView(context).apply {
-      setImageDrawable(createVectorDrawable(SPEAKER_PATH, 16f, Color.WHITE, 24f))
-      background = speakerBg
-      layoutParams = LinearLayout.LayoutParams(dpToPx(34f), dpToPx(34f))
-      scaleType = ImageView.ScaleType.CENTER
-      isClickable = true
-      setOnClickListener {
-        Toast.makeText(context, "Reading response aloud...", Toast.LENGTH_SHORT).show()
-      }
-    }
-
     responseActionsRow.addView(thumbsUpBtn)
     responseActionsRow.addView(thumbsDownBtn)
     responseActionsRow.addView(copyBtn)
-    responseActionsRow.addView(actionSpacer)
-    responseActionsRow.addView(speakerBtn)
 
     innerResponseLayout.addView(responseActionsRow)
     responseScrollView.addView(innerResponseLayout)
@@ -444,55 +419,88 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     }
     bottomCard.addView(handlePill)
 
-    // Attachment row: Screen / Photos / Camera / Files
-    val attachRow = LinearLayout(context).apply {
-      orientation = LinearLayout.HORIZONTAL
-      gravity = Gravity.CENTER_VERTICAL
+    val actionMenu = LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL
+      visibility = View.GONE
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = 30f * density
+        setColor(Color.parseColor("#F2F4FA"))
+      }
+      setPadding(dpToPx(20f), dpToPx(18f), dpToPx(20f), dpToPx(18f))
       layoutParams = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT
       ).apply {
-        bottomMargin = dpToPx(10f)
+        bottomMargin = dpToPx(14f)
       }
     }
 
-    fun makeAttachButton(label: String, kind: String): TextView {
-      val pillBg = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = 18f * density
-        setColor(Color.parseColor("#2C2C2E"))
-      }
-
-      return TextView(context).apply {
-        text = label
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-        background = pillBg
-        gravity = Gravity.CENTER
-        setPadding(dpToPx(14f), dpToPx(9f), dpToPx(14f), dpToPx(9f))
+    fun makeActionMenuItem(title: String, subtitle: String): LinearLayout {
+      val item = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dpToPx(4f), 0, dpToPx(4f))
         layoutParams = LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-          rightMargin = dpToPx(8f)
-        }
+          ViewGroup.LayoutParams.MATCH_PARENT,
+          dpToPx(64f)
+        )
         isClickable = true
         setOnClickListener {
-          val pickerIntent = Intent(context, AssistantPickerActivity::class.java).apply {
-            putExtra(AssistantPickerActivity.EXTRA_KIND, kind)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-          }
-          context.startActivity(pickerIntent)
+          actionMenu.visibility = View.GONE
+          Toast.makeText(context, "$title coming soon", Toast.LENGTH_SHORT).show()
         }
       }
+
+      val icon = TextView(context).apply {
+        text = when (title) {
+          "Images" -> "I"
+          "Videos" -> "V"
+          "Music" -> "M"
+          "Canvas" -> "C"
+          else -> "G"
+        }
+        setTextColor(Color.parseColor("#17191C"))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(dpToPx(44f), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+          rightMargin = dpToPx(18f)
+        }
+      }
+
+      val copy = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+      }
+
+      val titleView = TextView(context).apply {
+        text = title
+        setTextColor(Color.parseColor("#15171A"))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        setTypeface(Typeface.DEFAULT, Typeface.NORMAL)
+      }
+
+      val subtitleView = TextView(context).apply {
+        text = subtitle
+        setTextColor(Color.parseColor("#A615171A"))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+      }
+
+      copy.addView(titleView)
+      copy.addView(subtitleView)
+      item.addView(icon)
+      item.addView(copy)
+
+      return item
     }
 
-    attachRow.addView(makeAttachButton("Screen", "screen"))
-    attachRow.addView(makeAttachButton("Photos", "photos"))
-    attachRow.addView(makeAttachButton("Camera", "camera"))
-    attachRow.addView(makeAttachButton("Files", "files"))
-    bottomCard.addView(attachRow)
+    actionMenu.addView(makeActionMenuItem("Images", "Create and edit"))
+    actionMenu.addView(makeActionMenuItem("Videos", "Bring ideas to life"))
+    actionMenu.addView(makeActionMenuItem("Music", "Make audio tracks"))
+    actionMenu.addView(makeActionMenuItem("Canvas", "Code, write, or make slides"))
+    actionMenu.addView(makeActionMenuItem("Guided learning", "Get step-by-step help"))
+    bottomCard.addView(actionMenu)
 
     // Input Field
     val inputField = EditText(context).apply {
@@ -571,8 +579,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       isClickable = true
       contentDescription = "Add"
       setOnClickListener {
-        inputField.setText("What is my SOL balance?")
-        inputField.setSelection(inputField.text.length)
+        actionMenu.visibility = if (actionMenu.visibility == View.VISIBLE) View.GONE else View.VISIBLE
       }
     }
 

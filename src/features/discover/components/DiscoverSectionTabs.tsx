@@ -1,9 +1,7 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
-import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import type { DiscoverSection } from '../domain/discoverTypes';
 
@@ -14,7 +12,7 @@ type SectionOption = {
 
 const SECTIONS: SectionOption[] = [
   { id: 'tokens', label: 'Tokens' },
-  { id: 'predict', label: 'Predict' },
+  { id: 'predict', label: 'Prediction' },
   { id: 'dapps', label: 'dApps' },
 ];
 
@@ -23,6 +21,7 @@ type DiscoverSectionTabsProps = {
   onSelectSection: (section: DiscoverSection) => void;
 };
 
+/** Top-level Discover tabs (Tokens · Prediction · dApps), styled like the sub-tabs. */
 export const DiscoverSectionTabs = memo(function DiscoverSectionTabs({
   activeSection,
   onSelectSection,
@@ -39,23 +38,12 @@ export const DiscoverSectionTabs = memo(function DiscoverSectionTabs({
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={`${section.label} section`}
             onPress={() => onSelectSection(section.id)}
-            style={({ pressed }) => [styles.pressable, pressed && styles.pressedPill]}
+            hitSlop={8}
+            style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}
           >
-            <AppSquircle
-              borderRadius={16}
-              borderSmoothing={1}
-              backgroundColor={isActive ? palette.white : '#252525'}
-              style={styles.tabPill}
-            >
-              <AppText
-                style={[
-                  styles.tabText,
-                  isActive ? styles.activeTabText : styles.inactiveTabText,
-                ]}
-              >
-                {section.label}
-              </AppText>
-            </AppSquircle>
+            <AppText style={[styles.tabText, isActive ? styles.activeText : styles.inactiveText]}>
+              {section.label}
+            </AppText>
           </Pressable>
         );
       })}
@@ -67,29 +55,24 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 16,
     paddingHorizontal: 25,
-    marginBottom: 16,
   },
-  pressable: {
-    borderRadius: 16,
-  },
-  tabPill: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  pressedPill: {
-    opacity: 0.8,
+  tabItem: {
+    paddingVertical: 4,
   },
   tabText: {
-    fontFamily: Fonts.medium,
-    fontSize: 14,
+    fontFamily: Fonts.displayRegular,
+    fontSize: 15,
     lineHeight: 18,
   },
-  activeTabText: {
-    color: '#1A1A1A',
+  activeText: {
+    color: '#FFFFFF',
   },
-  inactiveTabText: {
+  inactiveText: {
     color: 'rgba(255, 255, 255, 0.40)',
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });

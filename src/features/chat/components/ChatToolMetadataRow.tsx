@@ -15,23 +15,23 @@ interface ChatToolMetadataRowProps {
 }
 
 export const ChatToolMetadataRow = memo(function ChatToolMetadataRow({
-  tasksCount = '12+ tasks',
-  duration = '24s',
+  tasksCount,
+  duration,
 }: ChatToolMetadataRowProps) {
   return (
     <View style={styles.container}>
       {/* Overlapping Tool Badges (Figma node 445:994) */}
-      <Image
+      {tasksCount ? <Image
         source={TOOLS_GROUP_IMAGE}
         style={styles.toolsImage}
         contentFit="contain"
-      />
+      /> : null}
 
       {/* Task Count (Figma node 445:991) */}
-      <AppText style={styles.metaText}>{tasksCount}</AppText>
+      {tasksCount ? <AppText style={styles.metaText}>{tasksCount}</AppText> : null}
 
       {/* Duration (Figma node 445:992) */}
-      <AppText style={styles.metaText}>{duration}</AppText>
+      {duration ? <AppText style={styles.metaText}>{duration}</AppText> : null}
     </View>
   );
 });

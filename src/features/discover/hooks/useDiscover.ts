@@ -4,35 +4,52 @@ import { discoverRepository } from '../data/discoverRepository';
 import type {
   DappCategory,
   DappSite,
-  DappSortOption,
   DiscoverSection,
-  DiscoverTab,
   DiscoverToken,
   PredictCategory,
   PredictMarket,
 } from '../domain/discoverTypes';
 
+function matches(query: string, values: string[]): boolean {
+  if (query.length === 0) {
+    return true;
+  }
+
+  return values.some((value) => value.toLowerCase().includes(query));
+}
+
 export function useDiscover() {
   const [activeSection, setActiveSection] = useState<DiscoverSection>('tokens');
-  const [tokensTab, setTokensTab] = useState<DiscoverTab>('trending');
   const [searchQuery, setSearchQuery] = useState('');
   const [dappCategory, setDappCategory] = useState<DappCategory>('All');
-  const [dappSort, setDappSort] = useState<DappSortOption>('rank');
   const [predictCategory, setPredictCategory] = useState<PredictCategory>('All');
 
-  const [rawTokens, setRawTokens] = useState<DiscoverToken[]>([]);
-  const [rawDapps, setRawDapps] = useState<DappSite[]>([]);
-  const [rawPredictMarkets, setRawPredictMarkets] = useState<PredictMarket[]>([]);
+  const [trendingTokens, setTrendingTokens] = useState<DiscoverToken[]>([]);
+  const [gainerTokens, setGainerTokens] = useState<DiscoverToken[]>([]);
+  const [volumeTokens, setVolumeTokens] = useState<DiscoverToken[]>([]);
+  const [newTokens, setNewTokens] = useState<DiscoverToken[]>([]);
+  const [sites, setSites] = useState<DappSite[]>([]);
+  const [dapps, setDapps] = useState<DappSite[]>([]);
+  const [predictMarkets, setPredictMarkets] = useState<PredictMarket[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  const loadTokens = useCallback(async (tab: DiscoverTab) => {
+  const loadTokensHome = useCallback(async () => {
     setIsLoading(true);
 
     try {
-      setRawTokens(await discoverRepository.fetchDiscoverTokens(tab));
-    } catch (err: unknown) {
-      console.warn('[useDiscover] Failed to load tokens:', err instanceof Error ? err.message : String(err));
-      setRawTokens([]);
+      const [trending, gainers, volume, fresh, explore] = await Promise.allSettled([
+        discoverRepository.fetchDiscoverTokens('trending'),
+        discoverRepository.fetchDiscoverTokens('top_gainers'),
+        discoverRepository.fetchDiscoverTokens('volume'),
+        discoverRepository.fetchDiscoverTokens('new'),
+        discoverRepository.fetchExploreDapps('All'),
+      ]);
+
+      setTrendingTokens(trending.status === 'fulfilled' ? trending.value : []);
+      setGainerTokens(gainers.status === 'fulfilled' ? gainers.value : []);
+      setVolumeTokens(volume.status === 'fulfilled' ? volume.value : []);
+      setNewTokens(fresh.status === 'fulfilled' ? fresh.value : []);
+      setSites(explore.status === 'fulfilled' ? explore.value : []);
     } finally {
       setIsLoading(false);
     }
@@ -42,10 +59,10 @@ export function useDiscover() {
     setIsLoading(true);
 
     try {
-      setRawDapps(await discoverRepository.fetchExploreDapps(category));
-    } catch (err: unknown) {
-      console.warn('[useDiscover] Failed to load explore feed:', err instanceof Error ? err.message : String(err));
-      setRawDapps([]);
+      setDapps(await discoverRepository.fetchExploreDapps(category));
+    } catch (cause: unknown) {
+      console.warn('[useDiscover] Failed to load explore feed:', cause);
+      setDapps([]);
     } finally {
       setIsLoading(false);
     }
@@ -55,10 +72,10 @@ export function useDiscover() {
     setIsLoading(true);
 
     try {
-      setRawPredictMarkets(await discoverRepository.fetchPredictionMarkets(category));
-    } catch (err: unknown) {
-      console.warn('[useDiscover] Failed to load prediction markets:', err instanceof Error ? err.message : String(err));
-      setRawPredictMarkets([]);
+      setPredictMarkets(await discoverRepository.fetchPredictionMarkets(category));
+    } catch (cause: unknown) {
+      console.warn('[useDiscover] Failed to load prediction markets:', cause);
+      setPredictMarkets([]);
     } finally {
       setIsLoading(false);
     }
@@ -66,9 +83,9 @@ export function useDiscover() {
 
   useEffect(() => {
     if (activeSection === 'tokens') {
-      void loadTokens(tokensTab);
+      void loadTokensHome();
     }
-  }, [activeSection, tokensTab, loadTokens]);
+  }, [activeSection, loadTokensHome]);
 
   useEffect(() => {
     if (activeSection === 'dapps') {
@@ -82,90 +99,81 @@ export function useDiscover() {
     }
   }, [activeSection, predictCategory, loadPredictMarkets]);
 
-  const tokens = useMemo<DiscoverToken[]>(() => {
-    const query = searchQuery.trim().toLowerCase();
+  const query = searchQuery.trim().toLowerCase();
 
-    if (!query) {
-      return rawTokens;
-    }
+  const filteredTrending = useMemo(
+    () => trendingTokens.filter((token) => matches(query, [token.name, token.ticker])),
+    [trendingTokens, query]
+  );
 
-    return rawTokens.filter(
-      (token) => token.name.toLowerCase().includes(query) || token.ticker.toLowerCase().includes(query),
+  const filteredGainers = useMemo(
+    () => gainerTokens.filter((token) => matches(query, [token.name, token.ticker])),
+    [gainerTokens, query]
+  );
+
+  const filteredVolume = useMemo(
+    () => volumeTokens.filter((token) => matches(query, [token.name, token.ticker])),
+    [volumeTokens, query]
+  );
+
+  const filteredNew = useMemo(
+    () => newTokens.filter((token) => matches(query, [token.name, token.ticker])),
+    [newTokens, query]
+  );
+
+  const filteredSites = useMemo(
+    () => sites.filter((site) => matches(query, [site.name, site.category])),
+    [sites, query]
+  );
+
+  const filteredDapps = useMemo(() => {
+    const list = dappCategory === 'All' ? dapps : dapps.filter((item) => item.category === dappCategory);
+
+    return list.filter((site) => matches(query, [site.name, site.category]));
+  }, [dapps, dappCategory, query]);
+
+  const filteredPredictMarkets = useMemo(() => {
+    const list =
+      predictCategory === 'All'
+        ? predictMarkets
+        : predictMarkets.filter((item) => item.category === predictCategory);
+
+    return list.filter((market) =>
+      matches(query, [market.title, market.category, ...market.outcomes.map((outcome) => outcome.name)])
     );
-  }, [rawTokens, searchQuery]);
+  }, [predictMarkets, predictCategory, query]);
 
-  const dapps = useMemo<DappSite[]>(() => {
-    let list = [...rawDapps];
-
-    if (dappCategory !== 'All') {
-      list = list.filter((item) => item.category === dappCategory);
-    }
-
-    list.sort(dappSort === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => a.rank - b.rank);
-
-    const query = searchQuery.trim().toLowerCase();
-
-    if (!query) {
-      return list;
-    }
-
-    return list.filter(
-      (dapp) => dapp.name.toLowerCase().includes(query) || dapp.category.toLowerCase().includes(query),
-    );
-  }, [rawDapps, dappCategory, dappSort, searchQuery]);
-
-  const predictMarkets = useMemo<PredictMarket[]>(() => {
-    let list = [...rawPredictMarkets];
-
-    if (predictCategory !== 'All') {
-      list = list.filter((item) => item.category === predictCategory);
-    }
-
-    const query = searchQuery.trim().toLowerCase();
-
-    if (!query) {
-      return list;
-    }
-
-    return list.filter(
-      (market) =>
-        market.title.toLowerCase().includes(query) ||
-        market.category.toLowerCase().includes(query) ||
-        market.outcomes.some((outcome) => outcome.name.toLowerCase().includes(query)),
-    );
-  }, [rawPredictMarkets, predictCategory, searchQuery]);
-
-  const clearSearch = () => {
+  const clearSearch = useCallback(() => {
     setSearchQuery('');
-  };
+  }, []);
 
   const refresh = useCallback(async () => {
     if (activeSection === 'tokens') {
-      await loadTokens(tokensTab);
+      await loadTokensHome();
     } else if (activeSection === 'dapps') {
       await loadExploreDapps(dappCategory);
     } else if (activeSection === 'predict') {
       await loadPredictMarkets(predictCategory);
     }
-  }, [activeSection, tokensTab, dappCategory, predictCategory, loadTokens, loadExploreDapps, loadPredictMarkets]);
+  }, [activeSection, dappCategory, predictCategory, loadTokensHome, loadExploreDapps, loadPredictMarkets]);
 
   return {
     activeSection,
     setActiveSection,
-    tokensTab,
-    setTokensTab,
     searchQuery,
     setSearchQuery,
     clearSearch,
     dappCategory,
     setDappCategory,
-    dappSort,
-    setDappSort,
     predictCategory,
     setPredictCategory,
-    tokens,
-    dapps,
-    predictMarkets,
+    trendingTokens: filteredTrending,
+    gainerTokens: filteredGainers,
+    volumeTokens: filteredVolume,
+    newTokens: filteredNew,
+    sites: filteredSites,
+    dapps: filteredDapps,
+    predictMarkets: filteredPredictMarkets,
     isLoading,
     refresh,
   };

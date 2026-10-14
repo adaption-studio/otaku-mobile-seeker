@@ -1,188 +1,261 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useChat } from '@ai-sdk/react';
+import { generateId, getToolName, isToolUIPart } from 'ai';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { Env } from '@/config/environment';
+import { Endpoints } from '@/services/api/endpoints';
 import { createChat, getChatHistory, syncChatMessages } from '@/services/chat/chatApi';
-import { streamChat, type ChatStreamMessage, type ChatStreamPart } from '@/services/chat/chatStream';
+import { authenticatedChatFetch } from '@/services/chat/authenticatedChatFetch';
+import { ChatHistorySync } from '@/services/chat/chatHistorySync';
+import { chatDisplayText, chatMessageText } from '@/services/chat/chatProtocol';
+import { createChatTransport } from '@/services/chat/chatTransport';
 import { formatDuration } from '../domain/chatHelpers';
-import type { AttachedMedia, AttachedToken, ChatMessage } from '../domain/chatTypes';
+import { chatResponseErrorMessage } from '../domain/chatErrors';
+import type { AttachedMedia, AttachedToken, ChatMessage, ChatUIMessage, ToolCallItem } from '../domain/chatTypes';
 
-function toStreamPart(message: ChatMessage): ChatStreamPart[] {
-  const parts: ChatStreamPart[] = [{ type: 'text', text: message.content }];
-
-  if (message.attachedMedia !== undefined && message.attachedMedia.type?.startsWith('image/') === true) {
-    parts.push({
-      type: 'file',
-      mediaType: message.attachedMedia.type,
-      url: message.attachedMedia.uri,
-      filename: message.attachedMedia.name,
-    });
-  }
-
-  return parts;
-}
-
-function toStreamMessage(message: ChatMessage): ChatStreamMessage {
-  return { id: message.id, role: message.role, parts: toStreamPart(message) };
+function newConversation(chatId?: string) {
+  return {
+    sdkId: chatId ?? generateId(),
+    initialChatId: chatId,
+    history: new ChatHistorySync({ createChat, syncChatMessages }, chatId),
+  };
 }
 
 export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [conversation, setConversation] = useState(() => newConversation(chatId));
+  const conversationRef = useRef(conversation);
+  conversationRef.current = conversation;
+  const routeChatIdRef = useRef(chatId);
+  const startedAtRef = useRef(0);
+  const busyRef = useRef(false);
+  const historyLoadRef = useRef(0);
   const [isLoadingHistory, setIsLoadingHistory] = useState(chatId !== undefined);
-  const [attachedToken, setAttachedToken] = useState<AttachedToken | undefined>(initialToken);
-  const [attachedMedia, setAttachedMedia] = useState<AttachedMedia | undefined>(undefined);
-  const [activeChatId, setActiveChatId] = useState<string | undefined>(chatId);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const [historyError, setHistoryError] = useState<string>();
+  const [saveError, setSaveError] = useState<string>();
+  const [requestError, setRequestError] = useState<string>();
+  const [durations, setDurations] = useState<Record<string, string>>({});
+  const [attachedToken, setAttachedToken] = useState(initialToken);
+  const [attachedMedia, setAttachedMedia] = useState<AttachedMedia>();
+
+  const transport = useMemo(() => createChatTransport({
+    api: `${Env.apiBaseUrl}${Endpoints.ai.chat}`,
+    fetch: authenticatedChatFetch,
+  }), []);
+
+  const saveMessages = useCallback(async (session: typeof conversation, messages: ChatUIMessage[]) => {
+    try {
+      await session.history.save(messages);
+
+      if (conversationRef.current === session) setSaveError(undefined);
+    } catch (cause: unknown) {
+      console.warn('[useChatSession] History save failed:', cause instanceof Error ? cause.name : 'Unknown error');
+
+      if (conversationRef.current === session) {
+        setSaveError('Your reply is ready, but this conversation could not be saved.');
+      }
+    }
+  }, []);
+
+  const {
+    messages: sdkMessages,
+    sendMessage: sendSdkMessage,
+    setMessages,
+    status,
+    error,
+    clearError,
+    stop,
+    regenerate,
+  } = useChat<ChatUIMessage>({
+    id: conversation.sdkId,
+    transport,
+    throttle: 50,
+    onError: (cause) => {
+      console.warn('[useChatSession] Response failed:', cause.name);
+    },
+    onFinish: ({ message, messages, isAbort, isDisconnect, isError }) => {
+      if (isAbort || isDisconnect || isError) return;
+
+      if (startedAtRef.current > 0) {
+        setDurations((current) => ({
+          ...current,
+          [message.id]: formatDuration((Date.now() - startedAtRef.current) / 1000),
+        }));
+      }
+
+      // Saving is independent of stream success; never replace a completed reply.
+      void saveMessages(conversation, messages);
+    },
+  });
+
+  const isGenerating = status === 'submitted' || status === 'streaming';
 
   useEffect(() => {
-    setActiveChatId(chatId);
+    busyRef.current = isGenerating;
+  }, [isGenerating]);
 
-    if (chatId === undefined) {
-      setMessages([]);
+  useEffect(() => {
+    if (routeChatIdRef.current === chatId) return;
+    routeChatIdRef.current = chatId;
+    void stop();
+    const next = newConversation(chatId);
+    conversationRef.current = next;
+    setConversation(next);
+    setSaveError(undefined);
+    setRequestError(undefined);
+    setDurations({});
+  }, [chatId, stop]);
+
+  const loadHistory = useCallback(async () => {
+    const session = conversation;
+    const loadId = ++historyLoadRef.current;
+    setHistoryError(undefined);
+
+    if (session.initialChatId === undefined) {
       setIsLoadingHistory(false);
 
       return;
     }
 
-    let isMounted = true;
     setIsLoadingHistory(true);
 
-    getChatHistory(chatId)
-      .then((history) => {
-        if (!isMounted) return;
+    try {
+      const history = await getChatHistory(session.initialChatId);
 
-        setMessages(
-          history.messages.map((message) => ({
-            id: message.id,
-            role: message.role,
-            content: message.content,
-            createdAt: Date.parse(message.createdAt) || Date.now(),
-          })),
-        );
-      })
-      .catch((cause: unknown) => {
-        console.error('[useChatSession] Failed to load history:', cause);
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingHistory(false);
-      });
+      if (conversationRef.current !== session || historyLoadRef.current !== loadId) return;
+
+      setMessages(history.messages.map((message) => ({
+        id: message.id,
+        role: message.role,
+        parts: message.parts,
+        metadata: { createdAt: Date.parse(message.createdAt) || 0 },
+      })));
+    } catch (cause: unknown) {
+      console.warn('[useChatSession] History load failed:', cause instanceof Error ? cause.name : 'Unknown error');
+
+      if (conversationRef.current === session && historyLoadRef.current === loadId) {
+        setHistoryError('This conversation could not be loaded. Please try again.');
+      }
+    } finally {
+      if (conversationRef.current === session && historyLoadRef.current === loadId) setIsLoadingHistory(false);
+    }
+  }, [conversation, setMessages]);
+
+  useEffect(() => {
+    void loadHistory();
 
     return () => {
-      isMounted = false;
+      historyLoadRef.current += 1;
+      void stop();
     };
-  }, [chatId]);
-
-  const removeAttachedToken = useCallback(() => setAttachedToken(undefined), []);
-  const removeAttachedMedia = useCallback(() => setAttachedMedia(undefined), []);
+  }, [loadHistory, stop]);
 
   const resetChat = useCallback(() => {
-    abortControllerRef.current?.abort();
-    setMessages([]);
+    void stop();
+    const next = newConversation();
+    conversationRef.current = next;
+    setConversation(next);
     setAttachedToken(undefined);
     setAttachedMedia(undefined);
-    setIsGenerating(false);
-  }, []);
+    setHistoryError(undefined);
+    setSaveError(undefined);
+    setRequestError(undefined);
+    setDurations({});
+    busyRef.current = false;
+  }, [stop]);
 
-  const sendMessage = useCallback(
-    async (text: string, media?: AttachedMedia, token?: AttachedToken) => {
-      if (!text && !media && !token) return;
+  const sendMessage = useCallback(async (text: string, media?: AttachedMedia, token?: AttachedToken) => {
+    if (busyRef.current || isLoadingHistory || historyError || (!text.trim() && !media && !token)) return;
 
-      const userMsgId = `user-${Date.now()}`;
-      const assistantMsgId = `assistant-${Date.now()}`;
-      const startTime = Date.now();
+    if (media && !media.dataUrl) {
+      setRequestError('Please attach the image again before sending.');
 
-      const userMessage: ChatMessage = {
-        id: userMsgId,
-        role: 'user',
-        content: text,
-        createdAt: startTime,
-        attachedMedia: media,
-        attachedToken: token,
-      };
+      return;
+    }
 
-      const assistantPlaceholder: ChatMessage = {
-        id: assistantMsgId,
-        role: 'assistant',
-        content: '',
-        createdAt: Date.now(),
-        isStreaming: true,
-      };
+    const prompt = text.trim() || (media ? 'Describe this image.' : 'Tell me about this token.');
 
-      const context = [...messages, userMessage];
+    const content = token ? `${prompt}\n\n[CONTEXT:${JSON.stringify({
+      address: token.address, symbol: token.symbol, name: token.name,
+    })}]` : prompt;
 
-      setMessages([...context, assistantPlaceholder]);
-      setAttachedToken(undefined);
-      setAttachedMedia(undefined);
-      setIsGenerating(true);
+    const parts: ChatUIMessage['parts'] = [{ type: 'text', text: content }];
 
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
+    if (media?.dataUrl) parts.push({
+      type: 'file', mediaType: media.type ?? 'image/jpeg', url: media.dataUrl, filename: media.name,
+    });
 
-      try {
-        const accumulated = await streamChat({
-          messages: context.map(toStreamMessage),
-          signal: controller.signal,
-          callbacks: {
-            onTextDelta: (delta) => {
-              setMessages((prev) =>
-                prev.map((msg) => (msg.id === assistantMsgId ? { ...msg, content: msg.content + delta } : msg)),
-              );
-            },
-          },
-        });
+    clearError();
+    setRequestError(undefined);
+    setAttachedToken(undefined);
+    setAttachedMedia(undefined);
+    startedAtRef.current = Date.now();
+    busyRef.current = true;
+    const session = conversation;
 
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantMsgId
-              ? {
-                  ...msg,
-                  content: msg.content || accumulated,
-                  isStreaming: false,
-                  duration: formatDuration((Date.now() - startTime) / 1000),
-                }
-              : msg,
-          ),
-        );
+    try {
+      await sendSdkMessage({
+        parts,
+        metadata: {
+          createdAt: startedAtRef.current,
+          attachedMedia: media ? { ...media, dataUrl: undefined } : undefined,
+          attachedToken: token,
+        },
+      });
+    } finally {
+      if (conversationRef.current === session) busyRef.current = false;
+    }
+  }, [clearError, sendSdkMessage, isLoadingHistory, historyError, conversation]);
 
-        let sessionId = activeChatId;
+  const retryResponse = useCallback(async () => {
+    if (busyRef.current) return;
+    clearError();
+    startedAtRef.current = Date.now();
+    busyRef.current = true;
+    const session = conversation;
 
-        if (sessionId === undefined) {
-          const chat = await createChat(userMessage.content.slice(0, 60));
+    try {
+      await regenerate();
+    } finally {
+      if (conversationRef.current === session) busyRef.current = false;
+    }
+  }, [clearError, regenerate, conversation]);
 
-          sessionId = chat.id;
-          setActiveChatId(sessionId);
-        }
+  const messages = useMemo((): ChatMessage[] => sdkMessages.map((message, index) => {
+    const streaming = isGenerating && index === sdkMessages.length - 1 && message.role === 'assistant';
+    const rawText = chatMessageText(message);
 
-        await syncChatMessages(sessionId, [
-          { id: userMsgId, role: 'user', content: userMessage.content },
-          { id: assistantMsgId, role: 'assistant', content: accumulated },
-        ]);
-      } catch (cause: unknown) {
-        const message = cause instanceof Error ? cause.message : 'The assistant is unavailable.';
+    const tools: ToolCallItem[] = message.parts.filter(isToolUIPart).map((part) => ({
+      id: part.toolCallId,
+      toolName: getToolName(part),
+      status: part.state === 'output-available' ? 'success'
+        : part.state === 'output-error' || part.state === 'output-denied' ? 'failed' : 'calling',
+    }));
 
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantMsgId ? { ...msg, content: `⚠️ ${message}`, isStreaming: false } : msg,
-          ),
-        );
-      } finally {
-        setIsGenerating(false);
-      }
-    },
-    [messages, activeChatId],
-  );
+    return {
+      id: message.id,
+      role: message.role,
+      content: message.role === 'assistant' ? chatDisplayText(rawText) : rawText.split('\n\n[CONTEXT:')[0],
+      createdAt: message.metadata?.createdAt ?? 0,
+      attachedMedia: message.metadata?.attachedMedia,
+      attachedToken: message.metadata?.attachedToken,
+      tools,
+      tasksCount: tools.length ? `${tools.length} ${tools.length === 1 ? 'task' : 'tasks'}` : undefined,
+      duration: durations[message.id],
+      isStreaming: streaming,
+    };
+  }), [sdkMessages, isGenerating, durations]);
 
   return {
-    messages,
-    isGenerating,
-    isLoadingHistory,
-    chatId: activeChatId,
-    sendMessage,
-    resetChat,
-    attachedToken,
-    setAttachedToken,
-    removeAttachedToken,
-    attachedMedia,
-    setAttachedMedia,
-    removeAttachedMedia,
+    messages, isGenerating, isLoadingHistory, historyError, saveError,
+    error: error ? chatResponseErrorMessage(error) : requestError,
+    canRetryResponse: Boolean(error),
+    chatId: conversation.history.chatId,
+    sendMessage, resetChat, retryResponse, retryHistory: loadHistory,
+    retrySave: () => saveMessages(conversation, []),
+    stopResponse: stop,
+    attachedToken, setAttachedToken,
+    removeAttachedToken: () => setAttachedToken(undefined),
+    attachedMedia, setAttachedMedia,
+    removeAttachedMedia: () => setAttachedMedia(undefined),
   };
 }

@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { memo } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppSquircle } from '@/design/components/AppSquircle';
@@ -9,6 +9,8 @@ import { Fonts } from '@/design/foundations/fonts';
 import type { PortfolioSummary } from '@/features/portfolio/domain/portfolioTypes';
 
 const COPY_ICON = require('@/assets/home-screen/copy.svg');
+
+const CHECK_ICON = require('@/assets/swap-send-screen/check.svg');
 
 const HISTORY_ICON = require('@/assets/home-screen/history.svg');
 
@@ -23,6 +25,28 @@ export const PortfolioHeader = memo(function PortfolioHeader({
   onCopyAddress,
   onPressHistory,
 }: PortfolioHeaderProps) {
+  const [isCopied, setIsCopied] = useState(false);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current) {
+        clearTimeout(resetTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyAddress = useCallback(() => {
+    onCopyAddress();
+    setIsCopied(true);
+
+    if (resetTimerRef.current) {
+      clearTimeout(resetTimerRef.current);
+    }
+
+    resetTimerRef.current = setTimeout(() => setIsCopied(false), 2000);
+  }, [onCopyAddress]);
+
   return (
     <View style={styles.container}>
       <View style={styles.leftGroup}>
@@ -53,7 +77,7 @@ export const PortfolioHeader = memo(function PortfolioHeader({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Copy wallet address"
-          onPress={onCopyAddress}
+          onPress={handleCopyAddress}
           style={({ pressed }) => pressed && styles.pressed}>
           <AppSquircle
             borderRadius={16}
@@ -63,7 +87,7 @@ export const PortfolioHeader = memo(function PortfolioHeader({
             borderColor="rgba(255, 255, 255, 0.05)"
             style={styles.iconButton}>
             <Image
-              source={COPY_ICON}
+              source={isCopied ? CHECK_ICON : COPY_ICON}
               style={styles.icon}
               contentFit="contain"
             />

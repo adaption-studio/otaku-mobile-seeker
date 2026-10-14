@@ -26,24 +26,28 @@ configureNotificationHandler();
 
 export default function RootLayout() {
   const isOnboarded = useOnboardingCompleted();
-  const { isAuthenticated, signIn } = useSession();
+  const { isAuthenticated, isReady, signIn } = useSession();
   const sessionAttemptedRef = useRef(false);
   const [appReady, setAppReady] = useState(false);
 
   useEffect(() => {
     // Register/sign-in the wallet with the backend once onboarded. The backend
     // mints the user's username/display profile, which the home header reads.
-    if (!isOnboarded || isAuthenticated || sessionAttemptedRef.current) {
+    // Wait for the persisted session to load first, so a returning user with a
+    // valid session is NOT re-registered (and the cached profile is reused).
+    if (!isReady || !isOnboarded || isAuthenticated || sessionAttemptedRef.current) {
       return;
     }
 
     sessionAttemptedRef.current = true;
 
-    void signIn().catch((cause: unknown) => {
+    // `register` is find-or-create on the backend (idempotent), so it works for
+    // both first-run and returning wallets in a single round trip.
+    void signIn({ isNewUser: true }).catch((cause: unknown) => {
       sessionAttemptedRef.current = false;
       console.warn('[RootLayout] Failed to establish wallet session:', cause);
     });
-  }, [isOnboarded, isAuthenticated, signIn]);
+  }, [isReady, isOnboarded, isAuthenticated, signIn]);
 
   useEffect(() => {
     // Safety fallback: ensure splash always dismisses within 1.5s max if onLayout didn't trigger

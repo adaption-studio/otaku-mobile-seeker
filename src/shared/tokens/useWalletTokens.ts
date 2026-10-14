@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { MOCK_SWAP_TOKENS } from '@/features/swap/data/mockSwapTokens';
 import type { SwapToken } from '@/features/swap/domain/swapTypes';
 import { fetchPortfolio, type UnifiedPortfolio } from '@/services/portfolio/portfolioApi';
 import { getSolBalance, getTokenBalances, type TokenBalance } from '@/services/solana/balance';
 import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
 
-import { GENERIC_TOKEN_ICON, metadataByMint, NATIVE_SOL_MINT, TOKEN_METADATA } from './tokenMetadata';
+import { metadataByMint, NATIVE_SOL_MINT, GENERIC_TOKEN_ICON, TOKEN_METADATA } from './tokenMetadata';
 
 export type UseWalletTokensReturn = {
   tokens: SwapToken[];
@@ -144,18 +143,27 @@ export function useWalletTokens(): UseWalletTokensReturn {
     setIsLoading(true);
 
     try {
-      const [solBalance, splBalances, portfolio] = await Promise.all([
+      // Settle independently: a failing RPC call must not discard live prices,
+      // and vice versa. Balances/prices are never fabricated.
+      const [solResult, splResult, portfolioResult] = await Promise.allSettled([
         getSolBalance(address),
         getTokenBalances(address),
-        fetchPortfolio().catch(() => null),
+        fetchPortfolio(),
       ]);
 
-      const prices = portfolio === null ? new Map<string, number>() : buildPriceMap(portfolio);
+      const solBalance = solResult.status === 'fulfilled' ? solResult.value : 0;
+      const splBalances = splResult.status === 'fulfilled' ? splResult.value : [];
+
+      const prices =
+        portfolioResult.status === 'fulfilled'
+          ? buildPriceMap(portfolioResult.value)
+          : new Map<string, number>();
 
       setTokens(buildTokens(solBalance, splBalances, prices));
     } catch (cause: unknown) {
-      console.warn('[useWalletTokens] Falling back to default tokens:', cause);
-      setTokens(MOCK_SWAP_TOKENS);
+      // Last resort: real metadata with zero balances (never mock values).
+      console.warn('[useWalletTokens] Using metadata defaults:', cause);
+      setTokens(defaultTokens());
     } finally {
       setIsLoading(false);
     }

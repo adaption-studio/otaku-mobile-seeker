@@ -126,8 +126,8 @@ export const SendScreen = memo(function SendScreen({
         visible={isPickerOpen}
         onClose={closePicker}
         onSelectToken={setToken}
-        selectedTokenId={token.id}
         tokens={tokens}
+        mode="input"
       />
     </AppScreen>
   );

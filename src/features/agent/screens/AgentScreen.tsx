@@ -4,6 +4,10 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
+import { AppListSkeleton } from '@/design/components/AppListSkeleton';
+import { AppText } from '@/design/components/AppText';
+import { palette } from '@/design/foundations/colors';
+import { Fonts } from '@/design/foundations/fonts';
 import { useSafeRouter } from '@/shared/hooks/useSafeRouter';
 import { AgentCard } from '../components/AgentCard';
 import { AgentFloaters } from '../components/AgentFloaters';
@@ -28,6 +32,8 @@ export function AgentScreen() {
     toggleSearch,
     togglePinChat,
     deleteChat,
+    isLoading,
+    error,
   } = useAgentScreen();
 
   const router = useSafeRouter();
@@ -86,6 +92,42 @@ export function AgentScreen() {
     [],
   );
 
+  const renderAgentsEmpty = useCallback(
+    () => {
+      if (isLoading) {
+        return <AppListSkeleton rows={4} rowHeight={140} />;
+      }
+
+      return (
+        <View style={styles.emptyState}>
+          <AppText style={styles.emptyTitle}>
+            {error !== null ? 'Could not load agents' : 'No agents yet'}
+          </AppText>
+          <AppText style={styles.emptySubtitle}>
+            {error ?? 'Tap + to create your first trading agent.'}
+          </AppText>
+        </View>
+      );
+    },
+    [isLoading, error],
+  );
+
+  const renderChatsEmpty = useCallback(
+    () => {
+      if (isLoading) {
+        return <AppListSkeleton rows={6} rowHeight={64} />;
+      }
+
+      return (
+        <View style={styles.emptyState}>
+          <AppText style={styles.emptyTitle}>No chats yet</AppText>
+          <AppText style={styles.emptySubtitle}>Start a new chat with Otaku AI.</AppText>
+        </View>
+      );
+    },
+    [isLoading],
+  );
+
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top }]}>
       {/* Top Header: Tab Switcher & Right Action Button */}
@@ -111,6 +153,7 @@ export function AgentScreen() {
             estimatedItemSize={153}
             recycleItems={true}
             ItemSeparatorComponent={renderAgentSeparator}
+            ListEmptyComponent={renderAgentsEmpty}
             contentContainerStyle={styles.agentsListContent}
             showsVerticalScrollIndicator={false}
           />
@@ -126,6 +169,7 @@ export function AgentScreen() {
             estimatedItemSize={75}
             recycleItems={true}
             ItemSeparatorComponent={renderChatSeparator}
+            ListEmptyComponent={renderChatsEmpty}
             contentContainerStyle={styles.chatsListContent}
             showsVerticalScrollIndicator={false}
           />
@@ -167,5 +211,22 @@ const styles = StyleSheet.create({
   },
   chatSeparator: {
     height: 8,
+  },
+  emptyState: {
+    paddingTop: 64,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: {
+    color: palette.white,
+    fontFamily: Fonts.displayMedium,
+    fontSize: 16,
+  },
+  emptySubtitle: {
+    color: 'rgba(255, 255, 255, 0.40)',
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    textAlign: 'center',
+    paddingHorizontal: 32,
   },
 });

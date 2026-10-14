@@ -8,6 +8,7 @@ import {
   type AssistantQueryPayload,
 } from '@/services/assistant/voiceAssistant';
 import { streamChat, type ChatStreamMessage, type ChatStreamPart } from '@/services/chat/chatStream';
+import { chatDisplayText } from '@/services/chat/chatProtocol';
 
 function toParts(query: string, attachments: AssistantAttachment[]): ChatStreamPart[] {
   const parts: ChatStreamPart[] = [{ type: 'text', text: query }];
@@ -64,15 +65,23 @@ export function useAssistantOverlay() {
       { id: `assistant-user-${Date.now()}`, role: 'user', parts: toParts(trimmed, []) },
     ];
 
+    let accumulated = '';
+
     streamChat({
       messages,
       signal: controller.signal,
-      callbacks: { onTextDelta: (delta) => setResponseText((prev) => prev + delta) },
+      callbacks: { onTextDelta: (delta) => {
+        if (abortControllerRef.current !== controller) return;
+        accumulated += delta;
+        setResponseText(chatDisplayText(accumulated));
+      } },
     })
-      .then((finalText) => setResponseText((prev) => (prev.length > 0 ? prev : finalText)))
+      .then((finalText) => {
+        if (abortControllerRef.current === controller) setResponseText(chatDisplayText(finalText));
+      })
       .catch((cause: unknown) => {
-        if (controller.signal.aborted) return;
-        console.error('[useAssistantOverlay] Assistant stream failed:', cause);
+        if (controller.signal.aborted || abortControllerRef.current !== controller) return;
+        console.error('[useAssistantOverlay] Assistant stream failed:', cause instanceof Error ? cause.name : 'Unknown error');
         setResponseText(cause instanceof Error ? `⚠️ ${cause.message}` : '⚠️ The assistant is unavailable.');
       })
       .finally(() => {
@@ -99,16 +108,20 @@ export function useAssistantOverlay() {
         signal: controller.signal,
         callbacks: {
           onTextDelta: (delta) => {
+            if (abortControllerRef.current !== controller) return;
+
             accumulated += delta;
-            void VoiceAssistantService.updateAssistantResponse(accumulated, false);
+            void VoiceAssistantService.updateAssistantResponse(chatDisplayText(accumulated), false);
           },
         },
       });
 
-      await VoiceAssistantService.updateAssistantResponse(accumulated.length > 0 ? accumulated : 'No response.', true);
+      if (abortControllerRef.current === controller) {
+        await VoiceAssistantService.updateAssistantResponse(accumulated.length > 0 ? chatDisplayText(accumulated) : 'No response.', true);
+      }
     } catch (cause: unknown) {
-      if (!controller.signal.aborted) {
-        console.error('[useAssistantOverlay] Native assistant query failed:', cause);
+      if (!controller.signal.aborted && abortControllerRef.current === controller) {
+        console.error('[useAssistantOverlay] Native assistant query failed:', cause instanceof Error ? cause.name : 'Unknown error');
         await VoiceAssistantService.updateAssistantResponse(
           cause instanceof Error ? `⚠️ ${cause.message}` : '⚠️ The assistant is unavailable.',
           true,
@@ -117,9 +130,8 @@ export function useAssistantOverlay() {
     } finally {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
+        await VoiceAssistantService.setAssistantThinking(false);
       }
-
-      await VoiceAssistantService.setAssistantThinking(false);
     }
   }, []);
 

@@ -1,5 +1,4 @@
 import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import { memo, useCallback, useState } from 'react';
 import {
   Keyboard,
@@ -10,6 +9,9 @@ import {
 } from 'react-native';
 
 import { Fonts } from '@/design/foundations/fonts';
+import { Spacing } from '@/design/foundations/spacing';
+import { AppText } from '@/design/components/AppText';
+import { pickChatImage } from '@/services/chat/chatAttachments';
 import type { AttachedMedia, AttachedToken } from '../domain/chatTypes';
 import { ChatAttachedMediaCard } from './ChatAttachedMediaCard';
 import { ChatAttachedTokenCard } from './ChatAttachedTokenCard';
@@ -26,6 +28,7 @@ interface ChatInputBarProps {
   onRemoveMedia?: () => void;
   onAttachMedia?: (media: AttachedMedia) => void;
   disabled?: boolean;
+  onStop?: () => void;
 }
 
 export const ChatInputBar = memo(function ChatInputBar({
@@ -36,36 +39,28 @@ export const ChatInputBar = memo(function ChatInputBar({
   onRemoveMedia,
   onAttachMedia,
   disabled = false,
+  onStop,
 }: ChatInputBarProps) {
   const [text, setText] = useState('');
+  const [attachmentError, setAttachmentError] = useState<string>();
 
   const handlePickImage = useCallback(async () => {
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: false,
-        quality: 0.8,
-      });
+      setAttachmentError(undefined);
+      const media = await pickChatImage();
 
-      if (!result.canceled && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const filename = asset.fileName ?? 'Image';
-        onAttachMedia?.({
-          uri: asset.uri,
-          name: filename,
-          type: asset.mimeType ?? 'image/jpeg',
-          size: asset.fileSize,
-        });
-      }
+      if (media) onAttachMedia?.(media);
     } catch (err: unknown) {
       console.warn(
         '[ChatInputBar] Image picker error:',
         err instanceof Error ? err.message : String(err)
       );
+      setAttachmentError('This image could not be attached. Please try again.');
     }
   }, [onAttachMedia]);
 
   const handleSend = useCallback(() => {
+    if (disabled) return;
     const trimmed = text.trim();
 
     if (!trimmed && !attachedMedia && !attachedToken) return;
@@ -73,10 +68,11 @@ export const ChatInputBar = memo(function ChatInputBar({
     onSend(trimmed, attachedMedia, attachedToken);
     setText('');
     Keyboard.dismiss();
-  }, [text, attachedMedia, attachedToken, onSend]);
+  }, [text, attachedMedia, attachedToken, onSend, disabled]);
 
   return (
     <View style={styles.container}>
+      {attachmentError ? <AppText color="danger" variant="caption">{attachmentError}</AppText> : null}
       {/* Attached Token Pill (Figma node 457:649) */}
       {attachedToken && onRemoveToken ? (
         <ChatAttachedTokenCard token={attachedToken} onDismiss={onRemoveToken} />
@@ -107,13 +103,18 @@ export const ChatInputBar = memo(function ChatInputBar({
           accessibilityRole="button"
           accessibilityLabel="Add file or image"
           onPress={handlePickImage}
+          disabled={disabled}
           style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
         >
           <Image source={ADD_ICON} style={styles.addIcon} contentFit="contain" />
         </Pressable>
 
         {/* Send Button */}
-        <Pressable
+        {onStop ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Stop response" onPress={onStop} style={styles.stopButton}>
+            <AppText variant="label">Stop</AppText>
+          </Pressable>
+        ) : <Pressable
           accessibilityRole="button"
           accessibilityLabel="Send message"
           onPress={handleSend}
@@ -125,7 +126,7 @@ export const ChatInputBar = memo(function ChatInputBar({
           ]}
         >
           <Image source={SEND_ICON} style={styles.sendIcon} contentFit="contain" />
-        </Pressable>
+        </Pressable>}
       </View>
     </View>
   );
@@ -173,6 +174,12 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     backgroundColor: '#FF4245',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stopButton: {
+    minHeight: Spacing.four + Spacing.three + Spacing.one,
+    minWidth: Spacing.six,
     alignItems: 'center',
     justifyContent: 'center',
   },

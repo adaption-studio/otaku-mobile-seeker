@@ -80,6 +80,13 @@ export default function AppLayout() {
         }}
       />
       <Stack.Screen
+        name="discover-more"
+        options={{
+          headerShown: false,
+          animation: 'slide_from_bottom',
+        }}
+      />
+      <Stack.Screen
         name="browser"
         options={{
           headerShown: false,

@@ -30,8 +30,9 @@ entries go at the bottom of the Changelog. Also update **Current Snapshot**,
 - **Storage:** `react-native-mmkv` behind `src/services/storage/nonSecretStorage.ts` (strictly non-secret preferences, onboarding state, cache metadata, and public wallet addresses via `walletAccountService`).
 - **Lists:** `@legendapp/list` powers 60fps virtualized token, collectible, and transaction lists on the portfolio page.
 - **Features Implemented:** Onboarding (100% decentralized BIP-39 12/24-word phrase generation and recovery phrase/private key import), Portfolio, Agent, Chatbot (with streaming & tools), Discover (Tokens, Panta Prediction Markets, dApps Explore), Prediction Market Details (native in-app details page with Skia probability charts, outcome multipliers, live chat preview, sticky bottom prediction action bar, and order execution modal), Profile, Token Details, Swap, Send, Receive, dApp Browser (backed by `@metamask/react-native-webview` with hardware acceleration and Solana Wallet Standard provider injection), and Network Architecture (floating offline squircle alert, NetInfo reachability adapter, exponential retry with jitter, and MMKV offline transaction queue with Solana blockhash expiry validation).
-- **Voice Assistant:** Native voice interaction service & DaVoice ONNX wake-word detection ("Need Help Now") bridged via `modules/native-assistant`, `src/services/assistant/davoiceAssistant.ts`, and `src/services/assistant/voiceAssistant.ts`. Seamlessly requested alongside Push Notifications in onboarding `NotificationsScreen.tsx` with dedicated Android microphone permission handling (`RECORD_AUDIO`) and MMKV persistence.
+- **Voice Assistant:** Native voice interaction service & DaVoice ONNX wake-word detection ("Need Help Now") bridged via `modules/native-assistant`, `src/services/assistant/davoiceAssistant.ts`, and `src/services/assistant/voiceAssistant.ts`. Seamlessly requested alongside Push Notifications in onboarding `NotificationsScreen.tsx` with dedicated Android microphone permission handling (`RECORD_AUDIO`) and MMKV persistence. The assistant overlay plus button opens a vertical capability menu instead of screen/camera/file attachment shortcuts.
 - **Theme:** `Colors.light` and `Colors.dark` background hex `#1A1A1A` (`palette.ink`).
+- **Loading skeletons:** `AppSkeleton` uses the old Otaku mobile app's simple Reanimated opacity pulse (`#555`, 0.3-0.7) while preserving the current layout API for list/token/loading placeholders.
 - **In-app notifications:** `src/shared/providers/NotificationProvider.tsx` +
   `src/design/components/AppToast.tsx` (mascot toast: spring-in, gesture-handler
   worklet swipe any direction or tap to dismiss, auto-dismiss; rendered in a
@@ -2343,6 +2344,80 @@ fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
 - **Must verify on device:** rebuild (`bun expo prebuild -p android` + `bun run android`); user must enable "Otaku" in **Settings → Accessibility** once. No screen-record chip; enabling an accessibility service is a powerful permission (only `canTakeScreenshot` is requested).
 
 ---
+
+### 2026-10-12 — Fix `INVALID_NONCE` during wallet registration
+- **What / Why:** the session bootstrap failed with `Invalid or expired nonce`. The auth nonce is **single-use**: `establishSession` called `verify` first, the backend consumed the nonce and returned `WALLET_NOT_FOUND`, and the fallback re-called `register` with the already-consumed nonce.
+- **How:** `authRepository.establishSession` now requests a **fresh challenge** before the register fallback; the root-layout bootstrap calls `signIn({ isNewUser: true })` (`register` is find-or-create on the backend, so one round trip works for new and returning wallets).
+- **Note:** wake word `libonnxruntime4j_jni.so not found` on the Pixel_4 emulator is an **ABI gap** — the DaVoice AAR ships `arm64-v8a` + `x86` only, not `x86_64`. Works on the arm64 Seeker; test there or on an arm64 image.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 162 passing.
+
+---
+
+### 2026-10-12 — SOL label, collectibles/agents/chats empty states + loading skeletons
+- **What / Why:** "Wrapped SOL" showed in token lists; Discover, Agent, and Chat lists rendered blank with no loading or empty state; prediction route outputs needed verification.
+- **How:**
+  - New `shared/tokens/displayName.ts` (`normalizeTokenDisplayName`) maps `"Wrapped SOL"` → `"SOL"`; used in `usePortfolio` and `discoverRepository`. Kept asset-free so data-layer unit tests don't `require()` PNGs.
+  - New `design/components/AppListSkeleton.tsx` (rows of bones).
+  - `PortfolioScreen`, `DiscoverScreen`, `AgentScreen`: added `ListEmptyComponent` that shows the skeleton while loading and a friendly empty/error message otherwise (collectibles, tokens, DApps, markets, agents, chats).
+- **Verify (prediction endpoints, dev):** list/detail/positions/quote all **200** — list returns markets with `yesPrice/noPrice`, detail includes title, positions `[]` for a fresh wallet, quote returns `quoteId/shares/avgPrice/feeUsdc/expiresAt`. Script: `scripts/probe-backend-prediction.ts`.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 162 passing.
+
+---
+
+### 2026-10-12 — Fix wallet realtime WebSocket auth (subprotocol)
+- **What / Why:** `[WalletRealtime] Socket error: error attempt 0` loop. The client sent `Authorization: Bearer` via React Native's 3rd WebSocket argument, which RN doesn't reliably forward → the server never saw it → 401 → reconnect loop. The backend documents `otaku.<jwt>` as a subprotocol "since RN WebSocket cannot always set an Authorization header".
+- **Verified:** `scripts/probe-wallet-realtime.ts` against dev — `otaku.<jwt>` subprotocol → **OPEN**, Bearer header → OPEN, no auth → ERROR.
+- **How:** `walletRealtimeClient` now connects with `new WebSocket(url, [\`otaku.${token}\`])`; removed the `WebSocketWithHeaders` cast.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 162 passing.
+
+---
+
+### 2026-10-12 — Token-row skeleton + real SOL price (no mock fallback)
+- **What / Why:** (1) the Discover token list showed a generic block skeleton; (2) the Send screen showed SOL at `$175` with a fake `1.25` balance — `useWalletTokens` fell back to `MOCK_SWAP_TOKENS` whenever the RPC/portfolio `Promise.all` rejected.
+- **Verified:** `scripts/probe-portfolio.ts` → live SOL price is **$107.26** (name "Wrapped SOL"), balances `0`.
+- **How:**
+  - New `design/components/TokenListSkeleton.tsx` (icon · name/ticker · value/mcap bones); Discover's tokens section uses it while loading.
+  - `useWalletTokens` now `Promise.allSettled`s the RPC + portfolio calls (one failure no longer discards the others) and **never fabricates** balances/prices — removed the `MOCK_SWAP_TOKENS` fallback (defaults to real metadata with zero balances).
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 162 passing.
+
+---
+
+### 2026-10-12 — Full-page token picker with search (held-only input)
+- **What / Why:** the token selector was a small modal; wanted a full page with search, and the input (pay/send) picker should list only tokens the user holds (SOL alone when nothing is held) — matching the legacy `select-token` screen.
+- **How:** rewrote `features/swap/components/TokenPickerModal.tsx` as a full-screen `Modal` (`presentationStyle="fullScreen"`) with a search field and list. Added a `mode: 'input' | 'output'` prop: `input` filters to `balance > 0` (falling back to the SOL token when nothing is held); `output` shows all tokens. Search filters by name/symbol/mint. `SwapScreen` passes `input`/`output` per picker target; `SendScreen` passes `input`. Rows mirror the portfolio `TokenListItem` design (AppSquircle icon, name+ticker, value + BAL) and the list uses `LegendList` (was `FlatList`). Header = title pill (left) + close button (right) matching `SwapHeader`; search field styled after `DiscoverSearchBar` (rounded pill, `Fonts.displayRegular` 18).
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 162 passing.
+
+---
+
+### 2026-10-12 — Home copy = receive-style; profile cached (no re-register per launch)
+- **What / Why:** the home header copy showed a toast; wanted it to copy the wallet address with the receive-style check feedback. Also the app re-registered with the backend on every cold start (re-fetching the username).
+- **How:**
+  - `PortfolioHeader` copy button now copies the wallet address and swaps to a check icon for 2s (like `ReceiveQrCard`); `usePortfolio.copyWalletAddress` no longer fires a notification toast (silent copy).
+  - Root cause of the repeated fetch: `useSession` reported `isAuthenticated: false` until the secure-store session loaded async, so the bootstrap `signIn` ran on every launch. Added `isReady` to `useSession` (true once `ensureLoaded` resolves) and gated the root bootstrap on `isReady`. The backend-assigned username was already persisted in MMKV (`profileRepository` → `walletProfile`) and is read locally via `useWalletProfile`, so it survives restarts without a fetch.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 162 passing.
+
+---
+
+### 2026-10-12 — Discover restructure: sectioned Tokens tab + "view more" page
+- **What / Why:** removed the segmented top tabs; main tabs are now **Tokens · Prediction · dApps** (plain text style, positioned **below** the search bar). The Tokens tab shows **category sections** with a "›" that opens a full-page list, matching the requested reference.
+- **How:**
+  - `DiscoverSectionTabs` restyled to text tabs (Tokens/Prediction/dApps); the old token sub-filter tabs removed.
+  - `useDiscover` now loads the Tokens home concurrently (`Promise.allSettled` over `trending`, `top_gainers`, `volume`, `new`, and `explore` dApps) and exposes filtered `trendingTokens`/`gainerTokens`/`volumeTokens`/`newTokens`/`sites`.
+  - `DiscoverScreen` renders sections via new `DiscoverSectionCard` (title + `›`): Trending Tokens, Top Gainers, Top Volume, New Tokens, Trending Sites (5 rows each; rows reuse `DiscoverTokenListItem`/`DappListItem`).
+  - New full-page route `/discover-more` (`DiscoverMoreScreen`): title pill + close + search live in the **list header** (so they scroll away), `LegendList` of the category's tokens/sites.
+- **Tests:** `bun run typecheck` 0; `bun run lint` clean; `bun test src` 173 passing.
+
+---
+
+### 2026-10-12 — Prediction odds via Panta spot prices (client-side, cached)
+- **What / Why:** some prediction cards had no title and every card showed 50/50. Per Panta's API docs, `/markets/` list rows are catalog-only and **`yesPrice`/… are `null` by design ("filled on detail")** — you must call `GET /markets/{marketId}/` for spot prices and **cache per `marketId`**. (An interim backend enrichment was added, then reverted to follow the documented design.)
+- **How:**
+  - Backend (`otaku-new-backend`): reverted — removed the `enrichPantaMarkets` helper and its use in the mobile/web list controllers (list is a verbatim proxy again).
+  - Mobile: `discoverRepository.fetchPredictionMarkets` now loads the list, then fetches the **per-market detail** (`/api/v1/prediction-markets/{id}`) for spot prices/title, merging them. A module-level cache keyed by `marketId` (60s TTL) plus bounded concurrency (5) avoids refetching per row, exactly as the docs recommend.
+- **Tests:** mobile `bun run typecheck` 0, `bun run lint` clean, `bun test src` 173 passing; backend `tsc --noEmit` 0.
+- **Docs:** https://docs.panta.market (list odss null; `Get market` for spot prices; estimate position value = `shares × side price`).
+
+---
 ### 2026-10-12 — Benchmark vs MetaMask Mobile: socket lifecycle + fresh-token auth
 - **What / Why:**
   - Ran a targeted benchmark against MetaMask Mobile (`app/core/AppStateWebSocketManager.ts`, `backend-websocket-service-init.ts`) and closed two real gaps in the realtime client.
@@ -2414,6 +2489,7 @@ fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
   re-apply on every prebuild. `~/.gradle/gradle.properties` also carries retry +
   timeout settings.
 - **New Architecture:** enabled by default on SDK 57; required by MMKV, Skia, and Lottie.
+- **Native assistant overlay:** `modules/native-assistant/android/src/main/java/finance/otaku/wallet/assistant/OtakuVoiceInteractionSession.kt` is source-controlled native module code, not generated `android/` output.
 
 ---
 
@@ -2489,6 +2565,27 @@ fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
   - Skia canvas renders 60fps smooth curves directly via GPU without bridge bottleneck.
   - Synchronous MMKV favorite reads prevent layout shifts.
   - Sub-views memoized with `React.memo` and callback handlers with `useCallback`.
+
+### 2026-10-12 — Assistant Plus Menu Overlay
+
+- **What / Why:** Removed the assistant overlay's visible `Screen`, `Camera`, and `Files` attachment shortcuts and changed the plus button to reveal a vertical capability menu matching the requested reference direction.
+- **How:** Updated `src/features/assistant/components/AssistantOverlay.tsx` with local plus-menu state, a light vertical actions panel (`Images`, `Videos`, `Music`, `Canvas`, `Guided learning`), and close-on-send/action behavior. Updated `modules/native-assistant/android/src/main/java/finance/otaku/wallet/assistant/OtakuVoiceInteractionSession.kt` to remove the native horizontal attachment row and replace the previous plus sample prompt with the same vertical menu behavior.
+- **Tests:** `bun run lint`; `bun run typecheck`.
+- **Performance:** Menu is conditionally rendered/hidden with local state only; no new I/O, global state, or render-path network work.
+
+### 2026-10-13 — Restore Old Mobile Skeleton Pulse
+
+- **What / Why:** Replaced the current app's loading skeleton implementation with the simpler skeleton behavior from the old `otaku-mobile` app so loading states visually match the previous mobile experience.
+- **How:** Reimplemented `src/design/components/AppSkeleton.tsx` with a local Reanimated opacity pulse (`withRepeat(withSequence(withTiming(...)))`) and preserved `isLoading`, `layout`, `containerStyle`, and `children` compatibility for `AppListSkeleton`, `TokenListSkeleton`, and onboarding seed phrase placeholders. Removed the now-unused `react-native-reanimated-skeleton` dependency with `bun remove`.
+- **Tests:** `bun run lint`; `bun run typecheck`.
+- **Performance:** Keeps animation on the UI thread via Reanimated shared values and removes the heavier third-party skeleton wrapper from the dependency graph.
+
+### 2026-10-13 — Remove Assistant Response Speaker Action
+
+- **What / Why:** Removed the read-aloud/speaker button from the assistant response overlay per user direction.
+- **How:** Deleted the React overlay `handleReadAloud` handler, speaker pressable, and speaker style in `src/features/assistant/components/AssistantOverlay.tsx`; removed the native `SPEAKER_PATH`, speaker button, spacer, and toast action from `modules/native-assistant/android/src/main/java/finance/otaku/wallet/assistant/OtakuVoiceInteractionSession.kt`.
+- **Tests:** `bun run lint` passed. `bun run typecheck` is currently blocked by an unrelated existing typed-route error in `src/features/discover/screens/DiscoverScreen.tsx` for `"/discover-more"`.
+- **Performance:** Removes one response-row control and native vector drawable; no runtime cost added.
 
 ## Security Invariants
 

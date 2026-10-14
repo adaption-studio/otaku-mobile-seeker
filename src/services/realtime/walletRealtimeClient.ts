@@ -11,7 +11,7 @@ import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
  * Wallet realtime WebSocket client.
  *
  * Replaces backend polling: authenticates with the wallet access token via the
- * `Authorization: Bearer` handshake header, subscribes to the user's watched
+ * `otaku.<jwt>` WebSocket subprotocol, subscribes to the user's watched
  * wallets, and reconnects with exponential backoff + jitter. The last event id
  * is persisted so missed events replay after an app restart. Emits typed wallet
  * events (`wallet.portfolio.invalidate`) to subscribers.
@@ -37,18 +37,12 @@ const RECONNECT_MAX_MS = 30_000;
 
 const HEARTBEAT_INTERVAL_MS = 25_000;
 
-type ReactNativeWebSocketOptions = { headers?: Record<string, string> };
-
 /**
- * SAFETY: React Native's WebSocket accepts a third options argument with
- * request headers (the DOM constructor has no such parameter). This assignment
- * keeps the standard call signature while allowing `Authorization: Bearer`.
+ * Auth is carried as a `otaku.<jwt>` WebSocket subprotocol rather than an
+ * `Authorization` header: React Native's WebSocket does not reliably forward
+ * the third-argument `headers` option (the backend accepts either).
  */
-const WebSocketWithHeaders: new (
-  url: string,
-  protocols?: string[],
-  options?: ReactNativeWebSocketOptions,
-) => WebSocket = WebSocket;
+const AUTH_PROTOCOL_PREFIX = 'otaku.';
 
 function realtimeUrl(lastEventId: string | null): string {
   const base = Env.apiBaseUrl.replace(/^http/, 'ws');
@@ -158,9 +152,9 @@ class WalletRealtimeClient {
     }
 
     try {
-      const socket = new WebSocketWithHeaders(realtimeUrl(this.#lastEventId), undefined, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const socket = new WebSocket(realtimeUrl(this.#lastEventId), [
+        `${AUTH_PROTOCOL_PREFIX}${token}`,
+      ]);
 
       this.#socket = socket;
 

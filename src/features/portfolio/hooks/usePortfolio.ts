@@ -13,8 +13,8 @@ import { fetchBalanceHistory } from '@/services/portfolio/balanceHistoryApi';
 import { fetchPortfolio, type UnifiedPortfolio } from '@/services/portfolio/portfolioApi';
 import { useWalletProfile } from '@/services/profile/useWalletProfile';
 import { walletRealtimeClient } from '@/services/realtime/walletRealtimeClient';
+import { normalizeTokenDisplayName } from '@/shared/tokens/displayName';
 import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
-import { useNotification } from '@/shared/providers/NotificationProvider';
 
 const DEFAULT_AVATAR: ImageSourcePropType = require('@/assets/home-screen/donkey_avatar.png');
 
@@ -30,7 +30,7 @@ export type UsePortfolioResult = {
   collectibles: CollectibleItem[];
   promoBanner: PromoBannerItem | null;
   dismissPromoBanner: () => void;
-  copyWalletAddress: () => Promise<void>;
+  copyWalletAddress: () => void;
   isRefreshing: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -41,7 +41,6 @@ export type UsePortfolioResult = {
  * `/balance-history`). Refetches on realtime wallet activity (no polling).
  */
 export function usePortfolio(): UsePortfolioResult {
-  const { showError, showSuccess } = useNotification();
   const activeAddress = useActiveWalletAddress();
   const profile = useWalletProfile();
   const [activeTab, setActiveTab] = useState<PortfolioTab>('tokens');
@@ -99,7 +98,7 @@ export function usePortfolio(): UsePortfolioResult {
     () =>
       (portfolio?.items ?? []).map((item) => ({
         id: item.mintAddress.length > 0 ? item.mintAddress : item.symbol,
-        name: item.name,
+        name: normalizeTokenDisplayName(item.name),
         ticker: `$${item.symbol.toUpperCase()}`,
         icon: { uri: item.icon },
         balanceUsd: item.numericValue,
@@ -137,21 +136,17 @@ export function usePortfolio(): UsePortfolioResult {
     // Promo banners are not currently provided by the API.
   }, []);
 
-  const copyWalletAddress = useCallback(async () => {
-    if (!activeAddress) {
-      showError('Wallet Error', 'No active wallet address found. Please initialize or unlock your wallet.');
+  const copyWalletAddress = useCallback(() => {
+    if (activeAddress === null || activeAddress.length === 0) {
+      console.warn('[usePortfolio] No active wallet address to copy.');
 
       return;
     }
 
-    try {
-      await Clipboard.setStringAsync(activeAddress);
-      showSuccess('Address Copied', 'Wallet address copied to clipboard');
-    } catch (err: unknown) {
-      console.error('[usePortfolio] Failed to copy wallet address:', err);
-      showError('Clipboard Error', 'Failed to copy address to clipboard.');
-    }
-  }, [activeAddress, showError, showSuccess]);
+    void Clipboard.setStringAsync(activeAddress).catch((cause: unknown) => {
+      console.warn('[usePortfolio] Failed to copy wallet address:', cause);
+    });
+  }, [activeAddress]);
 
   const refresh = useCallback(async () => {
     await load({ noCache: true });

@@ -1,6 +1,7 @@
 import { apiClient } from '@/services/api/apiClient';
 import { Endpoints } from '@/services/api/endpoints';
 import { ignoreResponse, parseJsonBody } from '@/services/api/json';
+import { normalizeTokenDisplayName } from '@/shared/tokens/displayName';
 import type {
   DappCategory,
   DappSite,
@@ -97,7 +98,9 @@ export const discoverRepository = {
       return [];
     }
 
-    return items.map(mapPantaMarketToPredict);
+    const enriched = await enrichWithSpotPrices(items);
+
+    return enriched.map(mapPantaMarketToPredict);
   },
 
   async recordDappVisit(dappId?: string, url?: string): Promise<void> {
@@ -190,6 +193,86 @@ interface PantaMarketsEnvelope {
   };
 }
 
+interface PantaMarketDetailEnvelope {
+  success?: boolean;
+  data?: PantaMarketDto;
+}
+
+/**
+ * Per Panta's API, list rows carry catalog data only — odds (`yesPrice`/…)
+ * are `null` on the list and filled on the per-market detail (spot prices).
+ * Fetch the detail per distinct `marketId` (cached) and merge it in.
+ */
+const PANTA_DETAIL_TTL_MS = 60_000;
+
+const PANTA_DETAIL_CONCURRENCY = 5;
+
+const pantaDetailCache = new Map<string, { data: PantaMarketDto; expiresAt: number }>();
+
+async function fetchPantaMarketDetail(marketId: string): Promise<PantaMarketDto | null> {
+  const cached = pantaDetailCache.get(marketId);
+
+  if (cached !== undefined && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  try {
+    const envelope = await apiClient.request<PantaMarketDetailEnvelope, undefined>({
+      method: 'GET',
+      path: `${Endpoints.prediction.markets}/${encodeURIComponent(marketId)}`,
+      auth: true,
+      parse: parseJsonBody<PantaMarketDetailEnvelope>,
+    });
+
+    const data = envelope.data;
+
+    if (data === undefined) {
+      return null;
+    }
+
+    pantaDetailCache.set(marketId, { data, expiresAt: Date.now() + PANTA_DETAIL_TTL_MS });
+
+    return data;
+  } catch (cause: unknown) {
+    console.warn('[discoverRepository] Failed to load market detail:', cause);
+
+    return null;
+  }
+}
+
+function mergePantaSpot(item: PantaMarketDto, detail: PantaMarketDto): PantaMarketDto {
+  return {
+    ...item,
+    title: item.title.trim().length > 0 ? item.title : detail.title,
+    yesPrice: item.yesPrice ?? detail.yesPrice,
+    noPrice: item.noPrice ?? detail.noPrice,
+    primaryYesPrice: item.primaryYesPrice ?? detail.primaryYesPrice,
+    primaryNoPrice: item.primaryNoPrice ?? detail.primaryNoPrice,
+    secondaryYesPrice: item.secondaryYesPrice ?? detail.secondaryYesPrice,
+    secondaryNoPrice: item.secondaryNoPrice ?? detail.secondaryNoPrice,
+  };
+}
+
+async function enrichWithSpotPrices(items: PantaMarketDto[]): Promise<PantaMarketDto[]> {
+  const enriched: PantaMarketDto[] = [];
+
+  for (let index = 0; index < items.length; index += PANTA_DETAIL_CONCURRENCY) {
+    const batch = items.slice(index, index + PANTA_DETAIL_CONCURRENCY);
+
+    const merged = await Promise.all(
+      batch.map(async (item) => {
+        const detail = await fetchPantaMarketDetail(item.marketId);
+
+        return detail === null ? item : mergePantaSpot(item, detail);
+      })
+    );
+
+    enriched.push(...merged);
+  }
+
+  return enriched;
+}
+
 function toNumber(value: number | string | null | undefined, fallback = 0): number {
   if (value === null || value === undefined) {
     return fallback;
@@ -264,7 +347,7 @@ function formatPantaDate(timestamp?: number | string): string {
 function mapMarketTokenToDiscover(item: MarketTokenDto): DiscoverToken {
   return {
     id: item.mint,
-    name: item.name,
+    name: normalizeTokenDisplayName(item.name),
     ticker: `$${item.symbol.toUpperCase()}`,
     icon: item.icon.length > 0 ? { uri: item.icon } : GENERIC_TOKEN_ICON,
     priceUsd: toNumber(item.price),

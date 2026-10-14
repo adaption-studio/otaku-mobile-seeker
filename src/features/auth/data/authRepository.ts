@@ -47,17 +47,24 @@ export const authRepository = {
       throw new Error('[AuthRepository] The wallet must be unlocked to authenticate.');
     }
 
-    const challenge = await authApi.requestChallenge(publicKey);
-    const signature = await signAuthChallenge(challenge.message);
-    const proof = { publicKey, signature, nonce: challenge.nonce };
+    const requestProof = async () => {
+      const challenge = await authApi.requestChallenge(publicKey);
+      const signature = await signAuthChallenge(challenge.message);
 
+      return { publicKey, signature, nonce: challenge.nonce };
+    };
+
+    let proof = await requestProof();
     let result: AuthResult;
 
     try {
       result = isNewUser ? await authApi.registerWallet(proof) : await authApi.verifySignature(proof);
     } catch (cause: unknown) {
-      // A returning wallet that the server has never seen is registered instead.
+      // A returning wallet the server has never seen is registered instead.
+      // The verify above consumed the single-use nonce, so a fresh challenge is
+      // required before registering (reusing it yields INVALID_NONCE).
       if (!isNewUser && cause instanceof ApiError && cause.serverCode === WALLET_NOT_FOUND) {
+        proof = await requestProof();
         result = await authApi.registerWallet(proof);
       } else {
         throw cause;

@@ -126,8 +126,8 @@ export const SwapScreen = memo(function SwapScreen({
         visible={pickerTarget !== null}
         onClose={closePicker}
         onSelectToken={selectToken}
-        selectedTokenId={pickerTarget === 'input' ? inputToken.id : outputToken.id}
         tokens={tokens}
+        mode={pickerTarget === 'input' ? 'input' : 'output'}
       />
     </AppScreen>
   );

@@ -39,6 +39,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
   } = useAssistantOverlay();
 
   const [inputVal, setInputVal] = useState('');
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
 
   const handleSend = useCallback(() => {
     const text = inputVal.trim();
@@ -48,8 +49,18 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     }
 
     setInputVal('');
+    setIsActionMenuOpen(false);
     submitPrompt(text);
   }, [inputVal, submitPrompt]);
+
+  const toggleActionMenu = useCallback(() => {
+    setIsActionMenuOpen((current) => !current);
+  }, []);
+
+  const handleMenuAction = useCallback((label: string) => {
+    setIsActionMenuOpen(false);
+    ToastAndroid.show(`${label} coming soon`, ToastAndroid.SHORT);
+  }, []);
 
   const handleOpenSendAsset = useCallback(() => {
     closeAssistant();
@@ -70,10 +81,6 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
       type === 'up' ? 'Thanks for the feedback!' : 'Feedback recorded',
       ToastAndroid.SHORT
     );
-  }, []);
-
-  const handleReadAloud = useCallback(() => {
-    ToastAndroid.show('Reading response aloud...', ToastAndroid.SHORT);
   }, []);
 
   if (!isOpen) {
@@ -191,16 +198,6 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                       />
                     </Pressable>
 
-                    <View style={styles.spacer} />
-
-                    <Pressable
-                      accessibilityLabel="Read aloud"
-                      accessibilityRole="button"
-                      onPress={handleReadAloud}
-                      style={styles.speakerBtn}
-                    >
-                      <Ionicons color="#FFFFFF" name="volume-high-outline" size={18} />
-                    </Pressable>
                   </View>
                 </View>
               ) : (
@@ -222,6 +219,75 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
             {/* Drag Handle Bar */}
             <View style={styles.handleBar} />
 
+            {isActionMenuOpen ? (
+              <View style={styles.actionMenuOverlay}>
+                <Pressable
+                  accessibilityLabel="Create images"
+                  accessibilityRole="button"
+                  onPress={() => handleMenuAction('Images')}
+                  style={styles.actionMenuItem}
+                >
+                  <Ionicons color="#17191C" name="images-outline" size={28} />
+                  <View style={styles.actionMenuCopy}>
+                    <AppText style={styles.actionMenuTitle}>Images</AppText>
+                    <AppText style={styles.actionMenuSubtitle}>Create and edit</AppText>
+                  </View>
+                </Pressable>
+
+                <Pressable
+                  accessibilityLabel="Create videos"
+                  accessibilityRole="button"
+                  onPress={() => handleMenuAction('Videos')}
+                  style={styles.actionMenuItem}
+                >
+                  <Ionicons color="#17191C" name="videocam-outline" size={28} />
+                  <View style={styles.actionMenuCopy}>
+                    <AppText style={styles.actionMenuTitle}>Videos</AppText>
+                    <AppText style={styles.actionMenuSubtitle}>Bring ideas to life</AppText>
+                  </View>
+                </Pressable>
+
+                <Pressable
+                  accessibilityLabel="Create music"
+                  accessibilityRole="button"
+                  onPress={() => handleMenuAction('Music')}
+                  style={styles.actionMenuItem}
+                >
+                  <Ionicons color="#17191C" name="musical-notes-outline" size={28} />
+                  <View style={styles.actionMenuCopy}>
+                    <AppText style={styles.actionMenuTitle}>Music</AppText>
+                    <AppText style={styles.actionMenuSubtitle}>Make audio tracks</AppText>
+                  </View>
+                </Pressable>
+
+                <Pressable
+                  accessibilityLabel="Open canvas"
+                  accessibilityRole="button"
+                  onPress={() => handleMenuAction('Canvas')}
+                  style={styles.actionMenuItem}
+                >
+                  <Ionicons color="#17191C" name="documents-outline" size={28} />
+                  <View style={styles.actionMenuCopy}>
+                    <AppText style={styles.actionMenuTitle}>Canvas</AppText>
+                    <AppText style={styles.actionMenuSubtitle}>Code, write, or make slides</AppText>
+                  </View>
+                </Pressable>
+
+                <Pressable
+                  accessibilityLabel="Start guided learning"
+                  accessibilityRole="button"
+                  onPress={() => handleMenuAction('Guided learning')}
+                  style={styles.actionMenuItem}
+                >
+                  <Ionicons color="#17191C" name="book-outline" size={28} />
+                  <View style={styles.actionMenuCopy}>
+                    <AppText style={styles.actionMenuTitle}>Guided learning</AppText>
+                    <AppText style={styles.actionMenuSubtitle}>Get step-by-step help</AppText>
+                  </View>
+                </Pressable>
+              </View>
+            ) : null}
+
             <TextInput
               onChangeText={setInputVal}
               onSubmitEditing={handleSend}
@@ -236,9 +302,14 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
               <Pressable
                 accessibilityLabel="Add context"
                 accessibilityRole="button"
+                onPress={toggleActionMenu}
                 style={styles.plusBtn}
               >
-                <Ionicons color="rgba(255, 255, 255, 0.75)" name="add" size={22} />
+                <Ionicons
+                  color="rgba(255, 255, 255, 0.75)"
+                  name={isActionMenuOpen ? 'close' : 'add'}
+                  size={22}
+                />
               </Pressable>
 
               <Pressable
@@ -316,6 +387,36 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 16,
   },
+  actionMenuOverlay: {
+    backgroundColor: '#F2F4FA',
+    borderRadius: 30,
+    marginBottom: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    gap: 18,
+  },
+  actionMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    minHeight: 56,
+  },
+  actionMenuCopy: {
+    flex: 1,
+  },
+  actionMenuTitle: {
+    color: '#15171A',
+    fontFamily: Fonts.regular,
+    fontSize: 20,
+    lineHeight: 25,
+  },
+  actionMenuSubtitle: {
+    color: 'rgba(21, 23, 26, 0.7)',
+    fontFamily: Fonts.regular,
+    fontSize: 15,
+    lineHeight: 20,
+    marginTop: 2,
+  },
   handleBar: {
     width: 36,
     height: 4,
@@ -377,14 +478,6 @@ const styles = StyleSheet.create({
   },
   spacer: {
     flex: 1,
-  },
-  speakerBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   idleContainer: {
     paddingVertical: Spacing.one,

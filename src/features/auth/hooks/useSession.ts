@@ -8,6 +8,8 @@ export type UseSessionReturn = {
   session: SessionTokens | null;
   accessToken: string | null;
   isAuthenticated: boolean;
+  /** True once the persisted session has been loaded from secure storage. */
+  isReady: boolean;
   signIn: (options?: { isNewUser?: boolean }) => Promise<EstablishSessionResult>;
   signOut: () => Promise<void>;
 };
@@ -18,6 +20,7 @@ export type UseSessionReturn = {
  */
 export function useSession(): UseSessionReturn {
   const [session, setSession] = useState<SessionTokens | null>(() => sessionStore.getSession());
+  const [isReady, setIsReady] = useState(() => sessionStore.getSession() !== null);
 
   useEffect(() => {
     let isMounted = true;
@@ -27,10 +30,15 @@ export function useSession(): UseSessionReturn {
       .then(() => {
         if (isMounted) {
           setSession(sessionStore.getSession());
+          setIsReady(true);
         }
       })
       .catch((cause: unknown) => {
         console.error('[useSession] Failed to restore session:', cause);
+
+        if (isMounted) {
+          setIsReady(true);
+        }
       });
 
     const unsubscribe = sessionStore.subscribe((next) => {
@@ -51,6 +59,7 @@ export function useSession(): UseSessionReturn {
     session,
     accessToken: session?.accessToken ?? null,
     isAuthenticated: session !== null,
+    isReady,
     signIn,
     signOut,
   };

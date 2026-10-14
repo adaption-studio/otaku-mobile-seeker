@@ -5,6 +5,9 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppScreen } from "@/design/components/AppScreen";
+import { AppText } from "@/design/components/AppText";
+import { palette } from "@/design/foundations/colors";
+import { Fonts } from "@/design/foundations/fonts";
 import { CollectibleGridItem } from "@/features/portfolio/components/CollectibleGridItem";
 import { PortfolioActions } from "@/features/portfolio/components/PortfolioActions";
 import { PortfolioBalanceCard } from "@/features/portfolio/components/PortfolioBalanceCard";
@@ -189,6 +192,22 @@ export function PortfolioScreen() {
     [],
   );
 
+  const renderEmpty = useCallback(
+    () => (
+      <View style={styles.emptyState}>
+        <AppText style={styles.emptyTitle}>
+          {activeTab === "collectibles" ? "No collectibles found" : "No tokens found"}
+        </AppText>
+        <AppText style={styles.emptySubtitle}>
+          {activeTab === "collectibles"
+            ? "NFTs and collectibles you own will appear here."
+            : "Tokens you own will appear here."}
+        </AppText>
+      </View>
+    ),
+    [activeTab],
+  );
+
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top }]}>
       <View style={styles.listWrapper}>
@@ -200,6 +219,7 @@ export function PortfolioScreen() {
           estimatedItemSize={activeTab === "tokens" ? 64 : cardSize + 12}
           recycleItems={false}
           ListHeaderComponent={renderHeader}
+          ListEmptyComponent={renderEmpty}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
         />
@@ -232,5 +252,22 @@ const styles = StyleSheet.create({
   },
   emptySlot: {
     marginBottom: 12,
+  },
+  emptyState: {
+    paddingTop: 48,
+    alignItems: "center",
+    gap: 6,
+  },
+  emptyTitle: {
+    color: palette.white,
+    fontFamily: Fonts.displayMedium,
+    fontSize: 16,
+  },
+  emptySubtitle: {
+    color: "rgba(255, 255, 255, 0.40)",
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    textAlign: "center",
+    paddingHorizontal: 32,
   },
 });
