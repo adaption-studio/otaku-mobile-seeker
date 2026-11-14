@@ -7,17 +7,26 @@ import {
   type AssistantEventPayload,
   type AssistantQueryPayload,
 } from '@/services/assistant/voiceAssistant';
-import { streamChat, type ChatStreamMessage, type ChatStreamPart } from '@/services/chat/chatStream';
-import { chatDisplayText } from '@/services/chat/chatProtocol';
+import { StorageKeys } from '@/services/storage/keys';
+import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
+import { streamDummyAssistantReply } from '../dummyReply';
 
-function toParts(query: string, attachments: AssistantAttachment[]): ChatStreamPart[] {
-  const parts: ChatStreamPart[] = [{ type: 'text', text: query }];
+function buildDefaultAttachmentPrompt(attachments: ReadonlyArray<AssistantAttachment>): string {
+  const firstKind = attachments[0]?.kind;
 
-  for (const attachment of attachments) {
-    parts.push({ type: 'file', mediaType: attachment.mediaType, url: attachment.dataUrl, filename: attachment.name });
+  if (firstKind === 'screen') {
+    return 'Analyze this screenshot';
   }
 
-  return parts;
+  if (firstKind === 'photos') {
+    return 'Analyze this photo';
+  }
+
+  if (firstKind === 'camera') {
+    return 'Analyze this camera photo';
+  }
+
+  return 'Analyze this file';
 }
 
 export function useAssistantOverlay() {
@@ -27,113 +36,144 @@ export function useAssistantOverlay() {
   const [userQuery, setUserQuery] = useState('');
   const [responseText, setResponseText] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
+
+  const [isFirstTimeUser, setIsFirstTimeUser] = useState(
+    () => !(nonSecretStorage.getBoolean(StorageKeys.assistantHasChatted) ?? false)
+  );
+
+  const [pendingAttachments, setPendingAttachments] = useState<AssistantAttachment[]>([]);
+  const [sentAttachments, setSentAttachments] = useState<AssistantAttachment[]>([]);
+  const pendingAttachmentsRef = useRef<AssistantAttachment[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  const markAssistantChatCompleted = useCallback(() => {
+    nonSecretStorage.setBoolean(StorageKeys.assistantHasChatted, true);
+    setIsFirstTimeUser(false);
+  }, []);
+
+  const addPendingAttachment = useCallback((attachment: AssistantAttachment) => {
+    setPendingAttachments((prev) => {
+      const next = [...prev, attachment];
+      pendingAttachmentsRef.current = next;
+
+      return next;
+    });
+  }, []);
+
+  const removePendingAttachment = useCallback((index: number) => {
+    setPendingAttachments((prev) => {
+      const next = prev.filter((_, idx) => idx !== index);
+      pendingAttachmentsRef.current = next;
+
+      return next;
+    });
+  }, []);
 
   const closeAssistant = useCallback(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    pendingAttachmentsRef.current = [];
     setIsOpen(false);
     setIsMinimized(false);
     setIsListening(false);
     setUserQuery('');
     setResponseText('');
     setIsGenerating(false);
+    setPendingAttachments([]);
+    setSentAttachments([]);
   }, []);
 
   const toggleMinimize = useCallback(() => {
     setIsMinimized((prev) => !prev);
   }, []);
 
-  /** Streams a reply for the prompt, forwarding deltas to the RN overlay. */
+  const cancelGeneration = useCallback(() => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsGenerating(false);
+    setResponseText((current) => {
+      if (!current) {
+        setUserQuery('');
+      }
+
+      return current;
+    });
+  }, []);
+
+  /** Streams a temporary dummy reply for the prompt to the RN overlay. */
   const submitPrompt = useCallback((promptText: string) => {
     const trimmed = promptText.trim();
+    const attachmentsSnapshot = [...pendingAttachmentsRef.current];
 
-    if (trimmed.length === 0) {
+    if (trimmed.length === 0 && attachmentsSnapshot.length === 0) {
       return;
     }
 
+    const effectivePrompt =
+      trimmed.length > 0 ? trimmed : buildDefaultAttachmentPrompt(attachmentsSnapshot);
+
+    markAssistantChatCompleted();
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    setUserQuery(trimmed);
+    pendingAttachmentsRef.current = [];
+    setPendingAttachments([]);
+    setSentAttachments(attachmentsSnapshot);
+    setUserQuery(effectivePrompt);
     setIsListening(false);
     setResponseText('');
     setIsGenerating(true);
 
-    const messages: ChatStreamMessage[] = [
-      { id: `assistant-user-${Date.now()}`, role: 'user', parts: toParts(trimmed, []) },
-    ];
-
-    let accumulated = '';
-
-    streamChat({
-      messages,
+    streamDummyAssistantReply({
+      prompt: effectivePrompt,
+      attachments: attachmentsSnapshot,
       signal: controller.signal,
-      callbacks: { onTextDelta: (delta) => {
-        if (abortControllerRef.current !== controller) return;
-        accumulated += delta;
-        setResponseText(chatDisplayText(accumulated));
-      } },
+      onUpdate: (text) => {
+        if (abortControllerRef.current !== controller) {
+          return;
+        }
+
+        setResponseText(text);
+      },
     })
-      .then((finalText) => {
-        if (abortControllerRef.current === controller) setResponseText(chatDisplayText(finalText));
-      })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted || abortControllerRef.current !== controller) return;
-        console.error('[useAssistantOverlay] Assistant stream failed:', cause instanceof Error ? cause.name : 'Unknown error');
-        setResponseText(cause instanceof Error ? `⚠️ ${cause.message}` : '⚠️ The assistant is unavailable.');
-      })
       .finally(() => {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
           setIsGenerating(false);
         }
       });
-  }, []);
+  }, [markAssistantChatCompleted]);
 
-  /** Handles a query from the NATIVE overlay: stream + push text back to Kotlin. */
+  /** Handles a query from the NATIVE overlay: stream dummy reply back to Kotlin. */
   const runNativeQuery = useCallback(async (payload: AssistantQueryPayload) => {
+    markAssistantChatCompleted();
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     await VoiceAssistantService.setAssistantThinking(true);
 
-    let accumulated = '';
-
     try {
-      await streamChat({
-        messages: [{ id: `assistant-native-${Date.now()}`, role: 'user', parts: toParts(payload.query, payload.attachments) }],
+      await streamDummyAssistantReply({
+        prompt: payload.query,
+        attachments: payload.attachments,
         signal: controller.signal,
-        callbacks: {
-          onTextDelta: (delta) => {
-            if (abortControllerRef.current !== controller) return;
+        onUpdate: (text, isFinal) => {
+          if (abortControllerRef.current !== controller) {
+            return;
+          }
 
-            accumulated += delta;
-            void VoiceAssistantService.updateAssistantResponse(chatDisplayText(accumulated), false);
-          },
+          void VoiceAssistantService.updateAssistantResponse(text, isFinal);
         },
       });
-
-      if (abortControllerRef.current === controller) {
-        await VoiceAssistantService.updateAssistantResponse(accumulated.length > 0 ? chatDisplayText(accumulated) : 'No response.', true);
-      }
-    } catch (cause: unknown) {
-      if (!controller.signal.aborted && abortControllerRef.current === controller) {
-        console.error('[useAssistantOverlay] Native assistant query failed:', cause instanceof Error ? cause.name : 'Unknown error');
-        await VoiceAssistantService.updateAssistantResponse(
-          cause instanceof Error ? `⚠️ ${cause.message}` : '⚠️ The assistant is unavailable.',
-          true,
-        );
-      }
     } finally {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
         await VoiceAssistantService.setAssistantThinking(false);
       }
     }
-  }, []);
+  }, [markAssistantChatCompleted]);
 
   const openAssistant = useCallback(
     (initialPrompt?: string) => {
@@ -157,6 +197,12 @@ export function useAssistantOverlay() {
       void runNativeQuery(payload);
     });
 
+    const unsubscribeCancel = VoiceAssistantService.subscribeToCancel(() => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      void VoiceAssistantService.setAssistantThinking(false);
+    });
+
     if (DaVoiceAssistantService.isEnabled()) {
       DaVoiceAssistantService.startListening(() => {
         openAssistant();
@@ -168,6 +214,7 @@ export function useAssistantOverlay() {
     return () => {
       unsubscribe();
       unsubscribeQuery();
+      unsubscribeCancel();
       DaVoiceAssistantService.stopListening().catch((cause: unknown) => {
         console.warn('[useAssistantOverlay] Failed to stop wake word listening:', cause);
       });
@@ -181,8 +228,14 @@ export function useAssistantOverlay() {
     userQuery,
     responseText,
     isGenerating,
+    isFirstTimeUser,
+    pendingAttachments,
+    sentAttachments,
+    addPendingAttachment,
+    removePendingAttachment,
     openAssistant,
     closeAssistant,
+    cancelGeneration,
     toggleMinimize,
     setIsListening,
     submitPrompt,

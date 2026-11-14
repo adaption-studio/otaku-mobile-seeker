@@ -46,15 +46,19 @@ class OtakuScreenshotService : AccessibilityService() {
      * Captures one frame and forwards it to the active assistant session.
      * Returns false when the service is not connected (i.e. not enabled yet).
      */
-    fun capture(): Boolean {
-      val service = instance ?: return false
-
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-        Log.e(TAG, "takeScreenshot requires API 30+.")
+    fun capture(onComplete: ((Map<String, Any>?) -> Unit)? = null): Boolean {
+      val service = instance ?: run {
+        onComplete?.invoke(null)
         return false
       }
 
-      return service.captureOnce()
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        Log.e(TAG, "takeScreenshot requires API 30+.")
+        onComplete?.invoke(null)
+        return false
+      }
+
+      return service.captureOnce(onComplete)
     }
   }
 
@@ -65,31 +69,33 @@ class OtakuScreenshotService : AccessibilityService() {
   }
 
   @RequiresApi(Build.VERSION_CODES.R)
-  private fun captureOnce(): Boolean {
+  private fun captureOnce(onComplete: ((Map<String, Any>?) -> Unit)?): Boolean {
     return try {
       takeScreenshot(
         Display.DEFAULT_DISPLAY,
         mainExecutor,
         object : TakeScreenshotCallback {
           override fun onSuccess(result: ScreenshotResult) {
-            emit(result)
+            emit(result, onComplete)
           }
 
           override fun onFailure(errorCode: Int) {
             // e.g. ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT when requested too soon.
             Log.e(TAG, "takeScreenshot failed (code $errorCode).")
+            onComplete?.invoke(null)
           }
         }
       )
       true
     } catch (e: Exception) {
       Log.e(TAG, "takeScreenshot threw", e)
+      onComplete?.invoke(null)
       false
     }
   }
 
   @RequiresApi(Build.VERSION_CODES.R)
-  private fun emit(result: ScreenshotResult) {
+  private fun emit(result: ScreenshotResult, onComplete: ((Map<String, Any>?) -> Unit)?) {
     val hardwareBuffer = result.hardwareBuffer
 
     try {
@@ -98,28 +104,46 @@ class OtakuScreenshotService : AccessibilityService() {
 
       if (software == null) {
         Log.e(TAG, "Failed to convert screenshot to a bitmap.")
+        onComplete?.invoke(null)
         return
       }
 
+      val scaled = scaleDownBitmap(software, 1280)
+      if (scaled !== software) {
+        software.recycle()
+      }
+
       val stream = ByteArrayOutputStream()
-      software.compress(Bitmap.CompressFormat.PNG, 100, stream)
-      software.recycle()
+      scaled.compress(Bitmap.CompressFormat.PNG, 100, stream)
+      scaled.recycle()
       val dataUrl = "data:image/png;base64," +
         Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
 
-      NativeAssistantModule.notifyAttachment(
-        mapOf(
-          "kind" to "screen",
-          "mediaType" to "image/png",
-          "dataUrl" to dataUrl,
-          "name" to "screenshot.png"
-        )
+      val attachment = mapOf(
+        "kind" to "screen",
+        "mediaType" to "image/png",
+        "dataUrl" to dataUrl,
+        "name" to "screenshot.png"
       )
+      NativeAssistantModule.notifyAttachment(attachment)
+      onComplete?.invoke(attachment)
     } catch (e: Exception) {
       Log.e(TAG, "Failed to emit screenshot", e)
+      onComplete?.invoke(null)
     } finally {
       hardwareBuffer.close()
     }
+  }
+
+  private fun scaleDownBitmap(source: Bitmap, maxEdge: Int): Bitmap {
+    val width = source.width
+    val height = source.height
+    val longest = maxOf(width, height)
+    if (longest <= maxEdge || longest <= 0) return source
+    val ratio = maxEdge.toFloat() / longest.toFloat()
+    val targetW = maxOf(1, (width * ratio).toInt())
+    val targetH = maxOf(1, (height * ratio).toInt())
+    return Bitmap.createScaledBitmap(source, targetW, targetH, true)
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {

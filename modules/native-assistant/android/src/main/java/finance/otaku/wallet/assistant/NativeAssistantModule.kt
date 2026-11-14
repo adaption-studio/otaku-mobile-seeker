@@ -3,12 +3,19 @@ package finance.otaku.wallet.assistant
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.util.Base64
 import android.util.Log
+import android.view.PixelCopy
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.ByteArrayOutputStream
 
 class NativeAssistantModule : Module() {
   companion object {
@@ -16,12 +23,17 @@ class NativeAssistantModule : Module() {
     private const val EVENT_TRIGGERED = "onAssistantTriggered"
     private const val EVENT_DISMISSED = "onAssistantDismissed"
     private const val EVENT_QUERY = "onAssistantQuery"
+    private const val EVENT_CANCELLED = "onAssistantCancelled"
+    private const val EVENT_ATTACHMENT = "onAssistantAttachment"
 
     @Volatile
     private var instance: NativeAssistantModule? = null
 
     @Volatile
     private var activeSession: OtakuVoiceInteractionSession? = null
+
+    @Volatile
+    private var pendingPickPromise: Promise? = null
 
     fun notifyTriggered(triggerSource: String, initialPrompt: String = "") {
       instance?.sendEvent(EVENT_TRIGGERED, mapOf(
@@ -34,15 +46,23 @@ class NativeAssistantModule : Module() {
       instance?.sendEvent(EVENT_DISMISSED, emptyMap<String, Any>())
     }
 
+    fun notifyCancelled() {
+      instance?.sendEvent(EVENT_CANCELLED, emptyMap<String, Any>())
+    }
+
     /**
      * Emits a query submitted inside the native overlay so JS can stream an AI
      * reply and push it back with `updateAssistantResponse`.
+     * Returns `true` when the JS bridge is attached, or `false` so the native
+     * session can fall back locally when launched cold from the system assistant.
      */
-    fun notifyQuery(query: String, attachments: List<Map<String, Any>>) {
-      instance?.sendEvent(EVENT_QUERY, mapOf(
+    fun notifyQuery(query: String, attachments: List<Map<String, Any>>): Boolean {
+      val module = instance ?: return false
+      module.sendEvent(EVENT_QUERY, mapOf(
         "query" to query,
         "attachments" to attachments
       ))
+      return true
     }
 
     fun setActiveSession(session: OtakuVoiceInteractionSession) {
@@ -55,16 +75,130 @@ class NativeAssistantModule : Module() {
       }
     }
 
-    /** Called by the picker Activity once an attachment is read (base64 data URL). */
+    /** Called by the picker Activity or screenshot capture once an attachment is read (base64 data URL). */
     fun notifyAttachment(attachment: Map<String, Any>) {
       activeSession?.addAttachment(attachment)
+      instance?.sendEvent(EVENT_ATTACHMENT, attachment)
+      pendingPickPromise?.resolve(attachment)
+      pendingPickPromise = null
     }
+
+    /** Called when AssistantPickerActivity exits so the native overlay can resume touchability. */
+    fun notifyPickerFinished() {
+      activeSession?.resumeOverlayFromPicker()
+      pendingPickPromise?.resolve(null)
+      pendingPickPromise = null
+    }
+
+    /**
+     * Captures a screenshot using the best available mechanism:
+     * 1. Android VoiceInteractionSession's `onHandleScreenshot` bitmap if present.
+     * 2. `OtakuScreenshotService` (AccessibilityService `takeScreenshot`) if enabled.
+     * 3. Current foreground Activity window (`PixelCopy` / `decorView.draw`) fallback.
+     */
+    fun captureScreenBestEffort(onResult: ((Map<String, Any>?) -> Unit)? = null): Boolean {
+      val sessionShot = activeSession?.consumeAssistScreenshotAttachment()
+      if (sessionShot != null) {
+        notifyAttachment(sessionShot)
+        onResult?.invoke(sessionShot)
+        return true
+      }
+
+      if (OtakuScreenshotService.capture(onResult)) {
+        return true
+      }
+
+      val mod = instance
+      if (mod != null && mod.captureCurrentActivityWindow(onResult)) {
+        return true
+      }
+
+      onResult?.invoke(null)
+      return false
+    }
+  }
+
+  private fun captureCurrentActivityWindow(onResult: ((Map<String, Any>?) -> Unit)?): Boolean {
+    val activity = appContext.currentActivity ?: return false
+    val window = activity.window ?: return false
+    val isSecureWindow =
+      (window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0
+    if (isSecureWindow) {
+      Log.w(TAG, "Refusing to capture screenshot of a FLAG_SECURE protected window.")
+      onResult?.invoke(null)
+      return false
+    }
+    val decorView = window.decorView
+    if (decorView.width <= 0 || decorView.height <= 0) return false
+
+    Handler(Looper.getMainLooper()).post {
+      try {
+        val rawBitmap = Bitmap.createBitmap(decorView.width, decorView.height, Bitmap.Config.ARGB_8888)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          PixelCopy.request(
+            window,
+            rawBitmap,
+            { copyResult ->
+              if (copyResult == PixelCopy.SUCCESS) {
+                val attachment = encodeScreenshotBitmap(rawBitmap)
+                notifyAttachment(attachment)
+                onResult?.invoke(attachment)
+              } else {
+                decorView.draw(Canvas(rawBitmap))
+                val attachment = encodeScreenshotBitmap(rawBitmap)
+                notifyAttachment(attachment)
+                onResult?.invoke(attachment)
+              }
+            },
+            Handler(Looper.getMainLooper())
+          )
+        } else {
+          decorView.draw(Canvas(rawBitmap))
+          val attachment = encodeScreenshotBitmap(rawBitmap)
+          notifyAttachment(attachment)
+          onResult?.invoke(attachment)
+        }
+      } catch (e: Exception) {
+        Log.e(TAG, "Failed to capture current activity window", e)
+        onResult?.invoke(null)
+      }
+    }
+    return true
+  }
+
+  private fun encodeScreenshotBitmap(source: Bitmap): Map<String, Any> {
+    val maxEdge = 1280
+    val longest = maxOf(source.width, source.height)
+    val scaled = if (longest > maxEdge && longest > 0) {
+      val ratio = maxEdge.toFloat() / longest.toFloat()
+      Bitmap.createScaledBitmap(
+        source,
+        maxOf(1, (source.width * ratio).toInt()),
+        maxOf(1, (source.height * ratio).toInt()),
+        true
+      )
+    } else {
+      source
+    }
+    if (scaled !== source) {
+      source.recycle()
+    }
+    val out = ByteArrayOutputStream()
+    scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
+    scaled.recycle()
+    val dataUrl = "data:image/png;base64,${Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)}"
+    return mapOf(
+      "kind" to "screen",
+      "mediaType" to "image/png",
+      "dataUrl" to dataUrl,
+      "name" to "screenshot.png"
+    )
   }
 
   override fun definition() = ModuleDefinition {
     Name("NativeAssistant")
 
-    Events(EVENT_TRIGGERED, EVENT_DISMISSED, EVENT_QUERY)
+    Events(EVENT_TRIGGERED, EVENT_DISMISSED, EVENT_QUERY, EVENT_CANCELLED, EVENT_ATTACHMENT)
 
     OnCreate {
       instance = this@NativeAssistantModule
@@ -199,9 +333,41 @@ class NativeAssistantModule : Module() {
       promise.resolve(null)
     }
 
-    /** Captures one screenshot via the accessibility service (no recording chip). */
+    /** Captures one screenshot and resolves with the attachment map (or null if unavailable). */
     AsyncFunction("captureScreenshot") { promise: Promise ->
-      promise.resolve(OtakuScreenshotService.capture())
+      var settled = false
+      val started = captureScreenBestEffort { attachment ->
+        if (!settled) {
+          settled = true
+          promise.resolve(attachment)
+        }
+      }
+      if (!started && !settled) {
+        settled = true
+        promise.resolve(null)
+      }
+    }
+
+    /** Launches AssistantPickerActivity for "files", "photos", "camera", or "screen" and resolves with the attachment. */
+    AsyncFunction("pickAttachment") { kind: String, promise: Promise ->
+      val context = appContext.reactContext ?: run {
+        promise.resolve(null)
+        return@AsyncFunction
+      }
+
+      try {
+        pendingPickPromise?.resolve(null)
+        pendingPickPromise = promise
+        val pickerIntent = Intent(context, AssistantPickerActivity::class.java).apply {
+          putExtra(AssistantPickerActivity.EXTRA_KIND, kind)
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(pickerIntent)
+      } catch (e: Exception) {
+        Log.e(TAG, "Failed to launch AssistantPickerActivity for $kind", e)
+        pendingPickPromise = null
+        promise.resolve(null)
+      }
     }
 
     /** True when the screenshot accessibility service is enabled by the user. */

@@ -37,6 +37,7 @@ export const StorageKeys = {
   walletProfile: 'wallet.profile',
   walletAccounts: 'wallet.accounts',
   predictFavorites: 'predict.favorites',
+  assistantHasChatted: 'assistant.hasChatted',
 } as const;
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];

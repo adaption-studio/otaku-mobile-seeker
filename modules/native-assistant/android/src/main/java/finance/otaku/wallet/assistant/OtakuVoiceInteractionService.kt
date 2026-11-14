@@ -34,7 +34,8 @@ class OtakuVoiceInteractionService : VoiceInteractionService() {
       putLong("timestamp", System.currentTimeMillis())
     }
     val flags = VoiceInteractionSession.SHOW_SOURCE_ASSIST_GESTURE or
-      VoiceInteractionSession.SHOW_WITH_ASSIST
+      VoiceInteractionSession.SHOW_WITH_ASSIST or
+      VoiceInteractionSession.SHOW_WITH_SCREENSHOT
     showSession(args, flags)
   }
 }

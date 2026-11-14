@@ -14,6 +14,8 @@ export interface AssistantAttachment {
   mediaType: string;
   dataUrl: string;
   name?: string;
+  uri?: string;
+  size?: number;
 }
 
 /** Query submitted inside the native assistant overlay. */
@@ -31,11 +33,14 @@ type NativeAssistantBridge = {
   hideAssistantOverlay(): Promise<void>;
   updateAssistantResponse(text: string, isFinal: boolean): Promise<void>;
   setAssistantThinking(thinking: boolean): Promise<void>;
-  captureScreenshot(): Promise<boolean>;
+  captureScreenshot(): Promise<AssistantAttachment | null>;
+  pickAttachment(kind: AssistantAttachmentKind): Promise<AssistantAttachment | null>;
   isScreenshotEnabled(): Promise<boolean>;
   openScreenshotSettings(): Promise<void>;
-  addListener(eventName: string, listener: (event: AssistantEventPayload) => void): EventSubscription;
-  addQueryListener?(eventName: string, listener: (event: AssistantQueryPayload) => void): EventSubscription;
+  addListener<T = AssistantEventPayload>(
+    eventName: string,
+    listener: (event: T) => void
+  ): EventSubscription;
   removeListeners?(count: number): void;
 };
 
@@ -225,14 +230,29 @@ export const VoiceAssistantService = {
    * an AI reply and push it back with `updateAssistantResponse`.
    */
   subscribeToQuery(onQuery: (payload: AssistantQueryPayload) => void): () => void {
-    if (!nativeModule?.addQueryListener) {
+    if (!nativeModule?.addListener) {
       return () => {};
     }
 
-    const sub = nativeModule.addQueryListener('onAssistantQuery', onQuery);
+    const sub = nativeModule.addListener<AssistantQueryPayload>('onAssistantQuery', onQuery);
 
     return () => {
       sub.remove();
+    };
+  },
+
+  /** Subscribes to native Stop/dismiss actions to abort an active query stream. */
+  subscribeToCancel(onCancel: () => void): () => void {
+    if (!nativeModule) {
+      return () => {};
+    }
+
+    const cancelSub = nativeModule.addListener('onAssistantCancelled', onCancel);
+    const dismissSub = nativeModule.addListener('onAssistantDismissed', onCancel);
+
+    return () => {
+      cancelSub.remove();
+      dismissSub.remove();
     };
   },
 
@@ -269,24 +289,49 @@ export const VoiceAssistantService = {
   },
 
   /**
-   * Captures a screenshot via the accessibility service and returns whether a
-   * capture was triggered. Requires the screenshot accessibility service to be
-   * enabled by the user (`isScreenshotEnabled`).
+   * Captures a screenshot using the 3-tier native capture pipeline
+   * (VoiceInteractionSession assist screenshot -> OtakuScreenshotService ->
+   * active Activity window PixelCopy) and returns the captured attachment.
    */
-  async captureScreenshot(): Promise<boolean> {
+  async captureScreenshot(): Promise<AssistantAttachment | null> {
     if (!nativeModule) {
-      return false;
+      return null;
     }
 
     try {
-      return await nativeModule.captureScreenshot();
+      const result = await nativeModule.captureScreenshot();
+
+      return result ?? null;
     } catch (err: unknown) {
       console.warn(
         '[VoiceAssistant] Failed to capture screenshot:',
         err instanceof Error ? err.message : String(err)
       );
 
-      return false;
+      return null;
+    }
+  },
+
+  /**
+   * Launches the native attachment picker (`screen`, `photos`, `camera`, `files`)
+   * and resolves with the selected attachment or `null` if cancelled.
+   */
+  async pickAttachment(kind: AssistantAttachmentKind): Promise<AssistantAttachment | null> {
+    if (!nativeModule?.pickAttachment) {
+      return null;
+    }
+
+    try {
+      const result = await nativeModule.pickAttachment(kind);
+
+      return result ?? null;
+    } catch (err: unknown) {
+      console.warn(
+        '[VoiceAssistant] Failed to pick attachment:',
+        err instanceof Error ? err.message : String(err)
+      );
+
+      return null;
     }
   },
 
