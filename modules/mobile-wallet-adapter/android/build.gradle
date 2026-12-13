@@ -1,0 +1,29 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'finance.otaku.wallet.mwa'
+version = '0.1.0'
+
+android {
+  namespace 'finance.otaku.wallet.mwa'
+
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+
+  lint {
+    abortOnError = false
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+  implementation 'androidx.activity:activity:1.9.3'
+  implementation 'androidx.core:core-ktx:1.15.0'
+  implementation 'com.solanamobile:mobile-wallet-adapter-walletlib:2.1.1'
+  implementation 'com.solanamobile:mobile-wallet-adapter-common:2.1.1'
+  implementation 'com.solanamobile:digital-asset-links-android:1.0.4'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+}

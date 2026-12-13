@@ -6,6 +6,8 @@ import {
   deriveSolanaAddressFromKeyring,
   deriveSolanaAddressFromMnemonic,
   deriveSolanaAddressFromPrivateKey,
+  generateBip39Mnemonic,
+  validateBip39Mnemonic,
 } from '../solanaKeyDerivation';
 
 describe('solanaKeyDerivation', () => {
@@ -91,5 +93,16 @@ describe('solanaKeyDerivation', () => {
     expect(() => {
       deriveSolanaAddressFromMnemonic('invalid mnemonic phrase');
     }).toThrow('Invalid BIP-39 mnemonic phrase');
+  });
+
+  it('generates valid 12-word and 24-word BIP-39 mnemonics via CSPRNG', () => {
+    const phrase12 = generateBip39Mnemonic(128);
+    const phrase24 = generateBip39Mnemonic(256);
+
+    expect(phrase12.split(' ')).toHaveLength(12);
+    expect(phrase24.split(' ')).toHaveLength(24);
+    expect(validateBip39Mnemonic(phrase12)).toBe(true);
+    expect(validateBip39Mnemonic(phrase24)).toBe(true);
+    expect(deriveSolanaAddressFromMnemonic(phrase12).length).toBeGreaterThan(30);
   });
 });

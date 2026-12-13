@@ -1,5 +1,6 @@
-import { memo, useCallback } from 'react';
-import { ScrollView, StyleSheet, TextInput } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
@@ -7,20 +8,58 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import {
+  type PickerItemOption,
+  PreferencePickerModal,
+} from '../components/PreferencePickerModal';
 import { ProfileSettingCard } from '../components/ProfileSettingCard';
 import { ProfileTabs } from '../components/ProfileTabs';
-import { SegmentedCurrencyToggle } from '../components/SegmentedCurrencyToggle';
 import { ToggleSwitch } from '../components/ToggleSwitch';
+import {
+  CURRENCY_OPTIONS,
+  type CurrencyOption,
+  LANGUAGE_OPTIONS,
+  type LanguageOption,
+} from '../domain/profileTypes';
+import {
+  getCurrencyLabel,
+  getLanguageLabel,
+} from '../domain/settingsFormatters';
 import { useProfileSettings } from '../hooks/useProfileSettings';
+
+type PickerKind = 'language' | 'currency' | null;
+
+const LANGUAGE_PICKER_ITEMS: readonly PickerItemOption[] = LANGUAGE_OPTIONS.map((item) => ({
+  value: item.code,
+  title: item.nativeLabel,
+  subtitle: item.englishName !== item.nativeLabel ? item.englishName : undefined,
+}));
+
+const CURRENCY_PICKER_ITEMS: readonly PickerItemOption[] = CURRENCY_OPTIONS.map((item) => ({
+  value: item.code,
+  title: item.code,
+  subtitle: item.name,
+  badge: item.symbol,
+}));
+
+function isCurrencyCode(value: string): value is CurrencyOption {
+  return CURRENCY_OPTIONS.some((item) => item.code === value);
+}
+
+function isLanguageCode(value: string): value is LanguageOption {
+  return LANGUAGE_OPTIONS.some((item) => item.code === value);
+}
 
 export const ProfileScreen = memo(function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const [activePicker, setActivePicker] = useState<PickerKind>(null);
 
   const {
     activeTab,
     setActiveTab,
     settings,
     setUsername,
+    setLanguage,
     setCurrency,
     setAutoRefresh,
     setSoundEffects,
@@ -33,20 +72,46 @@ export const ProfileScreen = memo(function ProfileScreen() {
     setCompactMode,
   } = useProfileSettings();
 
+  const handleSelectPickerValue = useCallback(
+    (value: string) => {
+      if (activePicker === 'language' && isLanguageCode(value)) {
+        setLanguage(value);
+      } else if (activePicker === 'currency' && isCurrencyCode(value)) {
+        setCurrency(value);
+      }
+    },
+    [activePicker, setCurrency, setLanguage],
+  );
+
+  const pickerConfig = useMemo(() => {
+    if (activePicker === 'currency') {
+      return {
+        title: 'Currency',
+        options: CURRENCY_PICKER_ITEMS,
+        selectedValue: settings.currency,
+      };
+    }
+
+    return {
+      title: 'Language',
+      options: LANGUAGE_PICKER_ITEMS,
+      selectedValue: settings.language,
+    };
+  }, [activePicker, settings.currency, settings.language]);
+
   const renderGeneralTab = useCallback(
     () => (
       <>
-        {/* Username */}
         <ProfileSettingCard
           title="Username"
           subtitle="Your display name in the app"
         >
           <AppSquircle
-            borderRadius={14}
+            borderRadius={12}
             borderSmoothing={1}
-            backgroundColor="#2A2A2A"
+            backgroundColor="#282828"
             borderWidth={1}
-            borderColor="rgba(255, 255, 255, 0.06)"
+            borderColor="rgba(255, 255, 255, 0.08)"
             style={styles.usernameInputWrapper}
           >
             <TextInput
@@ -62,34 +127,44 @@ export const ProfileScreen = memo(function ProfileScreen() {
           </AppSquircle>
         </ProfileSettingCard>
 
-        {/* Theme */}
-        <ProfileSettingCard
-          title="Theme"
-          subtitle="Customize the visual appearance of the terminal"
-        >
-          <AppText style={styles.valueText}>{settings.theme}</AppText>
-        </ProfileSettingCard>
-
-        {/* Language */}
         <ProfileSettingCard
           title="Language"
-          subtitle="Select your preferred language"
+          subtitle="Choose your preferred display language"
+          onPress={() => setActivePicker('language')}
         >
-          <AppText style={styles.valueText}>{settings.language}</AppText>
+          <View style={styles.selectorRow}>
+            <View style={styles.valuePill}>
+              <AppText style={styles.valueText} numberOfLines={1}>
+                {getLanguageLabel(settings.language)}
+              </AppText>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color="rgba(255, 255, 255, 0.45)"
+            />
+          </View>
         </ProfileSettingCard>
 
-        {/* Default Currency */}
         <ProfileSettingCard
           title="Default Currency"
-          subtitle="Display values in USD or SOL"
+          subtitle="Display balances and prices in your currency"
+          onPress={() => setActivePicker('currency')}
         >
-          <SegmentedCurrencyToggle
-            value={settings.currency}
-            onChange={setCurrency}
-          />
+          <View style={styles.selectorRow}>
+            <View style={styles.valuePill}>
+              <AppText style={styles.valueText} numberOfLines={1}>
+                {getCurrencyLabel(settings.currency)}
+              </AppText>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color="rgba(255, 255, 255, 0.45)"
+            />
+          </View>
         </ProfileSettingCard>
 
-        {/* Auto-refresh Data */}
         <ProfileSettingCard
           title="Auto-refresh Data"
           subtitle="Automatically fetch latest market and portfolio data"
@@ -101,7 +176,6 @@ export const ProfileScreen = memo(function ProfileScreen() {
           />
         </ProfileSettingCard>
 
-        {/* Sound Effects */}
         <ProfileSettingCard
           title="Sound Effects"
           subtitle="Play sounds for notifications and actions"
@@ -113,7 +187,6 @@ export const ProfileScreen = memo(function ProfileScreen() {
           />
         </ProfileSettingCard>
 
-        {/* Haptic Feedback */}
         <ProfileSettingCard
           title="Haptic Feedback"
           subtitle="Tactile vibration for actions and interactions"
@@ -128,7 +201,6 @@ export const ProfileScreen = memo(function ProfileScreen() {
     ),
     [
       setAutoRefresh,
-      setCurrency,
       setHapticFeedback,
       setSoundEffects,
       setUsername,
@@ -137,7 +209,6 @@ export const ProfileScreen = memo(function ProfileScreen() {
       settings.hapticFeedback,
       settings.language,
       settings.soundEffects,
-      settings.theme,
       settings.username,
     ],
   );
@@ -146,13 +217,13 @@ export const ProfileScreen = memo(function ProfileScreen() {
     () => (
       <>
         <ProfileSettingCard
-          title="Push Notifications"
+          title="Notifications"
           subtitle="Receive notifications for key wallet events"
         >
           <ToggleSwitch
             value={settings.pushNotifications}
             onValueChange={setPushNotifications}
-            accessibilityLabel="Toggle push notifications"
+            accessibilityLabel="Toggle notifications"
           />
         </ProfileSettingCard>
 
@@ -253,6 +324,15 @@ export const ProfileScreen = memo(function ProfileScreen() {
         {activeTab === 'notifications' && renderNotificationsTab()}
         {activeTab === 'display' && renderDisplayTab()}
       </ScrollView>
+
+      <PreferencePickerModal
+        visible={activePicker !== null}
+        title={pickerConfig.title}
+        options={pickerConfig.options}
+        selectedValue={pickerConfig.selectedValue}
+        onSelect={handleSelectPickerValue}
+        onClose={() => setActivePicker(null)}
+      />
     </AppScreen>
   );
 });
@@ -271,7 +351,7 @@ const styles = StyleSheet.create({
   },
   usernameInputWrapper: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     minWidth: 130,
     maxWidth: 160,
   },
@@ -282,10 +362,24 @@ const styles = StyleSheet.create({
     padding: 0,
     textAlign: 'center',
   },
+  selectorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  valuePill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    maxWidth: 128,
+  },
   valueText: {
     fontFamily: Fonts.displayMedium,
-    fontSize: 14,
-    lineHeight: 18,
+    fontSize: 13,
+    lineHeight: 17,
     color: palette.white,
   },
 });

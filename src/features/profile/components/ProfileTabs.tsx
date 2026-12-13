@@ -32,6 +32,7 @@ export const ProfileTabs = memo(function ProfileTabs({
             key={tab.id}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
+            hitSlop={4}
             onPress={() => onSelectTab(tab.id)}
             style={({ pressed }) => pressed && styles.pressedPill}
           >
@@ -70,7 +71,8 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   pressedPill: {
-    opacity: 0.8,
+    transform: [{ scale: 0.96 }],
+    opacity: 0.85,
   },
   tabText: {
     fontFamily: Fonts.medium,

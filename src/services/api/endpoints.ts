@@ -77,6 +77,10 @@ export const Endpoints = {
     gainers: '/api/v1/market/gainers',
     /** Highest 24h volume (authenticated). */
     volume: '/api/v1/market/volume',
+    /** Tokenized stocks & ETFs (authenticated). */
+    stocks: '/api/v1/market/stocks',
+    /** Highest market-cap tokens (authenticated). */
+    marketCap: '/api/v1/market/market-cap',
     /** Newly launched tokens (authenticated). */
     newTokens: '/api/v1/new-tokens',
   },

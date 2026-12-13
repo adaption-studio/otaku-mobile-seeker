@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 
 import {
+  getCurrencyLabel,
   getCurrencySymbol,
+  getLanguageLabel,
   isValidUsername,
   normalizeUsername,
 } from '../settingsFormatters';
@@ -49,10 +51,27 @@ describe('Settings formatters', () => {
     });
   });
 
-  describe('getCurrencySymbol', () => {
-    it('returns $ for USD and ◎ for SOL', () => {
+  describe('getCurrencySymbol & labels', () => {
+    it('returns expected currency symbols across supported fiat and SOL options', () => {
       expect(getCurrencySymbol('USD')).toBe('$');
       expect(getCurrencySymbol('SOL')).toBe('◎');
+      expect(getCurrencySymbol('EUR')).toBe('€');
+      expect(getCurrencySymbol('GBP')).toBe('£');
+      expect(getCurrencySymbol('JPY')).toBe('¥');
+      expect(getCurrencySymbol('NGN')).toBe('₦');
+      expect(getCurrencySymbol('INR')).toBe('₹');
+      expect(getCurrencySymbol('BRL')).toBe('R$');
+      expect(getCurrencySymbol('VND')).toBe('₫');
+      expect(getCurrencySymbol('PHP')).toBe('₱');
+      expect(getCurrencySymbol('PKR')).toBe('₨');
+    });
+
+    it('formats currency and native language display labels', () => {
+      expect(getCurrencyLabel('NGN')).toBe('NGN (₦)');
+      expect(getCurrencyLabel('EUR')).toBe('EUR (€)');
+      expect(getLanguageLabel('en')).toBe('English');
+      expect(getLanguageLabel('es')).toBe('Español');
+      expect(getLanguageLabel('zh')).toBe('中文');
     });
   });
 });

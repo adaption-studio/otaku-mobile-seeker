@@ -5,14 +5,22 @@ import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
 import type { PredictCategory } from '../domain/discoverTypes';
 
-const PREDICT_CATEGORIES: PredictCategory[] = ['All', 'Politics', 'Crypto', 'Sports', 'Culture'];
+const PREDICT_CATEGORIES: readonly PredictCategory[] = [
+  'All',
+  'Politics',
+  'Crypto',
+  'Sports',
+  'Culture',
+  'Esports',
+  'Economics',
+];
 
 type PredictCategoryTabsProps = {
   activeCategory: PredictCategory;
   onSelectCategory: (category: PredictCategory) => void;
 };
 
-/** Prediction sub-categories, styled to match the Tokens sub-tabs. */
+/** Text-only prediction-market sub-category tabs matching DappCategoryTabs. */
 export const PredictCategoryTabs = memo(function PredictCategoryTabs({
   activeCategory,
   onSelectCategory,
@@ -32,12 +40,17 @@ export const PredictCategoryTabs = memo(function PredictCategoryTabs({
             key={category}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            accessibilityLabel={`${category} category`}
-            onPress={() => onSelectCategory(category)}
+            accessibilityLabel={`${category} prediction markets`}
             hitSlop={8}
+            onPress={() => onSelectCategory(category)}
             style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}
           >
-            <AppText style={[styles.tabText, isActive ? styles.activeText : styles.inactiveText]}>
+            <AppText
+              style={[
+                styles.tabText,
+                isActive ? styles.activeText : styles.inactiveText,
+              ]}
+            >
               {category}
             </AppText>
           </Pressable>
@@ -49,14 +62,14 @@ export const PredictCategoryTabs = memo(function PredictCategoryTabs({
 
 const styles = StyleSheet.create({
   scroll: {
-    marginBottom: 16,
+    marginBottom: 8,
     flexGrow: 0,
   },
   container: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
-    paddingHorizontal: 31,
+    paddingHorizontal: 24,
   },
   tabItem: {
     paddingVertical: 4,

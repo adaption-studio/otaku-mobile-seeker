@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import { beforeAll, describe, expect, it, mock } from 'bun:test';
 
 import { ed25519 } from '@noble/curves/ed25519.js';
 import {
@@ -71,8 +71,9 @@ describe('transaction signing', () => {
   let getRequiredSignerAddresses: typeof import('@/services/solana/transaction').getRequiredSignerAddresses;
   let walletAddress: string;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     secureStore.clear();
+    nonSecretStore.clear();
 
     const vaultModule = await import('@/services/vault/vaultService');
     vaultModule.vaultService.lock();

@@ -1,0 +1,3 @@
+[test]
+preload = ["./scripts/bunTestPreload.mjs"]
+timeout = 120000

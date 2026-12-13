@@ -22,11 +22,11 @@ export const ProfileSettingCard = memo(function ProfileSettingCard({
 }: ProfileSettingCardProps) {
   const content = (
     <AppSquircle
-      borderRadius={24}
+      borderRadius={22}
       borderSmoothing={1}
       backgroundColor="#202020"
       borderWidth={1}
-      borderColor="rgba(255, 255, 255, 0.03)"
+      borderColor="rgba(255, 255, 255, 0.06)"
       style={styles.card}
     >
       <View style={styles.textColumn}>
@@ -60,8 +60,8 @@ export const ProfileSettingCard = memo(function ProfileSettingCard({
 
 const styles = StyleSheet.create({
   card: {
-    paddingHorizontal: 20,
-    paddingVertical: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
     marginBottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
@@ -89,6 +89,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   pressed: {
-    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
+    opacity: 0.88,
   },
 });

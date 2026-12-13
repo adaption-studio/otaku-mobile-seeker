@@ -1,13 +1,54 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha512 } from '@noble/hashes/sha2.js';
-import * as bip39 from 'bip39';
+import {
+  entropyToMnemonic,
+  mnemonicToSeedSync,
+  validateMnemonic,
+} from '@scure/bip39';
+import { wordlist as englishWordlist } from '@scure/bip39/wordlists/english.js';
 import bs58 from 'bs58';
 
 import type { KeyringData } from '@/services/vault/types';
 
-/** Standard Solana derivation path matching MetaMask and Phantom */
+/** Standard Solana BIP-44 derivation path */
 export const DEFAULT_SOLANA_DERIVATION_PATH = "m/44'/501'/0'/0'";
+
+/**
+ * Generates a cryptographically secure 12-word (128-bit) or 24-word (256-bit)
+ * English BIP-39 mnemonic using hardware/OS CSPRNG (`globalThis.crypto.getRandomValues`,
+ * wired to `expo-crypto` in `shim.js`) and wipes raw entropy bytes immediately
+ * after encoding (Otaku vault hygiene).
+ */
+export function generateBip39Mnemonic(strength: 128 | 256 = 128): string {
+  if (!globalThis.crypto?.getRandomValues) {
+    throw new Error('[SolanaKeyDerivation] Secure CSPRNG (crypto.getRandomValues) is unavailable');
+  }
+
+  const entropy = new Uint8Array(strength / 8);
+
+  try {
+    globalThis.crypto.getRandomValues(entropy);
+
+    return entropyToMnemonic(entropy, englishWordlist);
+  } finally {
+    entropy.fill(0);
+  }
+}
+
+/**
+ * Normalizes whitespace and validates a 12-to-24-word English BIP-39 mnemonic
+ * phrase and its SHA-256 checksum.
+ */
+export function validateBip39Mnemonic(mnemonic: string): boolean {
+  const normalized = mnemonic.trim().replace(/\s+/g, ' ');
+
+  if (!normalized) {
+    return false;
+  }
+
+  return validateMnemonic(normalized, englishWordlist);
+}
 
 const ED25519_SEED_KEY = new TextEncoder().encode('ed25519 seed');
 
@@ -86,19 +127,27 @@ export function deriveSolanaAddressFromMnemonic(
   mnemonic: string,
   hdPath = DEFAULT_SOLANA_DERIVATION_PATH
 ): string {
-  const normalized = mnemonic.trim();
+  const normalized = mnemonic.trim().replace(/\s+/g, ' ');
 
-  if (!bip39.validateMnemonic(normalized)) {
+  if (!validateBip39Mnemonic(normalized)) {
     throw new Error('[SolanaKeyDerivation] Invalid BIP-39 mnemonic phrase');
   }
 
-  const seedBuffer = bip39.mnemonicToSeedSync(normalized);
-  const seed = new Uint8Array(seedBuffer.buffer, seedBuffer.byteOffset, seedBuffer.byteLength);
+  const seed = mnemonicToSeedSync(normalized);
 
-  const privateKey = deriveSlip10PrivateKey(seed, hdPath);
-  const publicKey = ed25519.getPublicKey(privateKey);
+  try {
+    const privateKey = deriveSlip10PrivateKey(seed, hdPath);
 
-  return bs58.encode(publicKey);
+    try {
+      const publicKey = ed25519.getPublicKey(privateKey);
+
+      return bs58.encode(publicKey);
+    } finally {
+      privateKey.fill(0);
+    }
+  } finally {
+    seed.fill(0);
+  }
 }
 
 /**
@@ -109,18 +158,21 @@ export function deriveSlip10KeypairFromMnemonic(
   mnemonic: string,
   hdPath = DEFAULT_SOLANA_DERIVATION_PATH
 ) {
-  const normalized = mnemonic.trim();
+  const normalized = mnemonic.trim().replace(/\s+/g, ' ');
 
-  if (!bip39.validateMnemonic(normalized)) {
+  if (!validateBip39Mnemonic(normalized)) {
     throw new Error('[SolanaKeyDerivation] Invalid BIP-39 mnemonic phrase');
   }
 
-  const seedBuffer = bip39.mnemonicToSeedSync(normalized);
-  const seed = new Uint8Array(seedBuffer.buffer, seedBuffer.byteOffset, seedBuffer.byteLength);
+  const seed = mnemonicToSeedSync(normalized);
 
-  const privateKey = deriveSlip10PrivateKey(seed, hdPath);
+  try {
+    const privateKey = deriveSlip10PrivateKey(seed, hdPath);
 
-  return { privateKey, publicKey: ed25519.getPublicKey(privateKey) };
+    return { privateKey, publicKey: ed25519.getPublicKey(privateKey) };
+  } finally {
+    seed.fill(0);
+  }
 }
 
 /**

@@ -1,9 +1,8 @@
-import * as bip39 from 'bip39';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { setAppPin } from '@/services/auth/appPin';
 import { vaultService } from '@/services/vault';
+import { generateBip39Mnemonic } from '@/services/wallet/solanaKeyDerivation';
 import { onboardingRepository } from '../data/onboardingRepository';
 import { onboardingSession } from '../data/onboardingSession';
 import { OnboardingCopy } from '../domain/onboardingCopy';
@@ -38,18 +37,17 @@ export function usePinSetup() {
       const pending = onboardingSession.getPendingKeyring() ?? {
         type: 'HD Key Tree',
         data: {
-          mnemonic: bip39.generateMnemonic(128),
+          mnemonic: generateBip39Mnemonic(128),
           numberOfAccounts: 1,
           hdPath: "m/44'/501'/0'/0'",
         },
       };
 
-      // 1. Initialize and encrypt vault with MetaMask standard PBKDF2 + AES-GCM
+      // 1. Initialize and encrypt StrongBox-sealed 900k-iteration AES-256-GCM vault
       await vaultService.init(pin, pending);
       onboardingSession.clear();
 
-      // 2. Persist PIN hash and mark onboarding complete
-      await setAppPin(pin);
+      // 2. Mark onboarding complete
       onboardingRepository.setCompleted(true);
 
       // Explicitly enter the app; don't rely solely on the route guard flip.

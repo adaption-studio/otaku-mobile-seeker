@@ -6,6 +6,8 @@ import { AppSkeleton } from './AppSkeleton';
 type TokenListSkeletonProps = {
   /** Number of token rows to render. */
   rows?: number;
+  /** Render the leading rank column skeleton to match ranked lists. */
+  showRank?: boolean;
 };
 
 /**
@@ -14,11 +16,19 @@ type TokenListSkeletonProps = {
  */
 export const TokenListSkeleton = memo(function TokenListSkeleton({
   rows = 8,
+  showRank = false,
 }: TokenListSkeletonProps) {
   return (
     <View style={styles.container}>
       {Array.from({ length: rows }).map((_, index) => (
         <View key={index} style={styles.row}>
+          {showRank ? (
+            <AppSkeleton
+              isLoading
+              layout={[{ key: 'rank', width: 14, height: 14, borderRadius: 4 }]}
+            />
+          ) : null}
+
           <AppSkeleton
             isLoading
             layout={[{ key: 'icon', width: 44, height: 44, borderRadius: 14 }]}
@@ -53,12 +63,12 @@ export const TokenListSkeleton = memo(function TokenListSkeleton({
 
 const styles = StyleSheet.create({
   container: {
-    paddingTop: 10,
+    paddingTop: 4,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 11,
     gap: 10,
   },
   middle: {

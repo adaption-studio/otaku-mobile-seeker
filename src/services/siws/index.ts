@@ -1,0 +1,16 @@
+export {
+  SiwsSecurityError,
+  assertNotDisguisedTransaction,
+  buildStandardWalletAccount,
+  decodeUtf8Message,
+  executeVerifiedSiwsSignIn,
+  inspectMessageForSiws,
+  prepareVerifiedSiwsRequest,
+  type OriginVerifyContext,
+  type PreparedSiwsRequest,
+  type SerializedSiwsOutput,
+  type SiwsErrorCode,
+  type SiwsInspectionResult,
+  type SiwsRiskLevel,
+  type VerifyValidationStatus,
+} from './siwsService';

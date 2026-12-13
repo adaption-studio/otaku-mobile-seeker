@@ -1,7 +1,5 @@
 /**
- * User-facing copy for the onboarding flow (ported from the old app's English
- * strings). Seed custody delegates to Seed Vault, so seed-phrase copy is shown as
- * a visual shell only.
+ * User-facing copy for the non-custodial onboarding flow.
  */
 export const OnboardingCopy = {
   // Start
@@ -46,12 +44,10 @@ export const OnboardingCopy = {
     invalid: "Invalid referral code",
   },
 
-  // Notifications & Voice Assistant
+  // Notifications
   notifications: {
     title: "Stay alerted and\nconnected with Otaku",
     label: "Turn on notifications",
-    voiceLabel: "Turn on voice activation",
-    voiceSubtitle: 'Say "Need Help Now" to wake Otaku',
     action: "Continue",
   },
 
@@ -95,7 +91,7 @@ export const OnboardingCopy = {
   // Reset confirmation
   reset: {
     title: "Reset Application?",
-    body: "This returns Otaku to onboarding and clears local preferences. Your Seed Vault wallets are not affected.",
+    body: "This permanently deletes your encrypted wallet from this device and returns Otaku to onboarding. Make sure you have backed up your recovery phrase.",
     cancel: "Cancel",
     confirm: "Reset App",
   },

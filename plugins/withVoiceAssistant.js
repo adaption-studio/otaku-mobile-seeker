@@ -8,9 +8,9 @@ const {
  *
  * Configures:
  * 1. AndroidManifest.xml with required permissions and voice assistant service declarations:
- *    - Permissions: RECORD_AUDIO, SYSTEM_ALERT_WINDOW, MODIFY_AUDIO_SETTINGS, FOREGROUND_SERVICE
+ *    - Permissions: SYSTEM_ALERT_WINDOW, POST_NOTIFICATIONS, CAMERA
  *    - Services: OtakuVoiceInteractionService, OtakuVoiceInteractionSessionService, OtakuRecognitionService
- * 2. Root build.gradle allprojects repositories with local Maven repo for react-native-wakeword AAR.
+ * 2. Root build.gradle subproject compileSdk alignment for native Android modules.
  */
 const withVoiceAssistantManifest = (config) => {
   return withAndroidManifest(config, (config) => {
@@ -19,10 +19,7 @@ const withVoiceAssistantManifest = (config) => {
     manifest["uses-permission"] = manifest["uses-permission"] || [];
 
     const requiredPermissions = [
-      "android.permission.RECORD_AUDIO",
       "android.permission.SYSTEM_ALERT_WINDOW",
-      "android.permission.MODIFY_AUDIO_SETTINGS",
-      "android.permission.FOREGROUND_SERVICE",
       "android.permission.POST_NOTIFICATIONS",
       "android.permission.CAMERA",
     ];
@@ -240,16 +237,6 @@ const withVoiceAssistantGradle = (config) => {
     }
 
     let buildGradle = config.modResults.contents;
-
-    const wakewordMaven =
-      '    maven { url "$rootDir/../node_modules/react-native-wakeword/android/libs" }\n';
-
-    if (!buildGradle.includes("react-native-wakeword/android/libs")) {
-      buildGradle = buildGradle.replace(
-        /allprojects\s*\{\s*repositories\s*\{/,
-        (match) => `${match}\n${wakewordMaven}`
-      );
-    }
 
     const subprojectSdkFix = `
 subprojects { subproject ->

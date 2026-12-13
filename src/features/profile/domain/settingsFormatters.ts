@@ -1,4 +1,9 @@
-import type { CurrencyOption } from './profileTypes';
+import {
+  CURRENCY_OPTIONS,
+  type CurrencyOption,
+  LANGUAGE_OPTIONS,
+  type LanguageOption,
+} from './profileTypes';
 
 /**
  * Ensures username begins with an @ symbol and strips illegal whitespace/special characters.
@@ -40,5 +45,41 @@ export function getCurrencySymbol(currency: CurrencyOption): string {
       return '$';
     case 'SOL':
       return '◎';
+    case 'EUR':
+      return '€';
+    case 'GBP':
+      return '£';
+    case 'JPY':
+      return '¥';
+    case 'NGN':
+      return '₦';
+    case 'INR':
+      return '₹';
+    case 'BRL':
+      return 'R$';
+    case 'VND':
+      return '₫';
+    case 'PHP':
+      return '₱';
+    case 'PKR':
+      return '₨';
   }
+}
+
+/**
+ * Returns short display label for the selected currency (e.g. "USD ($)").
+ */
+export function getCurrencyLabel(currency: CurrencyOption): string {
+  const match = CURRENCY_OPTIONS.find((item) => item.code === currency);
+
+  return match?.label ?? `${currency} (${getCurrencySymbol(currency)})`;
+}
+
+/**
+ * Returns native display label for the selected language (e.g. "Español").
+ */
+export function getLanguageLabel(language: LanguageOption): string {
+  const match = LANGUAGE_OPTIONS.find((item) => item.code === language);
+
+  return match?.nativeLabel ?? 'English';
 }

@@ -1,212 +1,463 @@
 import { Ionicons } from '@expo/vector-icons';
-import { memo, useCallback, useState } from 'react';
+import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
-import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import type { PredictMarket, PredictOutcome } from '../domain/discoverTypes';
+import { PredictMarketAvatar } from './PredictMarketAvatar';
 
 type PredictMarketCardProps = {
   market: PredictMarket;
-  onPress: (market: PredictMarket) => void;
+  onPress?: (market: PredictMarket, targetMarketId?: string) => void;
 };
 
-const DEFAULT_VISIBLE_OUTCOMES = 3;
+type OutcomeRowItem = {
+  key: string;
+  targetMarketId: string;
+  label: string;
+  probabilityPercent: number;
+};
 
+function resolveDisplayRows(market: PredictMarket): OutcomeRowItem[] {
+  const isBinaryYesNo =
+    market.outcomes.length === 2 &&
+    market.outcomes[0]?.name.toLowerCase() === 'yes' &&
+    market.outcomes[1]?.name.toLowerCase() === 'no';
+
+  if (isBinaryYesNo) {
+    const yesOutcome = market.outcomes[0];
+
+    return [
+      {
+        key: yesOutcome?.id ?? `${market.id}-binary`,
+        targetMarketId: yesOutcome?.marketId ?? market.id,
+        label: 'Market odds',
+        probabilityPercent: yesOutcome?.probabilityPercent ?? 50,
+      },
+    ];
+  }
+
+  return market.outcomes.slice(0, 3).map((outcome: PredictOutcome) => ({
+    key: outcome.id,
+    targetMarketId: outcome.marketId ?? market.id,
+    label: outcome.name,
+    probabilityPercent: outcome.probabilityPercent,
+  }));
+}
+
+type TeamMatchupContentProps = {
+  market: PredictMarket;
+  onPress?: (market: PredictMarket, targetMarketId?: string) => void;
+};
+
+function TeamMatchupContent({ market, onPress }: TeamMatchupContentProps) {
+  const teamA = market.outcomes[0];
+  const teamB = market.outcomes[1];
+
+  if (!teamA || !teamB) return null;
+
+  const scores = market.scoreText?.split('-').map((s) => s.trim());
+  const scoreA = scores?.[0];
+  const scoreB = scores?.[1];
+
+  return (
+    <View style={styles.teamContainer}>
+      <AppText style={styles.teamTitle} numberOfLines={2}>
+        {market.title}
+      </AppText>
+
+      <View style={styles.scoreboardRow}>
+        <View style={styles.teamSide}>
+          <PredictMarketAvatar
+            category={market.category}
+            size={36}
+            borderRadius={18}
+            fallbackText={teamA.iconLetter ?? teamA.name.slice(0, 2).toUpperCase()}
+            fallbackBgColor={teamA.iconBgColor ?? '#3F3F46'}
+          />
+          {scoreA ? <AppText style={styles.scoreText}>{scoreA}</AppText> : null}
+        </View>
+
+        <View style={styles.centerStatus}>
+          {market.isLive ? (
+            <View style={styles.liveRow}>
+              <View style={styles.liveDot} />
+              <AppText style={styles.teamLiveLabel}>LIVE</AppText>
+            </View>
+          ) : null}
+          <AppText style={styles.periodText} numberOfLines={1}>
+            {market.periodText ?? market.expiryDate}
+          </AppText>
+        </View>
+
+        <View style={[styles.teamSide, styles.teamSideRight]}>
+          {scoreB ? <AppText style={styles.scoreText}>{scoreB}</AppText> : null}
+          <PredictMarketAvatar
+            category={market.category}
+            size={36}
+            borderRadius={18}
+            fallbackText={teamB.iconLetter ?? teamB.name.slice(0, 2).toUpperCase()}
+            fallbackBgColor={teamB.iconBgColor ?? '#DC2626'}
+          />
+        </View>
+      </View>
+
+      <View style={styles.teamNamesRow}>
+        <AppText style={styles.teamNameText} numberOfLines={1}>
+          {teamA.name}
+        </AppText>
+        <AppText style={[styles.teamNameText, styles.teamNameRight]} numberOfLines={1}>
+          {teamB.name}
+        </AppText>
+      </View>
+
+      <View style={styles.teamActionRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Pick ${teamA.name} at ${teamA.probabilityPercent} cents`}
+          onPress={() => onPress?.(market, teamA.marketId ?? market.id)}
+          style={({ pressed }) => [
+            styles.teamActionButton,
+            styles.teamActionMuted,
+            pressed && styles.pressed,
+          ]}
+        >
+          <AppText style={styles.teamActionLabel} numberOfLines={1}>
+            {teamA.name} {teamA.probabilityPercent}¢
+          </AppText>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Pick ${teamB.name} at ${teamB.probabilityPercent} cents`}
+          onPress={() => onPress?.(market, teamB.marketId ?? market.id)}
+          style={({ pressed }) => [
+            styles.teamActionButton,
+            styles.teamActionPrimary,
+            pressed && styles.pressed,
+          ]}
+        >
+          <AppText style={styles.teamActionLabel} numberOfLines={1}>
+            {teamB.name} {teamB.probabilityPercent}¢
+          </AppText>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** Trending prediction market card supporting multi-outcome events and team matchups. */
 export const PredictMarketCard = memo(function PredictMarketCard({
   market,
   onPress,
 }: PredictMarketCardProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
+  if (market.isTeamMarket && market.outcomes.length >= 2) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${market.title} matchup`}
+        onPress={() => onPress?.(market, market.outcomes[0]?.marketId ?? market.id)}
+        style={({ pressed }) => [styles.pressable, pressed && styles.pressedCard]}
+      >
+        <AppSquircle
+          borderRadius={20}
+          borderSmoothing={1}
+          backgroundColor="#222222"
+          borderWidth={1}
+          borderColor="rgba(255, 255, 255, 0.08)"
+          style={styles.card}
+        >
+          <TeamMatchupContent market={market} onPress={onPress} />
+        </AppSquircle>
+      </Pressable>
+    );
+  }
 
-  const hasMoreOutcomes = market.outcomes.length > DEFAULT_VISIBLE_OUTCOMES;
-
-  const displayedOutcomes = isExpanded
-    ? market.outcomes
-    : market.outcomes.slice(0, DEFAULT_VISIBLE_OUTCOMES);
-
-  const hiddenCount = market.outcomes.length - DEFAULT_VISIBLE_OUTCOMES;
-
-  const toggleExpand = useCallback(() => {
-    setIsExpanded((prev) => !prev);
-  }, []);
+  const rows = resolveDisplayRows(market);
+  const totalOutcomes = market.outcomesCount ?? market.outcomes.length;
+  const hiddenOutcomes = Math.max(0, totalOutcomes - rows.length);
+  const showMoreLabel = hiddenOutcomes > 0 && rows.length > 1;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Prediction market: ${market.title}`}
-      onPress={() => onPress(market)}
-      style={({ pressed }) => [styles.wrapper, pressed && styles.pressed]}
+      accessibilityLabel={`${market.title} prediction market`}
+      onPress={() => onPress?.(market, rows[0]?.targetMarketId ?? market.id)}
+      style={({ pressed }) => [styles.pressable, pressed && styles.pressedCard]}
     >
       <AppSquircle
         borderRadius={20}
         borderSmoothing={1}
-        backgroundColor="#202020"
+        backgroundColor="#222222"
+        borderWidth={1}
+        borderColor="rgba(255, 255, 255, 0.08)"
         style={styles.card}
       >
-        {/* Header Title & Date */}
-        <View style={styles.header}>
-          <AppText style={styles.titleText} numberOfLines={2}>
+        <View style={styles.headerRow}>
+          <PredictMarketAvatar
+            imageUrl={market.imageUrl}
+            category={market.category}
+            size={40}
+            borderRadius={12}
+          />
+          <AppText style={styles.title} numberOfLines={2}>
             {market.title}
           </AppText>
         </View>
 
-        {/* Outcomes List */}
-        <View style={styles.outcomesList}>
-          {displayedOutcomes.map((outcome: PredictOutcome) => {
-            const barColor = outcome.iconBgColor ?? palette.brandRed;
+        <View style={styles.rowsList}>
+          {rows.map((row) => (
+            <View key={row.key} style={styles.outcomeRow}>
+              <AppText style={styles.outcomeLabel} numberOfLines={1}>
+                {row.label}
+              </AppText>
 
-            return (
-              <View key={outcome.id} style={styles.outcomeRowContainer}>
-                <View style={styles.outcomeRow}>
-                  {/* Avatar / Symbol */}
-                  <AppSquircle
-                    borderRadius={12}
-                    borderSmoothing={1}
-                    backgroundColor={outcome.iconBgColor ?? '#374151'}
-                    style={styles.avatar}
-                  >
-                    <AppText style={styles.avatarLetter}>
-                      {outcome.iconLetter ?? outcome.name[0]}
-                    </AppText>
-                  </AppSquircle>
+              <AppText style={styles.probText}>{row.probabilityPercent}%</AppText>
 
-                  {/* Candidate / Outcome Name */}
-                  <AppText style={styles.outcomeName} numberOfLines={1}>
-                    {outcome.name}
-                  </AppText>
+              <View style={styles.actionPills}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Yes on ${row.label}`}
+                  hitSlop={6}
+                  onPress={() => onPress?.(market, row.targetMarketId)}
+                  style={({ pressed }) => [styles.votePill, styles.yesPill, pressed && styles.pressed]}
+                >
+                  <AppText style={styles.yesText}>Yes</AppText>
+                </Pressable>
 
-                  {/* Probability Percentage */}
-                  <AppText style={styles.probabilityText}>
-                    {outcome.probabilityPercent}%
-                  </AppText>
-                </View>
-
-                {/* Subtle Probability Progress Bar */}
-                <View style={styles.progressTrack}>
-                  <View
-                    style={[
-                      styles.progressBar,
-                      {
-                        width: `${Math.min(100, Math.max(0, outcome.probabilityPercent))}%`,
-                        backgroundColor: barColor,
-                      },
-                    ]}
-                  />
-                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`No on ${row.label}`}
+                  hitSlop={6}
+                  onPress={() => onPress?.(market, row.targetMarketId)}
+                  style={({ pressed }) => [styles.votePill, styles.noPill, pressed && styles.pressed]}
+                >
+                  <AppText style={styles.noText}>No</AppText>
+                </Pressable>
               </View>
-            );
-          })}
+            </View>
+          ))}
         </View>
 
-        {/* Expand / Collapse Button if > 3 outcomes */}
-        {hasMoreOutcomes && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={isExpanded ? 'Collapse outcomes' : `See ${hiddenCount} more outcomes`}
-            onPress={toggleExpand}
-            style={styles.expandButton}
-          >
-            <AppText style={styles.expandButtonText}>
-              {isExpanded ? 'See less' : `See ${hiddenCount} more`}
-            </AppText>
-            <Ionicons
-              name={isExpanded ? 'chevron-up' : 'chevron-down'}
-              size={14}
-              color="rgba(255, 255, 255, 0.60)"
-            />
-          </Pressable>
-        )}
+        <View style={styles.footerRow}>
+          <AppText style={styles.footerMeta} numberOfLines={1}>
+            {showMoreLabel ? `+${hiddenOutcomes} outcomes` : market.category}
+          </AppText>
+
+          <View style={styles.footerRight}>
+            {market.volumeUsd ? (
+              <AppText style={styles.footerMeta}>{market.volumeUsd} Vol.</AppText>
+            ) : null}
+
+            <View style={styles.cadenceRow}>
+              <Ionicons name="sync-outline" size={12} color="rgba(255, 255, 255, 0.45)" />
+              <AppText style={styles.footerMeta}>
+                {market.cadenceLabel ?? market.expiryDate}
+              </AppText>
+            </View>
+          </View>
+        </View>
       </AppSquircle>
     </Pressable>
   );
 });
 
 const styles = StyleSheet.create({
-  wrapper: {
-    marginBottom: 14,
+  pressable: {
+    width: '100%',
   },
   card: {
     padding: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    gap: 14,
   },
-  header: {
-    marginBottom: 14,
-  },
-  titleText: {
-    fontFamily: Fonts.medium,
-    fontSize: 16,
-    lineHeight: 20,
-    color: palette.white,
-  },
-  outcomesList: {
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
   },
-  outcomeRowContainer: {
-    gap: 6,
+  title: {
+    flex: 1,
+    fontFamily: Fonts.displaySemibold,
+    fontSize: 15.5,
+    lineHeight: 21,
+    color: '#FFFFFF',
+  },
+  rowsList: {
+    gap: 10,
   },
   outcomeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarLetter: {
-    fontFamily: Fonts.bold,
-    fontSize: 14,
-    lineHeight: 18,
-    color: palette.white,
-  },
-  outcomeName: {
+  outcomeLabel: {
     flex: 1,
-    fontFamily: Fonts.medium,
-    fontSize: 15,
-    lineHeight: 19,
-    color: palette.white,
+    fontFamily: Fonts.displayRegular,
+    fontSize: 13.5,
+    color: 'rgba(255, 255, 255, 0.86)',
   },
-  probabilityText: {
+  probText: {
+    minWidth: 38,
+    textAlign: 'right',
     fontFamily: Fonts.displayMedium,
-    fontSize: 16,
-    lineHeight: 20,
-    color: palette.white,
+    fontSize: 13.5,
+    color: 'rgba(255, 255, 255, 0.72)',
+    fontVariant: ['tabular-nums'],
   },
-  progressTrack: {
-    height: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderRadius: 2,
-    overflow: 'hidden',
-    marginLeft: 42,
-  },
-  progressBar: {
-    height: '100%',
-    borderRadius: 2,
-  },
-  expandButton: {
+  actionPills: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 6,
-    marginTop: 14,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
   },
-  expandButtonText: {
-    fontFamily: Fonts.medium,
-    fontSize: 13,
-    lineHeight: 16,
-    color: 'rgba(255, 255, 255, 0.70)',
+  votePill: {
+    minWidth: 52,
+    height: 30,
+    borderRadius: 15,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  yesPill: {
+    backgroundColor: 'rgba(34, 197, 94, 0.14)',
+  },
+  noPill: {
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+  },
+  yesText: {
+    fontFamily: Fonts.displaySemibold,
+    fontSize: 12.5,
+    color: '#4ADE80',
+  },
+  noText: {
+    fontFamily: Fonts.displaySemibold,
+    fontSize: 12.5,
+    color: '#F87171',
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 2,
+  },
+  footerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  cadenceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  footerMeta: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.45)',
+    fontVariant: ['tabular-nums'],
+  },
+  teamContainer: {
+    gap: 12,
+  },
+  teamTitle: {
+    fontFamily: Fonts.displaySemibold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#FFFFFF',
+    textAlign: 'center',
+  },
+  scoreboardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+  },
+  teamSide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  teamSideRight: {
+    justifyContent: 'flex-end',
+  },
+  scoreText: {
+    fontFamily: Fonts.displayBold,
+    fontSize: 22,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+  },
+  centerStatus: {
+    alignItems: 'center',
+    gap: 2,
+    maxWidth: 120,
+  },
+  liveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#4ADE80',
+  },
+  teamLiveLabel: {
+    fontFamily: Fonts.displaySemibold,
+    fontSize: 11.5,
+    color: '#4ADE80',
+    letterSpacing: 0.4,
+  },
+  periodText: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.56)',
+  },
+  teamNamesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+  },
+  teamNameText: {
+    flex: 1,
+    fontFamily: Fonts.displayMedium,
+    fontSize: 12.5,
+    color: 'rgba(255, 255, 255, 0.7)',
+  },
+  teamNameRight: {
+    textAlign: 'right',
+  },
+  teamActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  teamActionButton: {
+    flex: 1,
+    height: 42,
+    borderRadius: 21,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  teamActionMuted: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  teamActionPrimary: {
+    backgroundColor: '#DC2626',
+  },
+  teamActionLabel: {
+    fontFamily: Fonts.displaySemibold,
+    fontSize: 13.5,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
   },
   pressed: {
+    transform: [{ scale: 0.96 }],
     opacity: 0.85,
+  },
+  pressedCard: {
+    transform: [{ scale: 0.985 }],
   },
 });

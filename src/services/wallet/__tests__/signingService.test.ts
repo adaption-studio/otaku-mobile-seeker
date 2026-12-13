@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import { beforeAll, beforeEach, describe, expect, it, mock } from 'bun:test';
 
 import { ed25519 } from '@noble/curves/ed25519.js';
 import bs58 from 'bs58';
@@ -38,8 +38,10 @@ describe('signingService', () => {
   let getPrimaryPublicKey: typeof import('@/services/wallet/signingService').getPrimaryPublicKey;
   let vaultService: typeof import('@/services/vault/vaultService').vaultService;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     secureStore.clear();
+    nonSecretStore.clear();
+
     const vaultModule = await import('@/services/vault/vaultService');
     vaultService = vaultModule.vaultService;
     vaultService.lock();
@@ -53,6 +55,12 @@ describe('signingService', () => {
     signMessage = signingModule.signMessage;
     signAuthChallenge = signingModule.signAuthChallenge;
     getPrimaryPublicKey = signingModule.getPrimaryPublicKey;
+  });
+
+  beforeEach(async () => {
+    if (vaultService.isLocked()) {
+      await vaultService.unlock('1234');
+    }
   });
 
   it('produces a 64-byte Ed25519 signature that verifies against its public key', async () => {

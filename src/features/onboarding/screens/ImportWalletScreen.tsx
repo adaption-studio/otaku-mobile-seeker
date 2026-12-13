@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import * as bip39 from "bip39";
 import bs58 from "bs58";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -19,6 +18,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppScreen } from "@/design/components/AppScreen";
 import { Fonts } from "@/design/foundations/fonts";
+import { validateBip39Mnemonic } from "@/services/wallet/solanaKeyDerivation";
+import { useSecureScreen } from "@/shared/hooks/useSecureScreen";
 import { onboardingSession } from "../data/onboardingSession";
 import { OnboardingCopy } from "../domain/onboardingCopy";
 
@@ -31,8 +32,11 @@ function FeatureItem({ text }: { text: string }) {
 }
 
 export const ImportWalletScreen = memo(function ImportWalletScreen() {
+  useSecureScreen(true);
+
   const insets = useSafeAreaInsets();
   const scrollViewRef = useRef<ScrollView>(null);
+  const pastedClipboardRef = useRef(false);
   const [seedPhrase, setSeedPhrase] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -41,6 +45,7 @@ export const ImportWalletScreen = memo(function ImportWalletScreen() {
       const text = await Clipboard.getStringAsync();
 
       if (text) {
+        pastedClipboardRef.current = true;
         setSeedPhrase(text.trim());
         setErrorMessage(null);
       }
@@ -94,6 +99,11 @@ export const ImportWalletScreen = memo(function ImportWalletScreen() {
       }
 
       if (isValidKey) {
+        if (pastedClipboardRef.current) {
+          pastedClipboardRef.current = false;
+          void Clipboard.setStringAsync("");
+        }
+
         onboardingSession.setPendingKeyring({
           type: 'Simple Key Pair',
           data: {
@@ -115,7 +125,12 @@ export const ImportWalletScreen = memo(function ImportWalletScreen() {
       .replace(/\s+/g, " ")
       .trim();
 
-    if (bip39.validateMnemonic(mnemonic)) {
+    if (validateBip39Mnemonic(mnemonic)) {
+      if (pastedClipboardRef.current) {
+        pastedClipboardRef.current = false;
+        void Clipboard.setStringAsync("");
+      }
+
       onboardingSession.setPendingKeyring({
         type: 'HD Key Tree',
         data: {
@@ -218,21 +233,23 @@ export const ImportWalletScreen = memo(function ImportWalletScreen() {
                   </View>
                 ) : null}
 
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Paste from clipboard"
-                  style={styles.pasteButton}
-                  onPress={handlePaste}
-                >
-                  <Ionicons
-                    name="clipboard-outline"
-                    size={16}
-                    color="#EDDEC7"
-                  />
-                  <Text style={styles.pasteText}>
-                    {OnboardingCopy.importWallet.paste}
-                  </Text>
-                </Pressable>
+                <View style={styles.pasteButtonRing}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Paste from clipboard"
+                    style={styles.pasteButton}
+                    onPress={handlePaste}
+                  >
+                    <Ionicons
+                      name="clipboard-outline"
+                      size={16}
+                      color="#EDDEC7"
+                    />
+                    <Text style={styles.pasteText}>
+                      {OnboardingCopy.importWallet.paste}
+                    </Text>
+                  </Pressable>
+                </View>
 
                 <Pressable
                   accessibilityRole="button"
@@ -335,17 +352,22 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: 13,
   },
+  pasteButtonRing: {
+    padding: 1.25,
+    borderRadius: 13,
+    backgroundColor: "#383838",
+    alignSelf: "flex-start",
+  },
   pasteButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    padding: 12,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     backgroundColor: "#2A2A2A",
-    borderColor: "#333333",
-    borderRadius: 12,
-    alignSelf: "flex-start",
+    borderRadius: 11.75,
+    overflow: "hidden",
   },
   pasteText: {
     color: "#EDDEC7",

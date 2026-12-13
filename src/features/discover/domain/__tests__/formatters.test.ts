@@ -53,6 +53,10 @@ describe('Discover formatters', () => {
       expect(formatPriceUsd(0.045)).toBe('$0.045');
     });
 
+    it('formats micro-cap meme prices without truncating significant digits', () => {
+      expect(formatPriceUsd(0.00000209)).toBe('$0.00000209');
+    });
+
     it('formats standard dollar prices with 2 decimals', () => {
       expect(formatPriceUsd(152.4)).toBe('$152.40');
       expect(formatPriceUsd(1.25)).toBe('$1.25');

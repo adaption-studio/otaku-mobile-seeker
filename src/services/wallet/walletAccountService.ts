@@ -12,7 +12,7 @@ export type WalletAccount = {
 
 /**
  * Manages public wallet accounts and the active public address.
- * Modeled after MetaMask's AccountsController and MultichainAccountService.
+ * Modeled after Otaku's AccountsController and MultichainAccountService.
  *
  * Invariant: App state and MMKV may hold public keys and display metadata only.
  * Private keys and mnemonics NEVER enter non-secret storage.

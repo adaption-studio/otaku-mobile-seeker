@@ -16,15 +16,10 @@ android {
   lint {
     abortOnError = false
   }
-
-  androidResources {
-    noCompress 'ppn', 'pv'
-  }
 }
 
 dependencies {
   implementation project(':expo-modules-core')
   implementation 'androidx.activity:activity:1.9.3'
   implementation 'androidx.core:core-ktx:1.15.0'
-  implementation 'ai.picovoice:porcupine-android:3.0.3'
 }

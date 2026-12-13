@@ -5,11 +5,29 @@ import { normalizeTokenDisplayName } from '@/shared/tokens/displayName';
 import type {
   DappCategory,
   DappSite,
+  DiscoverPerpMarket,
   DiscoverTab,
   DiscoverToken,
   PredictCategory,
+  PredictFeedResult,
   PredictMarket,
 } from '../domain/discoverTypes';
+import {
+  type BulkStatsMarketDto,
+  type BulkStatsResponseDto,
+  type BulkTickerDto,
+  mapBulkStatsToPerps,
+} from './perpMarketMapper';
+import {
+  type JupiterEventDto,
+  mapPantaMarketToPredict as mapPantaDtoToPredict,
+  type PantaMarketDto,
+  parsePredictionMarketsEnvelope,
+} from './predictEventMapper';
+
+const BULK_API_BASE = 'https://mainnet-api1.bulk.trade/api/v1';
+
+const PERP_ENRICH_LIMIT = 15;
 
 function loadAsset<T>(loader: () => T): T | undefined {
   try {
@@ -22,17 +40,27 @@ function loadAsset<T>(loader: () => T): T | undefined {
 /** Neutral placeholder icon for tokens without a backend icon URL. */
 const GENERIC_TOKEN_ICON = loadAsset(() => require('@/assets/home-screen/token/random-token.png'));
 
+function resolveMarketEndpoint(tab: DiscoverTab): string {
+  switch (tab) {
+    case 'top_gainers':
+      return Endpoints.market.gainers;
+    case 'volume':
+      return Endpoints.market.volume;
+    case 'stocks':
+      return Endpoints.market.stocks;
+    case 'market_cap':
+      return Endpoints.market.marketCap;
+    case 'new':
+      return Endpoints.market.newTokens;
+    case 'trending':
+      return Endpoints.market.trending;
+  }
+}
+
 export const discoverRepository = {
   /** Fetches the Discover token list for a tab from the market API. */
   async fetchDiscoverTokens(tab: DiscoverTab = 'trending'): Promise<DiscoverToken[]> {
-    const path =
-      tab === 'top_gainers'
-        ? Endpoints.market.gainers
-        : tab === 'volume'
-          ? Endpoints.market.volume
-          : tab === 'new'
-            ? Endpoints.market.newTokens
-            : Endpoints.market.trending;
+    const path = resolveMarketEndpoint(tab);
 
     const envelope = await apiClient.request<MarketTokensEnvelope, undefined>({
       method: 'GET',
@@ -84,13 +112,17 @@ export const discoverRepository = {
   async fetchPredictionMarkets(category: PredictCategory = 'All'): Promise<PredictMarket[]> {
     const query = category === 'All' ? undefined : { category: category.toLowerCase() };
 
-    const envelope = await apiClient.request<PantaMarketsEnvelope, undefined>({
+    const envelope = await apiClient.request<PredictionMarketsEnvelope, undefined>({
       method: 'GET',
       path: Endpoints.prediction.markets,
       query,
       auth: true,
-      parse: parseJsonBody<PantaMarketsEnvelope>,
+      parse: parseJsonBody<PredictionMarketsEnvelope>,
     });
+
+    if (Array.isArray(envelope.data) || Array.isArray(envelope.data?.data)) {
+      return parsePredictionMarketsEnvelope(envelope);
+    }
 
     const items = envelope.data?.items;
 
@@ -100,7 +132,111 @@ export const discoverRepository = {
 
     const enriched = await enrichWithSpotPrices(items);
 
-    return enriched.map(mapPantaMarketToPredict);
+    return enriched.map(mapPantaDtoToPredict);
+  },
+
+  async fetchPredictionFeed(category: PredictCategory = 'All'): Promise<PredictFeedResult> {
+    const buildFeedQuery = (filter: 'live' | 'trending'): Record<string, string> =>
+      category === 'All'
+        ? { filter, includeMarkets: 'true' }
+        : { category: category.toLowerCase(), filter, includeMarkets: 'true' };
+
+    const [liveEnvelope, trendingEnvelope] = await Promise.all([
+      apiClient.request<PredictionMarketsEnvelope, undefined>({
+        method: 'GET',
+        path: Endpoints.prediction.markets,
+        query: buildFeedQuery('live'),
+        auth: true,
+        parse: parseJsonBody<PredictionMarketsEnvelope>,
+      }),
+      apiClient.request<PredictionMarketsEnvelope, undefined>({
+        method: 'GET',
+        path: Endpoints.prediction.markets,
+        query: buildFeedQuery('trending'),
+        auth: true,
+        parse: parseJsonBody<PredictionMarketsEnvelope>,
+      }),
+    ]);
+
+    const parseSection = async (
+      envelope: PredictionMarketsEnvelope,
+      markAsLive: boolean,
+    ): Promise<PredictMarket[]> => {
+      if (Array.isArray(envelope.data) || Array.isArray(envelope.data?.data)) {
+        const mapped = parsePredictionMarketsEnvelope(envelope);
+
+        return markAsLive ? mapped.map((item) => ({ ...item, isLive: true })) : mapped;
+      }
+
+      const legacyItems = envelope.data?.items;
+
+      if (Array.isArray(legacyItems)) {
+        const enriched = await enrichWithSpotPrices(legacyItems);
+        const mapped = enriched.map(mapPantaDtoToPredict);
+
+        return markAsLive ? mapped.map((item) => ({ ...item, isLive: true })) : mapped;
+      }
+
+      return [];
+    };
+
+    const [liveItems, trendingItems] = await Promise.all([
+      parseSection(liveEnvelope, true),
+      parseSection(trendingEnvelope, false),
+    ]);
+
+    const resolvedLive =
+      liveItems.length > 0 ? liveItems : trendingItems.filter((item) => Boolean(item.isLive));
+
+    return {
+      live: resolvedLive,
+      trending: trendingItems,
+    };
+  },
+
+  async fetchPerpMarkets(): Promise<DiscoverPerpMarket[]> {
+    const statsRes = await fetch(`${BULK_API_BASE}/stats?period=1d`, {
+      headers: { Accept: 'application/json' },
+    });
+
+    if (!statsRes.ok) {
+      throw new Error(`Failed to load perp markets (${statsRes.status})`);
+    }
+
+    const statsBody = parseJsonBody<BulkStatsResponseDto>(await statsRes.text());
+    const rawMarkets = Array.isArray(statsBody.markets) ? statsBody.markets : [];
+
+    const activeTop = rawMarkets
+      .filter((item: BulkStatsMarketDto) => (item.markPrice ?? 0) > 0 && (item.quoteVolume ?? 0) > 0)
+      .sort((a, b) => (b.quoteVolume ?? 0) - (a.quoteVolume ?? 0))
+      .slice(0, PERP_ENRICH_LIMIT);
+
+    const tickerResults = await Promise.allSettled(
+      activeTop.map(async (item) => {
+        const res = await fetch(`${BULK_API_BASE}/ticker/${encodeURIComponent(item.symbol)}`, {
+          headers: { Accept: 'application/json' },
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        return parseJsonBody<BulkTickerDto>(await res.text());
+      }),
+    );
+
+    const tickersBySymbol = new Map<string, BulkTickerDto>();
+
+    tickerResults.forEach((result, index) => {
+      if (result.status === 'fulfilled') {
+        tickersBySymbol.set(result.value.symbol, result.value);
+      } else {
+        const failedSymbol = activeTop[index]?.symbol ?? 'unknown';
+        console.warn(`[discoverRepository] Perp ticker failed for ${failedSymbol}:`, result.reason);
+      }
+    });
+
+    return mapBulkStatsToPerps(activeTop, tickersBySymbol);
   },
 
   async recordDappVisit(dappId?: string, url?: string): Promise<void> {
@@ -159,38 +295,16 @@ interface ExploreFeedEnvelope {
   sections?: ExploreSectionDto[];
 }
 
-interface PantaMarketDto {
-  marketId: string;
-  category: string;
-  title: string;
-  description?: string;
-  images?: string[];
-  phase?: string;
-  marketType?: string;
-  startTime?: number | string;
-  endTime?: number | string;
-  resolutionTime?: number | string;
-  region?: string;
-  resolved?: boolean;
-  status?: string;
-  volumeUsdc?: string;
-  campaignId?: string | null;
-  createdByPartner?: boolean;
-  yesPrice?: string | null;
-  noPrice?: string | null;
-  primaryYesPrice?: string | null;
-  primaryNoPrice?: string | null;
-  secondaryYesPrice?: string | null;
-  secondaryNoPrice?: string | null;
-}
-
-interface PantaMarketsEnvelope {
+interface PredictionMarketsEnvelope {
   success?: boolean;
-  data?: {
-    items?: PantaMarketDto[];
-    nextCursor?: string | null;
-    disclaimer?: string;
-  };
+  data?:
+    | {
+        items?: PantaMarketDto[];
+        data?: JupiterEventDto[];
+        nextCursor?: string | null;
+        disclaimer?: string;
+      }
+    | JupiterEventDto[];
 }
 
 interface PantaMarketDetailEnvelope {
@@ -305,45 +419,6 @@ function normalizeBackendDappCategory(cat?: string | null): Exclude<DappCategory
   return 'DeFi';
 }
 
-function normalizePantaCategory(cat?: string | null): Exclude<PredictCategory, 'All'> {
-  if (!cat) {
-    return 'Crypto';
-  }
-
-  const lower = cat.toLowerCase();
-
-  if (lower.includes('politic')) {
-    return 'Politics';
-  }
-
-  if (lower.includes('sport')) {
-    return 'Sports';
-  }
-
-  if (lower.includes('cultur') || lower.includes('entert') || lower.includes('pop')) {
-    return 'Culture';
-  }
-
-  return 'Crypto';
-}
-
-function formatPantaDate(timestamp?: number | string): string {
-  if (!timestamp) {
-    return 'Active';
-  }
-
-  const num = Number(timestamp);
-  const date = Number.isFinite(num) && num > 0 ? new Date(num > 1e11 ? num : num * 1000) : new Date(timestamp);
-
-  if (Number.isNaN(date.getTime())) {
-    return 'Active';
-  }
-
-  const month = date.toLocaleString('en-US', { month: 'short' });
-
-  return `${date.getDate()} ${month} ${date.getFullYear()}`;
-}
-
 function mapMarketTokenToDiscover(item: MarketTokenDto): DiscoverToken {
   return {
     id: item.mint,
@@ -369,25 +444,5 @@ function mapExploreDappToSite(item: ExploreDappDto, fallbackRank: number): DappS
     url: item.url,
     rank: item.rank && item.rank > 0 ? item.rank : fallbackRank,
     isSolanaNative: true,
-  };
-}
-
-function mapPantaMarketToPredict(item: PantaMarketDto): PredictMarket {
-  const rawYesPrice = item.yesPrice ?? item.primaryYesPrice ?? '0.50';
-  const parsedYes = Number(rawYesPrice);
-  const yesProb = Number.isFinite(parsedYes) ? Math.max(1, Math.min(99, Math.round(parsedYes * 100))) : 50;
-  const noProb = 100 - yesProb;
-
-  return {
-    id: item.marketId,
-    title: item.title,
-    category: normalizePantaCategory(item.category),
-    expiryDate: formatPantaDate(item.resolutionTime || item.endTime),
-    url: `https://panta.xyz/market/${item.marketId}`,
-    volumeUsd: item.volumeUsdc ? `$${Math.round(Number(item.volumeUsdc)).toLocaleString()}` : undefined,
-    outcomes: [
-      { id: `${item.marketId}-yes`, name: 'Yes', probabilityPercent: yesProb, iconLetter: 'Y', iconBgColor: '#27C840' },
-      { id: `${item.marketId}-no`, name: 'No', probabilityPercent: noProb, iconLetter: 'N', iconBgColor: '#FF4B4B' },
-    ],
   };
 }

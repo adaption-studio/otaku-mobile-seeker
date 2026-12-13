@@ -1,29 +1,40 @@
+import { Ionicons } from '@expo/vector-icons';
 import { LegendList } from '@legendapp/list/react-native';
 import { useRouter } from 'expo-router';
-import { memo, useCallback } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { memo, useCallback, useState } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
-import { AppListSkeleton } from '@/design/components/AppListSkeleton';
 import { AppText } from '@/design/components/AppText';
 import { TokenListSkeleton } from '@/design/components/TokenListSkeleton';
 import { Fonts } from '@/design/foundations/fonts';
 import { DappCategoryTabs } from '../components/DappCategoryTabs';
 import { DappListItem } from '../components/DappListItem';
+import { DappListSkeleton } from '../components/DappListSkeleton';
+import { DiscoverPerpListItem } from '../components/DiscoverPerpListItem';
 import { DiscoverSearchBar } from '../components/DiscoverSearchBar';
-import { DiscoverSectionCard } from '../components/DiscoverSectionCard';
 import { DiscoverSectionTabs } from '../components/DiscoverSectionTabs';
 import { DiscoverTokenListItem } from '../components/DiscoverTokenListItem';
 import { PredictCategoryTabs } from '../components/PredictCategoryTabs';
+import { PredictListSkeleton } from '../components/PredictListSkeleton';
+import { PredictLiveCarousel } from '../components/PredictLiveCarousel';
 import { PredictMarketCard } from '../components/PredictMarketCard';
+import { TokenCategoryTabs } from '../components/TokenCategoryTabs';
 import { discoverRepository } from '../data/discoverRepository';
-import type { DappSite, DiscoverTab, DiscoverToken, PredictMarket } from '../domain/discoverTypes';
+import type {
+  DappSite,
+  DiscoverPerpMarket,
+  DiscoverToken,
+  PredictCategory,
+  PredictMarket,
+} from '../domain/discoverTypes';
 import { useDiscover } from '../hooks/useDiscover';
 
 export const DiscoverScreen = memo(function DiscoverScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [showingAllLive, setShowingAllLive] = useState(false);
 
   const {
     activeSection,
@@ -31,23 +42,35 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
     searchQuery,
     setSearchQuery,
     clearSearch,
+    tokenTab,
+    setTokenTab,
     dappCategory,
     setDappCategory,
     predictCategory,
     setPredictCategory,
-    trendingTokens,
-    gainerTokens,
-    volumeTokens,
-    newTokens,
-    sites,
+    tokens,
+    perpMarkets,
     dapps,
+    livePredictMarkets,
     predictMarkets,
     isLoading,
+    isRefreshing,
+    refresh,
   } = useDiscover();
 
   const handlePressToken = useCallback(
     (token: DiscoverToken) => {
       router.push({ pathname: '/token/[id]', params: { id: token.id } });
+    },
+    [router],
+  );
+
+  const handlePressPerp = useCallback(
+    (perp: DiscoverPerpMarket) => {
+      router.push({
+        pathname: '/browser',
+        params: { url: `https://bulk.trade/trade/${encodeURIComponent(perp.id)}` },
+      });
     },
     [router],
   );
@@ -60,26 +83,34 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
     [router],
   );
 
-  const handlePressPredict = useCallback(
-    (market: PredictMarket) => {
+  const navigateToPredictMarket = useCallback(
+    (marketId: string) => {
       // SAFETY: Expo Router typegen will register the predict route
-      router.push({ pathname: '/predict/[id]', params: { id: market.id } } as never);
+      router.push({ pathname: '/predict/[id]', params: { id: marketId } } as never);
     },
     [router],
   );
 
-  const openMoreTokens = useCallback(
-    (tab: DiscoverTab, title: string) => {
-      // SAFETY: Expo Router typegen will register the discover-more route
-      router.push({ pathname: '/discover-more', params: { kind: 'tokens', tab, title } } as never);
+  const handlePressPredict = useCallback(
+    (market: PredictMarket, targetMarketId?: string) => {
+      navigateToPredictMarket(targetMarketId ?? market.id);
     },
-    [router],
+    [navigateToPredictMarket],
   );
 
-  const openMoreSites = useCallback(() => {
-    // SAFETY: Expo Router typegen will register the discover-more route
-    router.push({ pathname: '/discover-more', params: { kind: 'dapps', title: 'Trending Sites' } } as never);
-  }, [router]);
+  const renderTokenItem = useCallback(
+    ({ item, index }: { item: DiscoverToken; index: number }) => (
+      <DiscoverTokenListItem token={item} rank={index + 1} onPress={handlePressToken} />
+    ),
+    [handlePressToken],
+  );
+
+  const renderPerpItem = useCallback(
+    ({ item, index }: { item: DiscoverPerpMarket; index: number }) => (
+      <DiscoverPerpListItem perp={item} rank={index + 1} onPress={handlePressPerp} />
+    ),
+    [handlePressPerp],
+  );
 
   const renderDappItem = useCallback(
     ({ item }: { item: DappSite }) => <DappListItem dapp={item} onPress={handlePressDapp} />,
@@ -88,17 +119,98 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
 
   const renderPredictItem = useCallback(
     ({ item }: { item: PredictMarket }) => (
-      <PredictMarketCard market={item} onPress={handlePressPredict} />
+      <View style={styles.predictItemWrapper}>
+        <PredictMarketCard market={item} onPress={handlePressPredict} />
+      </View>
     ),
     [handlePressPredict],
   );
 
+  const toggleShowingAllLive = useCallback(() => {
+    setShowingAllLive((prev) => !prev);
+  }, []);
+
+  const handleSelectPredictCategory = useCallback(
+    (category: PredictCategory) => {
+      setShowingAllLive(false);
+      setPredictCategory(category);
+    },
+    [setPredictCategory],
+  );
+
+  const displayedPredictMarkets = showingAllLive ? livePredictMarkets : predictMarkets;
+
+  const renderPredictHeader = useCallback(() => {
+    if (isLoading && livePredictMarkets.length === 0 && predictMarkets.length === 0) {
+      return null;
+    }
+
+    return (
+      <View style={styles.predictHeaderContainer}>
+        <PredictLiveCarousel
+          markets={livePredictMarkets}
+          showingAllLive={showingAllLive}
+          onPressMarket={navigateToPredictMarket}
+          onToggleSeeAll={toggleShowingAllLive}
+        />
+
+        {!showingAllLive && predictMarkets.length > 0 ? (
+          <View style={styles.trendingHeaderRow}>
+            <AppText style={styles.trendingHeading}>Trending</AppText>
+            <Ionicons name="chevron-forward" size={18} color="rgba(255, 255, 255, 0.52)" />
+          </View>
+        ) : null}
+      </View>
+    );
+  }, [
+    isLoading,
+    livePredictMarkets,
+    predictMarkets.length,
+    showingAllLive,
+    navigateToPredictMarket,
+    toggleShowingAllLive,
+  ]);
+
+  const tokenKeyExtractor = useCallback((item: DiscoverToken) => item.id, []);
+  const perpKeyExtractor = useCallback((item: DiscoverPerpMarket) => item.id, []);
   const dappKeyExtractor = useCallback((item: DappSite) => item.id, []);
   const predictKeyExtractor = useCallback((item: PredictMarket) => item.id, []);
 
+  const renderRankedEmpty = useCallback(
+    (emptyLabel: string) => {
+      if (isLoading) {
+        return <TokenListSkeleton rows={10} showRank />;
+      }
+
+      return (
+        <View style={styles.emptyContainer}>
+          <AppText style={styles.emptyTitle}>{emptyLabel}</AppText>
+          <AppText style={styles.emptySubtitle}>
+            {searchQuery ? `No results matching "${searchQuery}".` : 'Nothing to show right now.'}
+          </AppText>
+        </View>
+      );
+    },
+    [isLoading, searchQuery],
+  );
+
+  const renderTokensEmpty = useCallback(
+    () => renderRankedEmpty('No tokens found'),
+    [renderRankedEmpty],
+  );
+
+  const renderPerpsEmpty = useCallback(
+    () => renderRankedEmpty('No perp markets found'),
+    [renderRankedEmpty],
+  );
+
   const renderEmpty = useCallback(() => {
     if (isLoading) {
-      return <AppListSkeleton rows={6} rowHeight={activeSection === 'predict' ? 150 : 64} />;
+      return activeSection === 'predict' ? (
+        <PredictListSkeleton cards={3} />
+      ) : (
+        <DappListSkeleton rows={8} />
+      );
     }
 
     return (
@@ -113,15 +225,8 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
     );
   }, [activeSection, searchQuery, isLoading]);
 
-  const hasTokensHome =
-    trendingTokens.length > 0 ||
-    gainerTokens.length > 0 ||
-    volumeTokens.length > 0 ||
-    newTokens.length > 0 ||
-    sites.length > 0;
-
   return (
-    <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 14 }]}>
+    <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 12 }]}>
       <View style={styles.searchSection}>
         <DiscoverSearchBar value={searchQuery} onChangeText={setSearchQuery} onClear={clearSearch} />
       </View>
@@ -130,86 +235,70 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
         <DiscoverSectionTabs activeSection={activeSection} onSelectSection={setActiveSection} />
       </View>
 
-      {activeSection === 'tokens' ? (
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={[styles.sectionsContent, { paddingBottom: insets.bottom + 110 }]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {isLoading && !hasTokensHome ? <TokenListSkeleton rows={6} /> : null}
-
-          {!isLoading && !hasTokensHome ? (
-            <View style={styles.emptyContainer}>
-              <AppText style={styles.emptyTitle}>No tokens found</AppText>
-              <AppText style={styles.emptySubtitle}>
-                {searchQuery ? `No results matching "${searchQuery}".` : 'Nothing to show right now.'}
-              </AppText>
-            </View>
-          ) : null}
-
-          {hasTokensHome ? (
+      {activeSection === 'tokens' || activeSection === 'perps' ? (
+        <View style={styles.listWrapper}>
+          {activeSection === 'tokens' ? (
             <>
-              {trendingTokens.length > 0 ? (
-                <DiscoverSectionCard
-                  title="Trending Tokens"
-                  onPressMore={() => openMoreTokens('trending', 'Trending Tokens')}
-                >
-                  {trendingTokens.slice(0, 5).map((token) => (
-                    <DiscoverTokenListItem key={token.id} token={token} onPress={handlePressToken} />
-                  ))}
-                </DiscoverSectionCard>
-              ) : null}
-
-              {gainerTokens.length > 0 ? (
-                <DiscoverSectionCard
-                  title="Top Gainers"
-                  onPressMore={() => openMoreTokens('top_gainers', 'Top Gainers')}
-                >
-                  {gainerTokens.slice(0, 5).map((token) => (
-                    <DiscoverTokenListItem key={token.id} token={token} onPress={handlePressToken} />
-                  ))}
-                </DiscoverSectionCard>
-              ) : null}
-
-              {volumeTokens.length > 0 ? (
-                <DiscoverSectionCard
-                  title="Top Volume"
-                  onPressMore={() => openMoreTokens('volume', 'Top Volume')}
-                >
-                  {volumeTokens.slice(0, 5).map((token) => (
-                    <DiscoverTokenListItem key={token.id} token={token} onPress={handlePressToken} />
-                  ))}
-                </DiscoverSectionCard>
-              ) : null}
-
-              {newTokens.length > 0 ? (
-                <DiscoverSectionCard
-                  title="New Tokens"
-                  onPressMore={() => openMoreTokens('new', 'New Tokens')}
-                >
-                  {newTokens.slice(0, 5).map((token) => (
-                    <DiscoverTokenListItem key={token.id} token={token} onPress={handlePressToken} />
-                  ))}
-                </DiscoverSectionCard>
-              ) : null}
-
-              {sites.length > 0 ? (
-                <DiscoverSectionCard title="Trending Sites" onPressMore={openMoreSites}>
-                  {sites.slice(0, 5).map((dapp) => (
-                    <DappListItem key={dapp.id} dapp={dapp} onPress={handlePressDapp} />
-                  ))}
-                </DiscoverSectionCard>
-              ) : null}
+              <TokenCategoryTabs activeTab={tokenTab} onSelectTab={setTokenTab} />
+              <LegendList
+                style={styles.list}
+                data={tokens}
+                renderItem={renderTokenItem}
+                keyExtractor={tokenKeyExtractor}
+                getFixedItemSize={() => 66}
+                estimatedItemSize={66}
+                recycleItems={true}
+                contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 110 }]}
+                showsVerticalScrollIndicator={false}
+                ListEmptyComponent={renderTokensEmpty}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={isRefreshing}
+                    onRefresh={() => {
+                      void refresh();
+                    }}
+                    tintColor="#FFFFFF"
+                  />
+                }
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+              />
             </>
-          ) : null}
-        </ScrollView>
+          ) : (
+            <LegendList
+              style={styles.list}
+              data={perpMarkets}
+              renderItem={renderPerpItem}
+              keyExtractor={perpKeyExtractor}
+              getFixedItemSize={() => 66}
+              estimatedItemSize={66}
+              recycleItems={true}
+              contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 110 }]}
+              showsVerticalScrollIndicator={false}
+              ListEmptyComponent={renderPerpsEmpty}
+              refreshControl={
+                <RefreshControl
+                  refreshing={isRefreshing}
+                  onRefresh={() => {
+                    void refresh();
+                  }}
+                  tintColor="#FFFFFF"
+                />
+              }
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            />
+          )}
+        </View>
       ) : (
         <>
           {activeSection === 'dapps' ? (
             <DappCategoryTabs activeCategory={dappCategory} onSelectCategory={setDappCategory} />
           ) : (
-            <PredictCategoryTabs activeCategory={predictCategory} onSelectCategory={setPredictCategory} />
+            <PredictCategoryTabs
+              activeCategory={predictCategory}
+              onSelectCategory={handleSelectPredictCategory}
+            />
           )}
 
           <View style={styles.listWrapper}>
@@ -222,7 +311,7 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
                 getFixedItemSize={() => 68}
                 estimatedItemSize={68}
                 recycleItems={true}
-                contentContainerStyle={styles.listContent}
+                contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 110 }]}
                 showsVerticalScrollIndicator={false}
                 ListEmptyComponent={renderEmpty}
                 keyboardShouldPersistTaps="handled"
@@ -231,14 +320,27 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
             ) : (
               <LegendList
                 style={styles.list}
-                data={predictMarkets}
+                data={displayedPredictMarkets}
                 renderItem={renderPredictItem}
                 keyExtractor={predictKeyExtractor}
-                estimatedItemSize={180}
+                estimatedItemSize={196}
                 recycleItems={true}
-                contentContainerStyle={styles.listContent}
+                ListHeaderComponent={renderPredictHeader}
+                contentContainerStyle={[
+                  styles.predictListContent,
+                  { paddingBottom: insets.bottom + 110 },
+                ]}
                 showsVerticalScrollIndicator={false}
                 ListEmptyComponent={renderEmpty}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={isRefreshing}
+                    onRefresh={() => {
+                      void refresh();
+                    }}
+                    tintColor="#FFFFFF"
+                  />
+                }
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
               />
@@ -256,17 +358,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#1A1A1A',
   },
   searchSection: {
-    marginTop: 16,
-    marginBottom: 16,
+    marginTop: 8,
+    marginBottom: 14,
   },
   tabsSection: {
-    marginBottom: 20,
-  },
-  scroll: {
-    flex: 1,
-  },
-  sectionsContent: {
-    paddingHorizontal: 25,
+    marginBottom: 14,
   },
   listWrapper: {
     flex: 1,
@@ -275,8 +371,30 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContent: {
-    paddingHorizontal: 25,
-    paddingBottom: 110,
+    paddingHorizontal: 20,
+  },
+  predictListContent: {
+    paddingTop: 10,
+  },
+  predictHeaderContainer: {
+    paddingTop: 2,
+  },
+  trendingHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 20,
+    marginBottom: 12,
+  },
+  trendingHeading: {
+    fontFamily: Fonts.displayBold,
+    fontSize: 19,
+    lineHeight: 24,
+    color: '#FFFFFF',
+  },
+  predictItemWrapper: {
+    paddingHorizontal: 20,
+    marginBottom: 12,
   },
   emptyContainer: {
     paddingTop: 60,

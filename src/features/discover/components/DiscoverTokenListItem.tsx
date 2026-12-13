@@ -15,11 +15,13 @@ import {
 
 type DiscoverTokenListItemProps = {
   token: DiscoverToken;
+  rank?: number;
   onPress?: (token: DiscoverToken) => void;
 };
 
 export const DiscoverTokenListItem = memo(function DiscoverTokenListItem({
   token,
+  rank,
   onPress,
 }: DiscoverTokenListItemProps) {
   const isPositive = token.priceChangePercent >= 0;
@@ -32,7 +34,12 @@ export const DiscoverTokenListItem = memo(function DiscoverTokenListItem({
       onPress={() => onPress?.(token)}
       style={({ pressed }) => [styles.container, pressed && styles.pressed]}
     >
-      {/* Token Icon (Figma node 442:1724) */}
+      {rank !== undefined ? (
+        <View style={styles.rankColumn}>
+          <AppText style={styles.rankText}>{rank}</AppText>
+        </View>
+      ) : null}
+
       <AppSquircle
         borderRadius={14}
         borderSmoothing={1}
@@ -46,7 +53,6 @@ export const DiscoverTokenListItem = memo(function DiscoverTokenListItem({
         />
       </AppSquircle>
 
-      {/* Middle: Token Name + Ticker & Timeframe + Change */}
       <View style={styles.middleColumn}>
         <View style={styles.titleRow}>
           <AppText style={styles.tokenName} numberOfLines={1}>
@@ -65,7 +71,6 @@ export const DiscoverTokenListItem = memo(function DiscoverTokenListItem({
         </View>
       </View>
 
-      {/* Right Column: Token Price & Market Cap (Figma node 442:1718, 442:1722, 442:1723) */}
       <View style={styles.rightColumn}>
         <AppText style={styles.priceText} numberOfLines={1}>
           {formatPriceUsd(token.priceUsd)}
@@ -84,9 +89,21 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 0,
-    paddingVertical: 10,
+    paddingVertical: 11,
     gap: 10,
+  },
+  rankColumn: {
+    width: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  rankText: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 13,
+    lineHeight: 16,
+    color: 'rgba(255, 255, 255, 0.45)',
+    textAlign: 'center',
   },
   iconContainer: {
     width: 44,
@@ -94,6 +111,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    flexShrink: 0,
   },
   icon: {
     width: '100%',
@@ -102,7 +120,7 @@ const styles = StyleSheet.create({
   middleColumn: {
     flex: 1,
     justifyContent: 'center',
-    gap: 5,
+    gap: 4,
     minWidth: 0,
   },
   titleRow: {
@@ -112,17 +130,17 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   tokenName: {
-    fontFamily: Fonts.displayRegular,
+    fontFamily: Fonts.displayMedium,
     fontSize: 16,
-    lineHeight: 19,
+    lineHeight: 20,
     color: palette.white,
     flexShrink: 1,
   },
   ticker: {
     fontFamily: Fonts.displayRegular,
-    fontSize: 16,
+    fontSize: 15,
     lineHeight: 19,
-    color: 'rgba(255, 255, 255, 0.40)',
+    color: 'rgba(255, 255, 255, 0.42)',
     flexShrink: 0,
   },
   metaRow: {
@@ -133,24 +151,24 @@ const styles = StyleSheet.create({
   timeframe: {
     fontFamily: Fonts.displayRegular,
     fontSize: 12,
-    lineHeight: 14,
-    color: palette.white,
+    lineHeight: 15,
+    color: 'rgba(255, 255, 255, 0.45)',
   },
   changePercent: {
-    fontFamily: Fonts.displayRegular,
+    fontFamily: Fonts.displayMedium,
     fontSize: 12,
-    lineHeight: 14,
+    lineHeight: 15,
   },
   rightColumn: {
     alignItems: 'flex-end',
     justifyContent: 'center',
-    gap: 5,
+    gap: 4,
     flexShrink: 0,
   },
   priceText: {
-    fontFamily: Fonts.displayRegular,
+    fontFamily: Fonts.displayMedium,
     fontSize: 16,
-    lineHeight: 19,
+    lineHeight: 20,
     color: palette.white,
   },
   mcapRow: {
@@ -159,15 +177,15 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   mcapLabel: {
-    fontFamily: Fonts.displayRegular,
+    fontFamily: Fonts.displayMedium,
     fontSize: 12,
-    lineHeight: 14,
+    lineHeight: 15,
     color: '#FEBC2F',
   },
   mcapValue: {
-    fontFamily: Fonts.displayRegular,
+    fontFamily: Fonts.displayMedium,
     fontSize: 12,
-    lineHeight: 14,
+    lineHeight: 15,
     color: '#FEBC2F',
   },
   pressed: {

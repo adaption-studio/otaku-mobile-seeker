@@ -1,15 +1,27 @@
 /**
- * MetaMask-standard vault types and data structures.
- * Modeled after MetaMask's KeyringController and browser-passworder specifications.
+ * OWASP-2023 hardened vault types and data structures.
  */
 
 export const VAULT_KDF_ALGORITHM = 'PBKDF2';
 
-export const VAULT_DEFAULT_ITERATIONS = 10_000;
+export const VAULT_OWASP_ITERATIONS = 900_000;
+
+export const VAULT_DEFAULT_ITERATIONS = VAULT_OWASP_ITERATIONS;
 
 export const VAULT_SALT_BYTES = 32;
 
 export const VAULT_IV_BYTES = 12;
+
+export class VaultLockoutError extends Error {
+  readonly remainingMs: number;
+
+  constructor(remainingMs: number) {
+    const seconds = Math.max(1, Math.ceil(remainingMs / 1_000));
+    super(`Too many incorrect PIN attempts. Try again in ${String(seconds)}s.`);
+    this.name = 'VaultLockoutError';
+    this.remainingMs = remainingMs;
+  }
+}
 
 export type KeyDerivationOptions = {
   algorithm: typeof VAULT_KDF_ALGORITHM;
@@ -19,16 +31,15 @@ export type KeyDerivationOptions = {
 };
 
 /**
- * Standard encrypted vault payload matching MetaMask's browser-passworder format.
- * Includes ciphertext, initialization vector, cryptographic salt, authentication tag,
- * and KDF parameters for forward and backward compatibility.
+ * Encrypted vault payload combining cipher, random IV, 32-byte salt,
+ * 16-byte GMAC authentication tag, and KDF iteration metadata.
  */
 export type VaultPayload = {
   cipher: string; // Base64-encoded AES-256-GCM ciphertext
   iv: string; // Hex-encoded 12-byte initialization vector
   salt: string; // Hex-encoded 32-byte cryptographic salt
   tag: string; // Hex-encoded 16-byte authentication tag
-  lib: 'noble' | 'quick-crypto' | 'browser-passworder';
+  lib: 'native-pbkdf2' | 'noble';
   keyMetadata: KeyDerivationOptions;
 };
 

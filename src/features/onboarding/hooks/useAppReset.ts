@@ -1,18 +1,19 @@
 import { useCallback } from 'react';
 
-import { clearAppPin } from '@/services/auth/appPin';
+import { vaultService } from '@/services/vault';
 import { onboardingRepository } from '../data/onboardingRepository';
+import { onboardingSession } from '../data/onboardingSession';
 
 /**
- * Returns the app to onboarding and clears local preferences, including the app
- * PIN hash. Seed Vault custody is untouched. Flipping the completed flag
- * re-renders the root guard, which routes back to `(auth)`.
+ * Resets the app to onboarding, clearing encrypted vault slots, StrongBox
+ * keychain secrets, PIN rate-limiter state, in-memory keyrings, and preferences.
  */
 export function useAppReset() {
   return useCallback(() => {
+    onboardingSession.clear();
     onboardingRepository.setLockEnabled(false);
     onboardingRepository.setLockMethod('biometric');
     onboardingRepository.setCompleted(false);
-    void clearAppPin();
+    void vaultService.reset();
   }, []);
 }

@@ -8,7 +8,6 @@ import type {
   LanguageOption,
   ProfileSettings,
   ProfileTab,
-  ThemeOption,
 } from '../domain/profileTypes';
 
 export function useProfileSettings() {
@@ -28,11 +27,6 @@ export function useProfileSettings() {
     profileRepository.setUsername(val);
     // Keep the home header (which reads the wallet profile) in sync.
     walletProfileRepository.setUsername(val);
-  }, []);
-
-  const setTheme = useCallback((val: ThemeOption) => {
-    setSettings((prev) => ({ ...prev, theme: val }));
-    profileRepository.setTheme(val);
   }, []);
 
   const setLanguage = useCallback((val: LanguageOption) => {
@@ -104,7 +98,6 @@ export function useProfileSettings() {
     setActiveTab,
     settings,
     setUsername,
-    setTheme,
     setLanguage,
     setCurrency,
     setAutoRefresh,

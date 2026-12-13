@@ -90,6 +90,11 @@ export function PortfolioScreen() {
     router.push('/(app)/history' as never);
   }, [router]);
 
+  const handlePressScan = useCallback(() => {
+    // SAFETY: Expo Router typegen will register the dapp/scan route
+    router.push('/dapp/scan' as never);
+  }, [router]);
+
   // Chunk collectibles into 2-column rows for LegendList virtualization
   const collectibleRows = useMemo<CollectibleRow[]>(() => {
     const rows: CollectibleRow[] = [];
@@ -119,6 +124,7 @@ export function PortfolioScreen() {
           summary={summary}
           onCopyAddress={copyWalletAddress}
           onPressHistory={handlePressHistory}
+          onPressScan={handlePressScan}
         />
 
         <PortfolioBalanceCard summary={summary} />
@@ -143,6 +149,7 @@ export function PortfolioScreen() {
       summary,
       copyWalletAddress,
       handlePressHistory,
+      handlePressScan,
       handleReceive,
       handleSend,
       handleSwap,

@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View, type AppStateStatus } from 'react-native';
 
+import { palette } from '@/design/foundations/colors';
+import { ScreenSecurityService } from '@/services/security/screenSecurity';
+import { vaultService } from '@/services/vault';
 import { onboardingRepository } from '../data/onboardingRepository';
 import { UnlockScreen } from '../screens/UnlockScreen';
 
 /**
- * Locks the app on launch and when it returns from the background (if the user
- * enabled the lock). Renders the unlock screen above the app until authenticated.
+ * Locks the app & scrubs the in-memory vault (`vaultService.lock()`) on launch
+ * and immediately whenever `AppState` leaves `'active'`, while enforcing an
+ * opaque privacy shield + `FLAG_SECURE` so sensitive wallet state never leaks
+ * into Android Recents thumbnails.
  */
 export function AppLockGate({ children, onReady }: { children: ReactNode; onReady?: () => void }) {
   const [locked, setLocked] = useState(() => onboardingRepository.isLockEnabled());
@@ -15,19 +20,43 @@ export function AppLockGate({ children, onReady }: { children: ReactNode; onRead
     () => !onboardingRepository.isLockEnabled()
   );
 
+  const [isPrivacyShieldVisible, setIsPrivacyShieldVisible] = useState(false);
+
   const appState = useRef<AppStateStatus>(AppState.currentState);
 
   useEffect(() => {
+    ScreenSecurityService.sync();
+  }, []);
+
+  useEffect(() => {
+    if (!locked && !isPrivacyShieldVisible) {
+      return undefined;
+    }
+
+    if (locked) {
+      vaultService.lock();
+    }
+
+    return ScreenSecurityService.acquire();
+  }, [locked, isPrivacyShieldVisible]);
+
+  useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
-      if (
-        appState.current === 'active' &&
-        next !== 'active' &&
-        onboardingRepository.isLockEnabled()
-      ) {
-        setLocked(true);
+      const wasActive = appState.current === 'active';
+      appState.current = next;
+
+      if (next !== 'active') {
+        setIsPrivacyShieldVisible(true);
+
+        if (wasActive && onboardingRepository.isLockEnabled()) {
+          vaultService.lock();
+          setLocked(true);
+        }
+
+        return;
       }
 
-      appState.current = next;
+      setIsPrivacyShieldVisible(false);
     });
 
     return () => subscription.remove();
@@ -52,6 +81,7 @@ export function AppLockGate({ children, onReady }: { children: ReactNode; onRead
     <View style={styles.container} onLayout={onReady}>
       {children}
       {locked ? <UnlockScreen onUnlocked={handleUnlocked} /> : null}
+      {isPrivacyShieldVisible && !locked ? <View style={styles.privacyShield} /> : null}
     </View>
   );
 }
@@ -60,5 +90,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  privacyShield: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 3000,
+    backgroundColor: palette.ink,
+  },
 });
-

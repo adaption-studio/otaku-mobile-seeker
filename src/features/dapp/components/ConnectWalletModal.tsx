@@ -1,16 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo } from 'react';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
+import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { dappPermissionsService } from '@/services/dapp';
 import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
 import { dappRequestStore } from '@/shared/dapp/dappRequestStore';
+import { useSecureScreen } from '@/shared/hooks/useSecureScreen';
 
 export const ConnectWalletModal = memo(function ConnectWalletModal() {
+  useSecureScreen();
+
   const insets = useSafeAreaInsets();
   const activeAddress = useActiveWalletAddress();
 
@@ -20,70 +25,195 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
     url?: string;
   }>();
 
-  const displayDomain = domain || 'dApp';
+  const numericId = Number(requestId ?? '0');
+  const storedRequest = useMemo(() => dappRequestStore.get(numericId), [numericId]);
+  const verifyInfo = storedRequest?.verifyInfo;
+  const transport = storedRequest?.transport ?? 'webview';
+  const isWalletConnect = transport === 'walletconnect';
+  const isMwa = transport === 'mwa';
+
+  const displayDomain = verifyInfo?.dappName || domain || 'dApp';
+  const displayUrl = verifyInfo?.claimedOriginUrl || url;
+
+  const isBlocked =
+    verifyInfo?.isScam === true || verifyInfo?.verifyValidation === 'INVALID';
+
+  const isVerifiedOrigin =
+    !isBlocked &&
+    (verifyInfo?.isLocallyVerifiedHttpsOrigin === true ||
+      verifyInfo?.verifyValidation === 'VALID');
+
+  // Ensure Android hardware-back / gesture dismissal never leaves a dangling pending waiter.
+  useEffect(() => {
+    return () => {
+      if (dappRequestStore.get(numericId) !== null) {
+        dappRequestStore.reject(numericId, 'connect', 'The user dismissed the connection prompt.');
+      }
+    };
+  }, [numericId]);
 
   const handleConnect = useCallback(() => {
+    if (isBlocked) {
+      return;
+    }
+
     if (!activeAddress) {
       Alert.alert('Wallet locked', 'Unlock your wallet before connecting to a dApp.');
 
       return;
     }
 
-    dappRequestStore.resolve(Number(requestId ?? '0'), 'connect', { publicKey: activeAddress });
-    router.back();
-  }, [activeAddress, requestId]);
+    const completeConnect = async () => {
+      if (transport === 'webview' && storedRequest?.originUrl) {
+        try {
+          await dappPermissionsService.grantPermission(storedRequest.originUrl, activeAddress);
+        } catch (err: unknown) {
+          Alert.alert(
+            'Insecure Origin Blocked',
+            err instanceof Error ? err.message : 'Cannot grant permission to this origin.'
+          );
+
+          return;
+        }
+      }
+
+      dappRequestStore.resolve(numericId, 'connect', { publicKey: activeAddress });
+      router.back();
+    };
+
+    void completeConnect();
+  }, [activeAddress, isBlocked, numericId, storedRequest?.originUrl, transport]);
 
   const handleDecline = useCallback(() => {
-    dappRequestStore.reject(Number(requestId ?? '0'), 'connect', 'The user rejected the connection.');
+    dappRequestStore.reject(numericId, 'connect', 'The user rejected the connection.');
     router.back();
-  }, [requestId]);
+  }, [numericId]);
 
   return (
     <AppScreen style={[styles.container, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 20 }]}>
       <View style={styles.content}>
-        {/* Header */}
         <View style={styles.header}>
           <View style={styles.iconCircle}>
-            <Ionicons name="globe-outline" size={32} color={palette.sand} />
+            <Ionicons
+              name={
+                isBlocked
+                  ? 'warning-outline'
+                  : isMwa
+                    ? 'phone-portrait-outline'
+                    : isWalletConnect
+                      ? 'qr-code-outline'
+                      : 'globe-outline'
+              }
+              size={32}
+              color={isBlocked ? '#F87171' : palette.sand}
+            />
           </View>
-          <Text style={styles.title}>Connect Wallet</Text>
-          <Text style={styles.domainText}>{displayDomain}</Text>
-          {url ? <Text style={styles.urlText} numberOfLines={1}>{url}</Text> : null}
+
+          <View style={styles.transportPill}>
+            <AppText style={styles.transportText}>
+              {isMwa
+                ? 'SOLANA MOBILE (MWA 2.0)'
+                : isWalletConnect
+                  ? 'WALLETCONNECT V2'
+                  : 'IN-APP BROWSER'}
+            </AppText>
+          </View>
+
+          <AppText style={styles.title}>Connect Wallet</AppText>
+          <AppText style={[styles.domainText, isBlocked && styles.domainBlockedText]}>
+            {displayDomain}
+          </AppText>
+          {displayUrl ? (
+            <AppText style={styles.urlText} numberOfLines={1}>
+              {displayUrl}
+            </AppText>
+          ) : null}
+
+          <View
+            style={[
+              styles.verifyBadge,
+              isBlocked
+                ? styles.verifyBadgeDanger
+                : isVerifiedOrigin
+                  ? styles.verifyBadgeVerified
+                  : styles.verifyBadgeWarn,
+            ]}
+          >
+            <Ionicons
+              name={
+                isBlocked
+                  ? 'alert-circle'
+                  : isVerifiedOrigin
+                    ? 'shield-checkmark'
+                    : 'help-circle-outline'
+              }
+              size={14}
+              color={isBlocked ? '#F87171' : isVerifiedOrigin ? '#4ADE80' : '#FBBF24'}
+            />
+            <AppText
+              style={[
+                styles.verifyBadgeText,
+                { color: isBlocked ? '#F87171' : isVerifiedOrigin ? '#4ADE80' : '#FBBF24' },
+              ]}
+            >
+              {isBlocked
+                ? 'Phishing / Domain Mismatch Blocked'
+                : isVerifiedOrigin
+                  ? isMwa && verifyInfo?.callingPackage
+                    ? `Verified Android App (${verifyInfo.callingPackage})`
+                    : 'Verified Domain'
+                  : isMwa && verifyInfo?.associationSource === 'local-browser'
+                    ? 'Local Browser (MWA 2.0)'
+                    : 'Unverified Remote Metadata'}
+            </AppText>
+          </View>
+
           {activeAddress ? (
             <View style={styles.accountBadge}>
               <View style={styles.accountDot} />
-              <Text style={styles.accountText}>
+              <AppText style={styles.accountText}>
                 {`${activeAddress.slice(0, 4)}...${activeAddress.slice(-4)}`}
-              </Text>
+              </AppText>
             </View>
           ) : null}
         </View>
 
-        {/* Permissions Card */}
         <View style={styles.card}>
-          <Text style={styles.cardHeader}>REQUESTED PERMISSIONS</Text>
+          {isBlocked ? (
+            <View style={styles.dangerBox}>
+              <Ionicons name="shield-outline" size={20} color="#F87171" />
+              <AppText style={styles.dangerText}>
+                {verifyInfo?.isScam
+                  ? 'WalletConnect Verify identified this domain as a known scam. Connection has been disabled to protect your funds.'
+                  : 'The sender origin does not match the domain claimed in its metadata. Connection is blocked.'}
+              </AppText>
+            </View>
+          ) : null}
+
+          <AppText style={styles.cardHeader}>REQUESTED PERMISSIONS</AppText>
 
           <View style={styles.permItem}>
             <Ionicons name="checkmark-circle" size={18} color="#4ADE80" />
-            <Text style={styles.permText}>View your wallet balance and activity</Text>
+            <AppText style={styles.permText}>View your Solana public key and balances</AppText>
           </View>
 
           <View style={styles.permItem}>
             <Ionicons name="checkmark-circle" size={18} color="#4ADE80" />
-            <Text style={styles.permText}>Request approval for transactions</Text>
+            <AppText style={styles.permText}>
+              Request explicit approval for Sign-In (SIWS) and transactions
+            </AppText>
           </View>
 
           <View style={styles.securityDivider} />
 
           <View style={styles.permItem}>
             <Ionicons name="shield-checkmark" size={18} color={palette.sand} />
-            <Text style={styles.securityText}>
-              Your private keys and seed phrase are NEVER shared.
-            </Text>
+            <AppText style={styles.securityText}>
+              Your private keys and recovery phrase never leave Otaku&apos;s hardware-sealed vault.
+            </AppText>
           </View>
         </View>
 
-        {/* Action Buttons */}
         <View style={styles.actions}>
           <Pressable
             accessibilityRole="button"
@@ -91,16 +221,17 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
             style={styles.declineBtn}
             onPress={handleDecline}
           >
-            <Text style={styles.declineText}>Decline</Text>
+            <AppText style={styles.declineText}>Decline</AppText>
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Connect wallet"
-            style={styles.connectBtn}
+            style={[styles.connectBtn, isBlocked && styles.connectBtnDisabled]}
             onPress={handleConnect}
+            disabled={isBlocked}
           >
-            <Text style={styles.connectText}>Connect</Text>
+            <AppText style={styles.connectText}>{isBlocked ? 'Blocked' : 'Connect'}</AppText>
           </Pressable>
         </View>
       </View>
@@ -121,16 +252,28 @@ const styles = StyleSheet.create({
   header: {
     alignItems: 'center',
     gap: 8,
-    marginTop: 16,
+    marginTop: 12,
   },
   iconCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: 'rgba(255, 250, 242, 0.08)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 4,
+  },
+  transportPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  transportText: {
+    color: 'rgba(255, 250, 242, 0.6)',
+    fontFamily: Fonts.medium,
+    fontSize: 10,
+    letterSpacing: 0.8,
   },
   title: {
     color: palette.sand,
@@ -142,10 +285,35 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontSize: 16,
   },
+  domainBlockedText: {
+    color: '#F87171',
+  },
   urlText: {
-    color: 'rgba(255, 250, 242, 0.4)',
+    color: 'rgba(255, 250, 242, 0.45)',
     fontFamily: Fonts.regular,
     fontSize: 13,
+  },
+  verifyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    marginTop: 2,
+  },
+  verifyBadgeVerified: {
+    backgroundColor: 'rgba(74, 222, 128, 0.12)',
+  },
+  verifyBadgeWarn: {
+    backgroundColor: 'rgba(251, 191, 36, 0.12)',
+  },
+  verifyBadgeDanger: {
+    backgroundColor: 'rgba(248, 113, 113, 0.14)',
+  },
+  verifyBadgeText: {
+    fontFamily: Fonts.medium,
+    fontSize: 12,
   },
   accountBadge: {
     flexDirection: 'row',
@@ -175,6 +343,21 @@ const styles = StyleSheet.create({
     borderColor: '#333333',
     padding: 20,
     gap: 14,
+  },
+  dangerBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(248, 113, 113, 0.12)',
+  },
+  dangerText: {
+    color: '#FCA5A5',
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    flex: 1,
   },
   cardHeader: {
     color: 'rgba(255, 250, 242, 0.4)',
@@ -225,9 +408,12 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 52,
     borderRadius: 14,
-    backgroundColor: '#E53935',
+    backgroundColor: palette.brandRed,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  connectBtnDisabled: {
+    opacity: 0.4,
   },
   connectText: {
     color: '#FFFFFF',

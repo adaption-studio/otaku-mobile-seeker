@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -18,12 +19,14 @@ type PortfolioHeaderProps = {
   summary: PortfolioSummary;
   onCopyAddress: () => void;
   onPressHistory?: () => void;
+  onPressScan?: () => void;
 };
 
 export const PortfolioHeader = memo(function PortfolioHeader({
   summary,
   onCopyAddress,
   onPressHistory,
+  onPressScan,
 }: PortfolioHeaderProps) {
   const [isCopied, setIsCopied] = useState(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -95,26 +98,46 @@ export const PortfolioHeader = memo(function PortfolioHeader({
         </Pressable>
       </View>
 
-      {/* History Button (Figma node 442:1394) */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Transaction history"
-        onPress={onPressHistory}
-        style={({ pressed }) => pressed && styles.pressed}>
-        <AppSquircle
-          borderRadius={16}
-          borderSmoothing={1}
-          backgroundColor="rgba(255, 255, 255, 0.03)"
-          borderWidth={1}
-          borderColor="rgba(255, 255, 255, 0.05)"
-          style={styles.iconButton}>
-          <Image
-            source={HISTORY_ICON}
-            style={styles.icon}
-            contentFit="contain"
-          />
-        </AppSquircle>
-      </Pressable>
+      <View style={styles.rightGroup}>
+        {onPressScan ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Scan WalletConnect QR code"
+            onPress={onPressScan}
+            style={({ pressed }) => pressed && styles.pressed}>
+            <AppSquircle
+              borderRadius={16}
+              borderSmoothing={1}
+              backgroundColor="rgba(255, 255, 255, 0.03)"
+              borderWidth={1}
+              borderColor="rgba(255, 255, 255, 0.05)"
+              style={styles.iconButton}>
+              <Ionicons name="qr-code-outline" size={20} color={palette.white} />
+            </AppSquircle>
+          </Pressable>
+        ) : null}
+
+        {/* History Button (Figma node 442:1394) */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Transaction history"
+          onPress={onPressHistory}
+          style={({ pressed }) => pressed && styles.pressed}>
+          <AppSquircle
+            borderRadius={16}
+            borderSmoothing={1}
+            backgroundColor="rgba(255, 255, 255, 0.03)"
+            borderWidth={1}
+            borderColor="rgba(255, 255, 255, 0.05)"
+            style={styles.iconButton}>
+            <Image
+              source={HISTORY_ICON}
+              style={styles.icon}
+              contentFit="contain"
+            />
+          </AppSquircle>
+        </Pressable>
+      </View>
     </View>
   );
 });
@@ -129,6 +152,11 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   leftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  rightGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

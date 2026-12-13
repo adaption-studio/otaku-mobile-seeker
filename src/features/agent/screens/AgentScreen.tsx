@@ -4,7 +4,6 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
-import { AppListSkeleton } from '@/design/components/AppListSkeleton';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
@@ -12,6 +11,7 @@ import { useSafeRouter } from '@/shared/hooks/useSafeRouter';
 import { AgentCard } from '../components/AgentCard';
 import { AgentFloaters } from '../components/AgentFloaters';
 import { AgentHeader } from '../components/AgentHeader';
+import { AgentListSkeleton, ChatListSkeleton } from '../components/AgentListSkeleton';
 import { ChatRow } from '../components/ChatRow';
 import type { AgentItem, ChatItem } from '../domain/agentTypes';
 import { useAgentScreen } from '../hooks/useAgentScreen';
@@ -95,7 +95,7 @@ export function AgentScreen() {
   const renderAgentsEmpty = useCallback(
     () => {
       if (isLoading) {
-        return <AppListSkeleton rows={4} rowHeight={140} />;
+        return <AgentListSkeleton rows={4} />;
       }
 
       return (
@@ -115,7 +115,7 @@ export function AgentScreen() {
   const renderChatsEmpty = useCallback(
     () => {
       if (isLoading) {
-        return <AppListSkeleton rows={6} rowHeight={64} />;
+        return <ChatListSkeleton rows={6} />;
       }
 
       return (

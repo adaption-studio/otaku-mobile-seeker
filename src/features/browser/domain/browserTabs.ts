@@ -18,9 +18,18 @@ export function createBrowserTab(url: string, title?: string): BrowserTab {
 }
 
 export function domainOf(url: string): string {
+  if (!url.includes('://')) {
+    return url;
+  }
+
   try {
     return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
+  } catch (err: unknown) {
+    console.warn(
+      '[browserTabs] Could not extract hostname from URL:',
+      err instanceof Error ? err.message : String(err)
+    );
+
     return url;
   }
 }

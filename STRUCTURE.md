@@ -59,7 +59,9 @@ Otaku operates as a 100% decentralized Web3 wallet. It delegates custody to hard
 │   ├── mascot/               # Notification artwork
 │   └── jail-break/           # Notification icon
 ├── modules/
-│   └── native-assistant/     # Local Expo module for audio wake-word detection
+│   ├── mobile-wallet-adapter/# Local Expo module for Solana Mobile Wallet Adapter 2.0 (`walletlib:2.1.1`) & Digital Asset Links
+│   ├── native-assistant/     # Local Expo module for audio wake-word detection
+│   └── native-vault-security/# Local Expo module for native BoringSSL PBKDF2, StrongBox AES-GCM sealing & FLAG_SECURE
 ├── plugins/                  # Expo config plugins (Android build/network/theme)
 ├── scripts/lint.mjs          # Oxlint wrapper (Node type-stripping for TS plugin)
 ├── tools/oxlint/anti-slop/   # Vendored lint ruleset (do not edit; upstream)
@@ -91,6 +93,8 @@ src/app/
     import-wallet.tsx         # Recovery phrase & private key import
     referral.tsx              # Referral code entry
     notifications.tsx         # Push notifications & voice assistant permissions
+    wake-word.tsx             # Personal on-device openWakeWord ("Hey Otaku") training
+    assistant.tsx             # Assistant camera permissions
     lock.tsx                  # Biometric / Passcode security selection
     pin.tsx                   # PIN entry & verification setup
   (app)/
@@ -115,8 +119,9 @@ src/app/
     receive.tsx               # Receive QR code & public address modal
     browser.tsx               # In-app Web3 dApp browser
     dapp/
-      connect.tsx             # dApp connection approval modal
-      sign.tsx                # Transaction & message signing confirmation modal
+      connect.tsx             # dApp connection approval modal (WebView + WalletConnect v2)
+      sign.tsx                # SIWS, message, & transaction signing confirmation modal
+      scan.tsx                # WalletConnect v2 QR scanner & wc: link pairing modal
   +not-found.tsx              # Unmatched route fallback
 ```
 
@@ -153,19 +158,26 @@ src/app/
 
 The services layer represents the strict platform boundary. Native modules, hardware keystores, storage, and network I/O are isolated here behind typed contracts.
 
-| Service          | Responsibility                                                                    | Status     |
-| :--------------- | :-------------------------------------------------------------------------------- | :--------- |
-| `wallet/`        | Hardware keystore custody, SLIP-0010 derivation, Ed25519 signing                  | **Active** |
-| `auth/`          | App PIN and Biometric authentication (`expo-secure-store`, `LocalAuthentication`) | **Active** |
-| `storage/`       | Synchronous MMKV non-secret storage (`nonSecretStorage.ts`, `keys.ts`)            | **Active** |
-| `browser/`       | System browser utilities (`expo-web-browser`)                                     | **Active** |
-| `assistant/`     | DaVoice wake-word detection & voice assistant processing (0% Google)              | **Active** |
-| `notifications/` | Push permissions, APNs/FCM tokens, notification handlers                          | **Active** |
-| `referral/`      | Referral code submission & verification                                           | **Active** |
-| `network/`       | `@react-native-community/netinfo` reachability adapter, exponential retry + jitter | **Active** |
-| `queue/`         | MMKV offline transaction queue, Solana blockhash expiry (90s window)              | **Active** |
-| `solana/`        | RPC client, transaction simulation, priority fee calculation, sending             | Planned    |
-| `cache/`         | In-memory TTL cache with slot-sensitive invalidation                              | Planned    |
+| Service          | Responsibility                                                                                                                                                                      | Status     |
+| :--------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------- |
+| `wallet/`        | `@scure/bip39` key derivation, SLIP-0010 Ed25519 derivation, zeroed RAM signing                                                                                                     | **Active** |
+| `vault/`         | 900k PBKDF2-SHA512 + AES-GCM, StrongBox sealing, kernel `CryptoObject` `SecureKeychain`, PIN rate limit                                                                             | **Active** |
+| `security/`      | Native StrongBox HMAC/Biometric/Window bridge (`nativeVaultSecurity`), `ScreenSecurityService`, `runtimeLockdown`                                                                   | **Active** |
+| `siws/`          | Official `@solana/wallet-standard-util` SIWS preparation, `verifySignIn` self-check, & disguised-tx smuggling guard                                                                 | **Active** |
+| `dapp/`          | StrongBox/TEE-sealed Web3 origin permission controller (`dappPermissionsService`, per-account HTTPS scoping, 30-day TTL & revocation)                                               | **Active** |
+| `mwa/`           | Official Solana Mobile Wallet Adapter 2.0 (`solana-wallet://` / `walletlib:2.1.1`) responder, Digital Asset Links client trust, 1-tap MWA SIWS, & StrongBox-sealed `mwaAuthStorage` | **Active** |
+| `walletconnect/` | Reown `WalletKit` v2 (`session_proposal`, CAIP-122 `session_authenticate`, Solana RPC), `OriginProvenance`, StrongBox-sealed `wcSecureStorage`                                      | **Active** |
+| `auth/`          | OS Biometric availability (`deviceAuth`) & session token management                                                                                                                 | **Active** |
+| `storage/`       | Synchronous MMKV non-secret storage (`nonSecretStorage.ts`, `keys.ts`)                                                                                                              | **Active** |
+| `browser/`       | System browser utilities (`expo-web-browser`)                                                                                                                                       | **Active** |
+| `assistant/`     | Local openWakeWord ("Hey Otaku") training & voice assistant processing (0% cloud)                                                                                                   | **Active** |
+| `assistant/`     | System VoiceInteraction gesture assistant overlay, screenshot/photo/camera/file attachment bridge                                                                                   | **Active** |
+| `notifications/` | Push permissions, APNs/FCM tokens, notification handlers                                                                                                                            | **Active** |
+| `referral/`      | Referral code submission & verification                                                                                                                                             | **Active** |
+| `network/`       | `@react-native-community/netinfo` reachability adapter, exponential retry + jitter                                                                                                  | **Active** |
+| `queue/`         | MMKV offline transaction queue, Solana blockhash expiry (90s window)                                                                                                                | **Active** |
+| `solana/`        | RPC client, transaction simulation, priority fee calculation, sending                                                                                                               | Planned    |
+| `cache/`         | In-memory TTL cache with slot-sensitive invalidation                                                                                                                                | Planned    |
 
 **Service Rules:**
 
@@ -202,9 +214,10 @@ features/<name>/
 9. **`agent`**: Autonomous on-chain AI agent deployment, thought trace stream, and action history.
 10. **`chat`**: Interactive AI chatbot with real-time text streaming and tools.
 11. **`assistant`**: Hands-free voice assistant overlay powered by on-device wake-word detection.
-12. **`discover`**: Curated ecosystem directory of Solana dApps, DeFi, and tools.
-13. **`profile`**: User preferences, network switcher (Mainnet-Beta / Devnet), and security toggles.
-14. **`network`**: Real-time connectivity awareness (`useConnectivity`), floating offline warning pill (`InternetIssueWarning`), and blurred backdrop modal alert with retry actions.
+12. **`assistant`**: System assistant overlay with Screen, Photos, Camera, and File attachment actions.
+13. **`discover`**: Curated ecosystem directory of Solana dApps, DeFi, and tools.
+14. **`profile`**: User preferences, network switcher (Mainnet / Devnet), and security toggles.
+15. **`network`**: Real-time connectivity awareness (`useConnectivity`), floating offline warning pill (`InternetIssueWarning`), and blurred backdrop modal alert with retry actions.
 
 ---
 
@@ -308,14 +321,14 @@ ultra-responsive 60/120 FPS feel is achieved through deliberate native rendering
 
 ## 12. Migration Map & Next Milestones
 
-| Old Route / Feature       | New Destination                                                   | Status          |
-| :------------------------ | :---------------------------------------------------------------- | :-------------- |
-| `(auth)` / Onboarding     | `features/onboarding` (Decentralized BIP-39 + Private Key Import) | **Completed**   |
-| `(auth)` / Security       | `features/onboarding/screens/LockScreen`, `PinScreen`             | **Completed**   |
+| Old Route / Feature       | New Destination                                                       | Status          |
+| :------------------------ | :-------------------------------------------------------------------- | :-------------- |
+| `(auth)` / Onboarding     | `features/onboarding` (Decentralized BIP-39 + Private Key Import)     | **Completed**   |
+| `(auth)` / Security       | `features/onboarding/screens/LockScreen`, `PinScreen`                 | **Completed**   |
 | `(browser)`               | `features/browser` (Clement Research Project secure webview standard) | **Completed**   |
-| `(dapp)` Bridge           | `features/dapp` (`ConnectWalletModal`, `SignRequestModal`)        | **Completed**   |
-| `(tabs)` Portfolio        | `features/portfolio` (`@legendapp/list`)                          | **Completed**   |
-| Trading & Swaps           | `features/swap`, `features/send`, `features/receive`              | **Completed**   |
-| AI Assistant              | `features/chat`, `features/agent`, `features/assistant`           | **Completed**   |
-| `services/solana`         | Full RPC client, simulation, and transaction sender               | **In Progress** |
-| Offline Transaction Queue | `services/queue` with retry and idempotency                       | Planned         |
+| `(dapp)` Bridge           | `features/dapp` (`ConnectWalletModal`, `SignRequestModal`)            | **Completed**   |
+| `(tabs)` Portfolio        | `features/portfolio` (`@legendapp/list`)                              | **Completed**   |
+| Trading & Swaps           | `features/swap`, `features/send`, `features/receive`                  | **Completed**   |
+| AI Assistant              | `features/chat`, `features/agent`, `features/assistant`               | **Completed**   |
+| `services/solana`         | Full RPC client, simulation, and transaction sender                   | **In Progress** |
+| Offline Transaction Queue | `services/queue` with retry and idempotency                           | Planned         |

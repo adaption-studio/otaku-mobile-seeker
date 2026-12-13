@@ -1,0 +1,7 @@
+{
+  "name": "mobile-wallet-adapter",
+  "version": "0.1.0",
+  "description": "Local Expo module implementing the official Solana Mobile Wallet Adapter 2.0 (walletlib) responder endpoint, Digital Asset Links client trust verification, and MWA SIWS.",
+  "main": "index.ts",
+  "private": true
+}

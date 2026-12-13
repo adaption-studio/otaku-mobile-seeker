@@ -1,32 +1,48 @@
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
 import {
-  DEFAULT_PROFILE_SETTINGS,
+  CURRENCY_OPTIONS,
   type CurrencyOption,
+  DEFAULT_PROFILE_SETTINGS,
+  LANGUAGE_OPTIONS,
   type LanguageOption,
   type ProfileSettings,
-  type ThemeOption,
 } from '../domain/profileTypes';
 
-function parseTheme(val: string | undefined): ThemeOption {
-  if (val === 'Dark' || val === 'System') {
-    return val;
+function parseLanguage(val: string | undefined): LanguageOption {
+  if (!val) {
+    return DEFAULT_PROFILE_SETTINGS.language;
   }
 
-  return DEFAULT_PROFILE_SETTINGS.theme;
-}
+  const trimmed = val.trim();
+  const byCode = LANGUAGE_OPTIONS.find((item) => item.code === trimmed.toLowerCase());
 
-function parseLanguage(val: string | undefined): LanguageOption {
-  if (val === 'English' || val === 'Spanish' || val === 'Japanese') {
-    return val;
+  if (byCode) {
+    return byCode.code;
+  }
+
+  // Migrate legacy English display names stored before ISO codes were adopted.
+  const byName = LANGUAGE_OPTIONS.find(
+    (item) => item.englishName.toLowerCase() === trimmed.toLowerCase(),
+  );
+
+  if (byName) {
+    return byName.code;
   }
 
   return DEFAULT_PROFILE_SETTINGS.language;
 }
 
 function parseCurrency(val: string | undefined): CurrencyOption {
-  if (val === 'USD' || val === 'SOL') {
-    return val;
+  if (!val) {
+    return DEFAULT_PROFILE_SETTINGS.currency;
+  }
+
+  const upper = val.trim().toUpperCase();
+  const found = CURRENCY_OPTIONS.find((item) => item.code === upper);
+
+  if (found) {
+    return found.code;
   }
 
   return DEFAULT_PROFILE_SETTINGS.currency;
@@ -37,8 +53,6 @@ export const profileRepository = {
     const username =
       nonSecretStorage.getString(StorageKeys.settingsUsername) ??
       DEFAULT_PROFILE_SETTINGS.username;
-
-    const theme = parseTheme(nonSecretStorage.getString(StorageKeys.settingsTheme));
 
     const language = parseLanguage(nonSecretStorage.getString(StorageKeys.settingsLanguage));
 
@@ -86,7 +100,6 @@ export const profileRepository = {
 
     return {
       username,
-      theme,
       language,
       currency,
       autoRefresh,
@@ -104,10 +117,6 @@ export const profileRepository = {
 
   setUsername(val: string): void {
     nonSecretStorage.setString(StorageKeys.settingsUsername, val);
-  },
-
-  setTheme(val: ThemeOption): void {
-    nonSecretStorage.setString(StorageKeys.settingsTheme, val);
   },
 
   setLanguage(val: LanguageOption): void {

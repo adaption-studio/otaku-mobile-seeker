@@ -1,14 +1,17 @@
 /**
- * Solana Provider Script injected into WebView pages.
+ * Solana Provider & Official Wallet Standard (`@wallet-standard/base`) Script
+ * injected into WebView pages before content loads.
  *
  * Security & Architecture:
  * 1. Anti-Clickjacking: refuses injection inside iframes (`window !== window.top`).
- * 2. Standard Solana Provider: `connect`, `disconnect`, `signTransaction`,
- *    `signAllTransactions`, `signAndSendTransaction`, `signMessage`.
- * 3. Secure RPC Bridge: bridges requests through `window.ReactNativeWebView.postMessage`.
- * 4. Wallet-standard result shaping: native responses are Base58 strings; this
- *    script converts signatures/keys back into `Uint8Array` / `PublicKey` objects
- *    and re-attaches signatures to the caller's transaction objects.
+ * 2. Official Wallet Standard Registration (`wallet-standard:register-wallet` +
+ *    `wallet-standard:app-ready`) exposing `standard:connect`, `standard:disconnect`,
+ *    `standard:events`, `solana:signIn` (SIWS), `solana:signMessage`,
+ *    `solana:signTransaction`, and `solana:signAndSendTransaction`.
+ * 3. Legacy `window.solana` compatibility (`connect`, `disconnect`, `signIn`,
+ *    `signTransaction`, `signAllTransactions`, `signAndSendTransaction`, `signMessage`).
+ * 4. Secure RPC Bridge: all requests pass through `window.ReactNativeWebView.postMessage`
+ *    where the native host enforces origin provenance from `event.nativeEvent.url`.
  */
 
 export const SOLANA_PROVIDER_SCRIPT = `
@@ -21,6 +24,26 @@ export const SOLANA_PROVIDER_SCRIPT = `
     return;
   }
 
+  var OTAKU_ICON_DATA_URI =
+    'data:image/svg+xml;base64,' +
+    btoa(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">' +
+        '<rect width="64" height="64" rx="16" fill="#FF383C"/>' +
+        '<circle cx="32" cy="32" r="14" stroke="#FFFFFF" stroke-width="6"/>' +
+      '</svg>'
+    );
+
+  var SUPPORTED_CHAINS = ['solana:mainnet', 'solana:devnet', 'solana:testnet'];
+  var SUPPORTED_FEATURES = [
+    'standard:connect',
+    'standard:disconnect',
+    'standard:events',
+    'solana:signIn',
+    'solana:signMessage',
+    'solana:signTransaction',
+    'solana:signAndSendTransaction'
+  ];
+
   var pendingRequests = {};
   var requestIdCounter = 0;
   var eventListeners = {
@@ -28,6 +51,8 @@ export const SOLANA_PROVIDER_SCRIPT = `
     disconnect: [],
     accountChanged: []
   };
+  var standardChangeListeners = [];
+  var activeStandardAccount = null;
 
   var BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
@@ -66,7 +91,37 @@ export const SOLANA_PROVIDER_SCRIPT = `
     return btoa(binary);
   }
 
-  // Minimal wallet-standard PublicKey shim (dApps call toBase58/toString/equals).
+  function fromBase64(b64) {
+    if (!b64) {
+      return new Uint8Array(0);
+    }
+    var bin = atob(b64);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out;
+  }
+
+  function extractFirstSignatureFromWireTx(wireBytes) {
+    if (!wireBytes || wireBytes.length < 65) {
+      return new Uint8Array(64);
+    }
+    var offset = 0;
+    var sigCount = 0;
+    var shift = 0;
+    while (offset < wireBytes.length) {
+      var byte = wireBytes[offset++];
+      sigCount |= (byte & 0x7f) << shift;
+      if ((byte & 0x80) === 0) break;
+      shift += 7;
+    }
+    if (sigCount < 1 || offset + 64 > wireBytes.length) {
+      return new Uint8Array(64);
+    }
+    return wireBytes.slice(offset, offset + 64);
+  }
+
   function toPublicKey(base58) {
     return {
       toBase58: function() { return base58; },
@@ -80,12 +135,41 @@ export const SOLANA_PROVIDER_SCRIPT = `
     };
   }
 
+  function makeStandardAccount(addressBase58) {
+    return Object.freeze({
+      address: addressBase58,
+      publicKey: fromBase58(addressBase58),
+      chains: SUPPORTED_CHAINS,
+      features: SUPPORTED_FEATURES
+    });
+  }
+
+  function emitStandardChange(props) {
+    for (var i = 0; i < standardChangeListeners.length; i++) {
+      try {
+        standardChangeListeners[i](props);
+      } catch (err) {
+        console.error('[OtakuStandardWallet] Change listener error:', err);
+      }
+    }
+  }
+
+  function setConnectedAccount(addressBase58) {
+    var pubKey = toPublicKey(addressBase58);
+    provider.isConnected = true;
+    provider.publicKey = pubKey;
+    activeStandardAccount = makeStandardAccount(addressBase58);
+    emitEvent('connect', pubKey);
+    emitStandardChange({ accounts: [activeStandardAccount] });
+    return { pubKey: pubKey, standardAccount: activeStandardAccount };
+  }
+
   function serializeTransaction(transaction) {
     if (!transaction) {
       return null;
     }
     if (typeof transaction.serialize === 'function') {
-      return toBase64(new Uint8Array(transaction.serialize()));
+      return toBase64(new Uint8Array(transaction.serialize({ requireAllSignatures: false, verifySignatures: false })));
     }
     if (transaction instanceof Uint8Array) {
       return toBase64(transaction);
@@ -134,15 +218,23 @@ export const SOLANA_PROVIDER_SCRIPT = `
       return send('disconnect', {});
     },
 
+    signIn: function(input) {
+      return send('signIn', { signInInput: input || {} });
+    },
+
     signTransaction: function(transaction) {
-      return send('signTransaction', { transaction: serializeTransaction(transaction) }, { transaction: transaction });
+      return send(
+        'signTransaction',
+        { transaction: serializeTransaction(transaction) },
+        { transaction: transaction, rawMode: false }
+      );
     },
 
     signAllTransactions: function(transactions) {
       return send(
         'signAllTransactions',
         { transactions: (transactions || []).map(serializeTransaction) },
-        { transactions: transactions }
+        { transactions: transactions, rawMode: false }
       );
     },
 
@@ -155,8 +247,8 @@ export const SOLANA_PROVIDER_SCRIPT = `
     },
 
     signMessage: function(message, display) {
-      var messageString = typeof message === 'string' ? message : Array.from(new Uint8Array(message));
-      return send('signMessage', { message: messageString, display: display || 'utf8' });
+      var messagePayload = typeof message === 'string' ? message : Array.from(new Uint8Array(message));
+      return send('signMessage', { message: messagePayload, display: display || 'utf8' });
     },
 
     request: function(args) {
@@ -205,45 +297,92 @@ export const SOLANA_PROVIDER_SCRIPT = `
 
     try {
       if (response.method === 'connect' && result && result.publicKey) {
-        var publicKey = toPublicKey(result.publicKey);
-        provider.isConnected = true;
-        provider.publicKey = publicKey;
-        emitEvent('connect', publicKey);
-        req.resolve({ publicKey: publicKey });
+        var connected = setConnectedAccount(result.publicKey);
+        req.resolve({ publicKey: connected.pubKey, accounts: [connected.standardAccount] });
         return;
       }
 
       if (response.method === 'disconnect') {
         provider.isConnected = false;
         provider.publicKey = null;
+        activeStandardAccount = null;
         emitEvent('disconnect');
+        emitStandardChange({ accounts: [] });
         req.resolve(result);
         return;
       }
 
+      if (response.method === 'signIn' && result && result.account) {
+        var signedIn = setConnectedAccount(result.account.address);
+        var siwsOutput = {
+          account: signedIn.standardAccount,
+          signedMessage: fromBase64(result.signedMessageBase64),
+          signature: fromBase58(result.signatureBase58),
+          signatureType: 'ed25519'
+        };
+        req.resolve(siwsOutput);
+        return;
+      }
+
       if (response.method === 'signMessage' && result) {
-        req.resolve({ signature: fromBase58(result.signature), publicKey: provider.publicKey });
-        return;
-      }
-
-      if (response.method === 'signTransaction' && req.transaction && typeof req.transaction.addSignature === 'function') {
-        req.transaction.addSignature(provider.publicKey, fromBase58(result));
-        req.resolve(req.transaction);
-        return;
-      }
-
-      if (response.method === 'signAllTransactions' && Array.isArray(req.transactions) && Array.isArray(result)) {
-        req.transactions.forEach(function(tx, i) {
-          if (tx && typeof tx.addSignature === 'function') {
-            tx.addSignature(provider.publicKey, fromBase58(result[i]));
-          }
+        var sigBytes = fromBase58(result.signature);
+        req.resolve({
+          signature: sigBytes,
+          signedMessage: req.originalMessageBytes || sigBytes,
+          publicKey: provider.publicKey
         });
-        req.resolve(req.transactions);
+        return;
+      }
+
+      if (response.method === 'signTransaction' && result) {
+        var signedB64 = typeof result === 'string' ? result : result.signedTransactionBase64;
+        var sigBase58 = typeof result === 'object' && result.signature ? result.signature : null;
+        var signedWireBytes = fromBase64(signedB64);
+
+        if (req.rawMode) {
+          req.resolve({ signedTransaction: signedWireBytes });
+          return;
+        }
+
+        if (req.transaction && typeof req.transaction.addSignature === 'function') {
+          var txSig = sigBase58 ? fromBase58(sigBase58) : extractFirstSignatureFromWireTx(signedWireBytes);
+          req.transaction.addSignature(provider.publicKey, txSig);
+          req.resolve(req.transaction);
+          return;
+        }
+
+        req.resolve(signedWireBytes);
+        return;
+      }
+
+      if (response.method === 'signAllTransactions' && Array.isArray(result)) {
+        var wireList = result.map(fromBase64);
+
+        if (req.rawMode) {
+          req.resolve(wireList.map(function(bytes) { return { signedTransaction: bytes }; }));
+          return;
+        }
+
+        if (Array.isArray(req.transactions)) {
+          req.transactions.forEach(function(tx, i) {
+            if (tx && typeof tx.addSignature === 'function' && wireList[i]) {
+              tx.addSignature(provider.publicKey, extractFirstSignatureFromWireTx(wireList[i]));
+            }
+          });
+          req.resolve(req.transactions);
+          return;
+        }
+
+        req.resolve(wireList);
         return;
       }
 
       if (response.method === 'signAndSendTransaction') {
-        req.resolve({ signature: fromBase58(result) });
+        var sentSigBase58 = typeof result === 'string' ? result : result.signature;
+        req.resolve({
+          signature: req.rawMode ? fromBase58(sentSigBase58) : sentSigBase58,
+          publicKey: provider.publicKey
+        });
         return;
       }
 
@@ -253,11 +392,154 @@ export const SOLANA_PROVIDER_SCRIPT = `
     }
   };
 
+  // Official Wallet Standard Object (@wallet-standard/base + @solana/wallet-standard-features)
+  var standardWallet = Object.freeze({
+    version: '1.0.0',
+    name: 'Otaku',
+    icon: OTAKU_ICON_DATA_URI,
+    chains: SUPPORTED_CHAINS,
+    get accounts() {
+      return activeStandardAccount ? [activeStandardAccount] : [];
+    },
+    features: Object.freeze({
+      'standard:connect': {
+        version: '1.0.0',
+        connect: function(input) {
+          return send('connect', { onlyIfTrusted: Boolean(input && input.silent) }).then(function(res) {
+            return { accounts: res.accounts || (activeStandardAccount ? [activeStandardAccount] : []) };
+          });
+        }
+      },
+      'standard:disconnect': {
+        version: '1.0.0',
+        disconnect: function() {
+          return provider.disconnect().then(function() {});
+        }
+      },
+      'standard:events': {
+        version: '1.0.0',
+        on: function(event, listener) {
+          if (event === 'change' && typeof listener === 'function') {
+            standardChangeListeners.push(listener);
+            return function() {
+              standardChangeListeners = standardChangeListeners.filter(function(l) { return l !== listener; });
+            };
+          }
+          return function() {};
+        }
+      },
+      'solana:signIn': {
+        version: '1.0.0',
+        signIn: function() {
+          var inputs = Array.prototype.slice.call(arguments);
+          if (inputs.length === 0) {
+            inputs = [{}];
+          }
+          return Promise.all(
+            inputs.map(function(inp) {
+              return provider.signIn(inp);
+            })
+          );
+        }
+      },
+      'solana:signMessage': {
+        version: '1.1.0',
+        signMessage: function() {
+          var inputs = Array.prototype.slice.call(arguments);
+          return Promise.all(
+            inputs.map(function(inp) {
+              var msgBytes = inp && inp.message ? new Uint8Array(inp.message) : new Uint8Array(0);
+              return send(
+                'signMessage',
+                { message: Array.from(msgBytes), display: 'utf8' },
+                { originalMessageBytes: msgBytes }
+              ).then(function(res) {
+                return {
+                  signedMessage: msgBytes,
+                  signature: res.signature,
+                  signatureType: 'ed25519'
+                };
+              });
+            })
+          );
+        }
+      },
+      'solana:signTransaction': {
+        version: '1.0.0',
+        supportedTransactionVersions: ['legacy', 0],
+        signTransaction: function() {
+          var inputs = Array.prototype.slice.call(arguments);
+          if (inputs.length === 1) {
+            return send(
+              'signTransaction',
+              { transaction: serializeTransaction(inputs[0].transaction) },
+              { rawMode: true }
+            ).then(function(res) {
+              return [res];
+            });
+          }
+          return send(
+            'signAllTransactions',
+            { transactions: inputs.map(function(inp) { return serializeTransaction(inp.transaction); }) },
+            { rawMode: true }
+          );
+        }
+      },
+      'solana:signAndSendTransaction': {
+        version: '1.0.0',
+        supportedTransactionVersions: ['legacy', 0],
+        signAndSendTransaction: function() {
+          var inputs = Array.prototype.slice.call(arguments);
+          return Promise.all(
+            inputs.map(function(inp) {
+              return send(
+                'signAndSendTransaction',
+                { transaction: serializeTransaction(inp.transaction), options: inp.options },
+                { rawMode: true }
+              ).then(function(res) {
+                return { signature: res.signature };
+              });
+            })
+          );
+        }
+      }
+    })
+  });
+
+  function registerStandardWallet() {
+    var callback = function(api) {
+      if (api && typeof api.register === 'function') {
+        api.register(standardWallet);
+      }
+    };
+    try {
+      var regEvent = new CustomEvent('wallet-standard:register-wallet', {
+        bubbles: false,
+        cancelable: false,
+        composed: false,
+        detail: callback
+      });
+      window.dispatchEvent(regEvent);
+    } catch (err) {
+      console.error('[OtakuStandardWallet] register-wallet dispatch failed:', err);
+    }
+    try {
+      window.addEventListener('wallet-standard:app-ready', function(event) {
+        if (event && event.detail) {
+          callback(event.detail);
+        }
+      });
+    } catch (err) {
+      console.error('[OtakuStandardWallet] app-ready listener failed:', err);
+    }
+  }
+
   window.solana = provider;
   if (!window.phantom) {
     window.phantom = { solana: provider };
   }
 
+  registerStandardWallet();
   window.dispatchEvent(new Event('solana#initialized'));
 })();
 true;

@@ -11,6 +11,7 @@ import { BrandSplashOverlay } from '@/design/brand/BrandSplash';
 import { palette } from '@/design/foundations/colors';
 import { AssistantOverlay } from '@/features/assistant';
 import { useSession } from '@/features/auth';
+import { WalletConnectCoordinator } from '@/features/dapp';
 import { InternetIssueWarning } from '@/features/network';
 import { AppLockGate } from '@/features/onboarding/components/AppLockGate';
 import { useOnboardingCompleted } from '@/features/onboarding/hooks/useOnboardingCompleted';
@@ -82,6 +83,7 @@ export default function RootLayout() {
           <NavigationBar style="light" />
           <PushNotificationsProvider>
             <WalletRealtimeProvider>
+              <WalletConnectCoordinator isOnboarded={isOnboarded} />
               <AppLockGate onReady={handleAppReady}>
                 <Stack
                   screenOptions={{

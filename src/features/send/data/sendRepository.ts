@@ -36,7 +36,7 @@ function toRawAmount(amount: number, decimals: number): bigint {
 }
 
 /**
- * Send repository — the Solana equivalent of MetaMask's high-level `confirmSend`.
+ * Send repository — Otaku's high-level transaction `prepare` / `submit` pipeline.
  *
  * `prepare` builds the transaction and returns a human-readable simulation;
  * `submit` enforces the biometric/PIN gate, signs the message bytes, broadcasts,

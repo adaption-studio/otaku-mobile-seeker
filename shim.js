@@ -1,13 +1,10 @@
 /**
- * Global polyfills that must run before any app code.
+ * Global polyfills installed before any application code evaluates.
  *
- * React Native has no Node/Web globals, but our crypto stack expects them:
- *  - `bip39` (and other libs) call `Buffer.from(...)`.
- *  - `@noble/hashes` (nested under `bip39`) reads `globalThis.crypto` at module
- *    load time and calls `crypto.getRandomValues(...)`.
- *
- * Both are installed here, before the app entry loads. Mirrors MetaMask
- * mobile's `shim.js`, using `expo-crypto` as the CSPRNG (already a dependency).
+ * React Native / Hermes lacks Node/Web globals expected by `@scure/bip39`
+ * and `@noble/*` v2 (`Buffer.from(...)`, `crypto.getRandomValues(...)`).
+ * Installs `Buffer` and `expo-crypto` CSPRNG primitives, then freezes
+ * `global.crypto` descriptors before runtime intrinsics lockdown.
  */
 import { getRandomValues, randomUUID } from 'expo-crypto';
 import { Buffer } from 'buffer';
@@ -15,3 +12,17 @@ import { Buffer } from 'buffer';
 global.Buffer = Buffer;
 
 global.crypto = { ...global.crypto, getRandomValues, randomUUID };
+
+Object.defineProperty(global.crypto, 'getRandomValues', {
+  value: getRandomValues,
+  writable: false,
+  configurable: false,
+});
+
+Object.defineProperty(global.crypto, 'randomUUID', {
+  value: randomUUID,
+  writable: false,
+  configurable: false,
+});
+
+Object.freeze(global.crypto);

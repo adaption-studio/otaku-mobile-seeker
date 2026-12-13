@@ -1,0 +1,23 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'finance.otaku.wallet.security'
+version = '0.1.0'
+
+android {
+  namespace 'finance.otaku.wallet.security'
+
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+
+  lint {
+    abortOnError = false
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+}

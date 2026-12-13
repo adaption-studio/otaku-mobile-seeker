@@ -66,5 +66,8 @@ export function formatPriceUsd(price: number): string {
     return `$${price.toFixed(5)}`;
   }
 
-  return `$${price.toFixed(6)}`;
+  const exponent = Math.floor(Math.log10(price));
+  const decimals = Math.min(10, Math.max(6, Math.abs(exponent) + 2));
+
+  return `$${price.toFixed(decimals)}`;
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import { beforeAll, describe, expect, it, mock } from 'bun:test';
 
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { getTransactionDecoder } from '@solana/kit';
@@ -62,7 +62,7 @@ function verifySigned(txBase64: string, signerAddress: string): boolean {
 describe('transfer builder', () => {
   let walletAddress: string;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     secureStore.clear();
     nonSecretStore.clear();
 

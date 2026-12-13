@@ -171,10 +171,12 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
             {/* X Accounts Section */}
             <View style={styles.fieldGroup}>
               <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isXExpanded }}
                 onPress={() => setIsXExpanded((prev) => !prev)}
-                style={styles.collapsibleHeader}
+                style={({ pressed }) => [styles.collapsibleHeader, pressed && styles.pressed]}
               >
-                <AppText style={styles.collapsibleTitle}>X account to monitor</AppText>
+                <AppText style={styles.fieldLabel}>X account to monitor</AppText>
                 <Ionicons
                   name={isXExpanded ? 'chevron-up' : 'chevron-down'}
                   size={18}
@@ -205,10 +207,12 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
             {/* Wallet Addresses Section */}
             <View style={styles.fieldGroup}>
               <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isWalletsExpanded }}
                 onPress={() => setIsWalletsExpanded((prev) => !prev)}
-                style={styles.collapsibleHeader}
+                style={({ pressed }) => [styles.collapsibleHeader, pressed && styles.pressed]}
               >
-                <AppText style={styles.collapsibleTitle}>Wallet address to follow</AppText>
+                <AppText style={styles.fieldLabel}>Wallet address to follow</AppText>
                 <Ionicons
                   name={isWalletsExpanded ? 'chevron-up' : 'chevron-down'}
                   size={18}
@@ -350,21 +354,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#222222',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
-  },
-  collapsibleTitle: {
-    color: '#939393',
-    fontFamily: Fonts.medium,
-    fontSize: 15,
+    paddingVertical: 2,
   },
   nestedInputs: {
     gap: 8,
-    marginTop: 6,
   },
   addButton: {
     paddingVertical: 8,

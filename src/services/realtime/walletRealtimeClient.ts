@@ -64,8 +64,8 @@ class WalletRealtimeClient {
   #paused = false;
 
   constructor() {
-    // Benchmark: MetaMask disconnects the backend socket on background and
-    // reconnects on foreground to save battery/network. Mirror that lifecycle.
+    // Lifecycle: disconnect the backend socket on background and
+    // reconnect on foreground to save battery/network.
     AppState.addEventListener('change', (state: AppStateStatus) => {
       if (state === 'background') {
         this.#pause();
@@ -142,8 +142,8 @@ class WalletRealtimeClient {
   }
 
   #open(): void {
-    // Benchmark: MetaMask fetches a fresh bearer token on every connection
-    // attempt (the access token rotates on 401). Prefer the current session
+    // Always fetch a fresh bearer token on every connection attempt
+    // (the access token rotates on 401). Prefer the current session
     // token over the one captured at `connect()` time.
     const token = sessionStore.getAccessToken() ?? this.#token;
 

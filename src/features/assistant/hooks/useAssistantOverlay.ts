@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { DaVoiceAssistantService } from '@/services/assistant/davoiceAssistant';
 import {
   VoiceAssistantService,
   type AssistantAttachment,
@@ -203,21 +202,10 @@ export function useAssistantOverlay() {
       void VoiceAssistantService.setAssistantThinking(false);
     });
 
-    if (DaVoiceAssistantService.isEnabled()) {
-      DaVoiceAssistantService.startListening(() => {
-        openAssistant();
-      }).catch((cause: unknown) => {
-        console.warn('[useAssistantOverlay] Wake word unavailable:', cause);
-      });
-    }
-
     return () => {
       unsubscribe();
       unsubscribeQuery();
       unsubscribeCancel();
-      DaVoiceAssistantService.stopListening().catch((cause: unknown) => {
-        console.warn('[useAssistantOverlay] Failed to stop wake word listening:', cause);
-      });
     };
   }, [openAssistant, runNativeQuery]);
 

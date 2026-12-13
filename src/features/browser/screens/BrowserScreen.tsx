@@ -10,12 +10,37 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen } from '@/design/components/AppScreen';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
-import { dappRequestStore, type DappRequestMethod, type DappRequestParams } from '@/shared/dapp/dappRequestStore';
+import { dappPermissionsService, parseTrustedDappOrigin } from '@/services/dapp';
+import { vaultService } from '@/services/vault';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
+import {
+  dappRequestStore,
+  type DappRequestMethod,
+  type DappRequestParams,
+  type DappResponse,
+} from '@/shared/dapp/dappRequestStore';
 import { DappBrowser } from '../components/DappBrowser';
 import { TabSwitcher } from '../components/TabSwitcher';
 import { createBrowserTab, domainOf, normalizeBrowserInput, type BrowserTab } from '../domain/browserTabs';
 
 const DEFAULT_URL = 'https://jup.ag';
+
+type PendingWebViewRpcRoute = {
+  webViewRpcId: number;
+  expectedOrigin: string;
+};
+
+function injectRpcResponseSafely(webView: WebView | null, payload: DappResponse): void {
+  if (!webView) {
+    return;
+  }
+
+  const serialized = JSON.stringify(payload)
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+
+  webView.injectJavaScript(`window.__otakuRpcResponse(${serialized}); true;`);
+}
 
 export const BrowserScreen = memo(function BrowserScreen() {
   const insets = useSafeAreaInsets();
@@ -30,6 +55,8 @@ export const BrowserScreen = memo(function BrowserScreen() {
   }, [params.url]);
 
   const webViewRef = useRef<WebView | null>(null);
+  const pendingWebViewRoutesRef = useRef<Map<number, PendingWebViewRpcRoute>>(new Map());
+  const currentUrlRef = useRef(initialUrl);
   const [tabs, setTabs] = useState<BrowserTab[]>(() => [createBrowserTab(initialUrl)]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0]?.id ?? '');
   const [inputUrl, setInputUrl] = useState(initialUrl);
@@ -46,6 +73,7 @@ export const BrowserScreen = memo(function BrowserScreen() {
   );
 
   const currentUrl = activeTab?.url ?? DEFAULT_URL;
+  currentUrlRef.current = currentUrl;
 
   const displayDomain = useMemo(() => domainOf(currentUrl), [currentUrl]);
   const isHttps = useMemo(() => currentUrl.startsWith('https://'), [currentUrl]);
@@ -187,59 +215,212 @@ export const BrowserScreen = memo(function BrowserScreen() {
     const rawData = event.nativeEvent.data;
     const originUrl = event.nativeEvent.url;
 
-    try {
-      // SAFETY: `rawData` is the JSON envelope emitted by the injected provider.
-      const message = JSON.parse(rawData) as { type?: string; id?: number; method?: DappRequestMethod; params?: DappRequestParams };
+    const processRpc = async () => {
+      let webViewRpcId: number | undefined;
+      let parsedMethod: DappRequestMethod | undefined;
 
-      if (message.type !== 'SOLANA_RPC_REQUEST' || message.id === undefined || message.method === undefined) {
-        return;
-      }
+      try {
+        // SAFETY: `rawData` is the JSON envelope emitted by the injected provider; validated below.
+        const message = JSON.parse(rawData) as {
+          type?: string;
+          id?: number;
+          method?: DappRequestMethod;
+          params?: DappRequestParams;
+        };
 
-      const originDomain = new URL(originUrl).hostname;
+        if (
+          message.type !== 'SOLANA_RPC_REQUEST' ||
+          message.id === undefined ||
+          message.method === undefined
+        ) {
+          return;
+        }
 
-      if (message.method === 'disconnect') {
-        dappRequestStore.resolve(message.id, 'disconnect', 'disconnected');
+        webViewRpcId = message.id;
+        parsedMethod = message.method;
+        const rpcParams = message.params ?? {};
 
-        return;
-      }
+        const trustedOrigin = parseTrustedDappOrigin(originUrl);
 
-      dappRequestStore.add({
-        id: message.id,
-        origin: originDomain,
-        method: message.method,
-        params: message.params ?? {},
-        createdAt: Date.now(),
-      });
+        if (trustedOrigin === null) {
+          injectRpcResponseSafely(webViewRef.current, {
+            id: webViewRpcId,
+            transport: 'webview',
+            method: parsedMethod,
+            error: { message: 'Wallet connections require a secure HTTPS origin.' },
+          });
 
-      if (message.method === 'connect') {
-        // SAFETY: Dynamic dApp routes pending typed generation in router.d.ts
-        router.push({
-          pathname: '/dapp/connect' as never,
-          params: { domain: originDomain, requestId: String(message.id), url: originUrl },
+          return;
+        }
+
+        if (parsedMethod === 'disconnect') {
+          await dappPermissionsService.revokePermission(trustedOrigin.origin);
+          injectRpcResponseSafely(webViewRef.current, {
+            id: webViewRpcId,
+            transport: 'webview',
+            method: 'disconnect',
+            result: 'disconnected',
+          });
+
+          return;
+        }
+
+        const activeAddress = walletAccountService.getActiveAddress();
+
+        if (vaultService.isLocked() || !activeAddress) {
+          injectRpcResponseSafely(webViewRef.current, {
+            id: webViewRpcId,
+            transport: 'webview',
+            method: parsedMethod,
+            error: { message: 'Wallet is locked.' },
+          });
+
+          return;
+        }
+
+        const alreadyPermitted = await dappPermissionsService.hasPermission(
+          trustedOrigin.origin,
+          activeAddress
+        );
+
+        if (parsedMethod === 'connect') {
+          if (alreadyPermitted) {
+            await dappPermissionsService.touchPermission(trustedOrigin.origin);
+            injectRpcResponseSafely(webViewRef.current, {
+              id: webViewRpcId,
+              transport: 'webview',
+              method: 'connect',
+              result: { publicKey: activeAddress },
+            });
+
+            return;
+          }
+
+          if (rpcParams.onlyIfTrusted === true) {
+            injectRpcResponseSafely(webViewRef.current, {
+              id: webViewRpcId,
+              transport: 'webview',
+              method: 'connect',
+              error: { message: 'Origin is not trusted for silent connection.' },
+            });
+
+            return;
+          }
+        } else if (parsedMethod !== 'signIn' && !alreadyPermitted) {
+          injectRpcResponseSafely(webViewRef.current, {
+            id: webViewRpcId,
+            transport: 'webview',
+            method: parsedMethod,
+            error: { message: 'Unauthorized: connect wallet before requesting signatures.' },
+          });
+
+          return;
+        }
+
+        if (dappRequestStore.hasPendingRequests()) {
+          injectRpcResponseSafely(webViewRef.current, {
+            id: webViewRpcId,
+            transport: 'webview',
+            method: parsedMethod,
+            error: { message: 'Another wallet approval request is already open.' },
+          });
+
+          return;
+        }
+
+        const storeRequestId = dappRequestStore.nextRequestId();
+        pendingWebViewRoutesRef.current.set(storeRequestId, {
+          webViewRpcId,
+          expectedOrigin: trustedOrigin.origin,
         });
 
+        dappRequestStore.add({
+          id: storeRequestId,
+          origin: trustedOrigin.hostname,
+          originUrl,
+          transport: 'webview',
+          verifyInfo: {
+            isLocallyVerifiedHttpsOrigin: true,
+            claimedOriginUrl: originUrl,
+          },
+          method: parsedMethod,
+          params: rpcParams,
+          createdAt: Date.now(),
+        });
+
+        if (parsedMethod === 'connect') {
+          // SAFETY: Dynamic dApp routes pending typed generation in router.d.ts
+          router.push({
+            pathname: '/dapp/connect' as never,
+            params: {
+              domain: trustedOrigin.hostname,
+              requestId: String(storeRequestId),
+              url: originUrl,
+            },
+          });
+
+          return;
+        }
+
+        // SAFETY: Dynamic dApp routes pending typed generation in router.d.ts
+        router.push({
+          pathname: '/dapp/sign' as never,
+          params: {
+            domain: trustedOrigin.hostname,
+            requestId: String(storeRequestId),
+            method: parsedMethod,
+            payload: JSON.stringify(rpcParams),
+          },
+        });
+      } catch (err: unknown) {
+        const reason = err instanceof Error ? err.message : String(err);
+        console.error('[BrowserScreen] Failed to process WebView RPC message:', reason);
+
+        if (webViewRpcId !== undefined && parsedMethod !== undefined) {
+          injectRpcResponseSafely(webViewRef.current, {
+            id: webViewRpcId,
+            transport: 'webview',
+            method: parsedMethod,
+            error: { message: `Invalid dApp RPC request: ${reason}` },
+          });
+        }
+      }
+    };
+
+    void processRpc();
+  }, []);
+
+  // Forward WebView-originated approval outcomes back into the active WebView tab
+  // only when the active tab is still on the exact origin that initiated the request.
+  useEffect(() => {
+    const unsubscribe = dappRequestStore.subscribe((response) => {
+      if (response.transport !== 'webview') {
         return;
       }
 
-      // SAFETY: Dynamic dApp routes pending typed generation in router.d.ts
-      router.push({
-        pathname: '/dapp/sign' as never,
-        params: {
-          domain: originDomain,
-          requestId: String(message.id),
-          method: message.method,
-          payload: JSON.stringify(message.params ?? {}),
-        },
-      });
-    } catch (err) {
-      console.warn('[BrowserScreen] Received unparseable message:', err);
-    }
-  }, []);
+      const route = pendingWebViewRoutesRef.current.get(response.id);
 
-  // Forward approval outcomes from the modals back into the WebView provider.
-  useEffect(() => {
-    const unsubscribe = dappRequestStore.subscribe((response) => {
-      webViewRef.current?.injectJavaScript(`window.__otakuRpcResponse(${JSON.stringify(response)}); true;`);
+      if (!route) {
+        return;
+      }
+
+      pendingWebViewRoutesRef.current.delete(response.id);
+
+      const activeTabOrigin = parseTrustedDappOrigin(currentUrlRef.current);
+
+      if (!activeTabOrigin || activeTabOrigin.origin !== route.expectedOrigin) {
+        console.warn(
+          '[BrowserScreen] Dropped dApp response after cross-origin navigation:',
+          route.expectedOrigin
+        );
+
+        return;
+      }
+
+      injectRpcResponseSafely(webViewRef.current, {
+        ...response,
+        id: route.webViewRpcId,
+      });
     });
 
     return unsubscribe;

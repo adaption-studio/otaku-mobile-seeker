@@ -1,0 +1,23 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <activity
+      android:name="finance.otaku.wallet.mwa.OtakuMwaActivity"
+      android:exported="true"
+      android:excludeFromRecents="true"
+      android:noHistory="false"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar">
+      <!-- Official Solana Mobile Wallet Adapter 2.0 browser & dApp intent filter -->
+      <intent-filter android:order="1">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="solana-wallet" />
+      </intent-filter>
+      <!-- Fallback filter for uncategorized/actionless native Android MWA intents -->
+      <intent-filter android:order="0">
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="solana-wallet" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

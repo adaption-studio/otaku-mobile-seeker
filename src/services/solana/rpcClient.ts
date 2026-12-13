@@ -13,6 +13,21 @@ import { rpcUrlProvider } from './rpcUrl';
 
 export type SolanaCommitment = 'processed' | 'confirmed' | 'finalized';
 
+export interface SendTransactionOptions {
+  skipPreflight?: boolean;
+  preflightCommitment?: SolanaCommitment;
+  maxRetries?: number;
+  minContextSlot?: number;
+}
+
+type SendTransactionRpcConfig = {
+  encoding: 'base64';
+  skipPreflight: boolean;
+  preflightCommitment: SolanaCommitment;
+  maxRetries?: number;
+  minContextSlot?: number;
+};
+
 /** JSON value shape accepted as a JSON-RPC parameter. */
 export type RpcParam = string | number | boolean | null | readonly RpcParam[] | { readonly [key: string]: RpcParam };
 
@@ -231,11 +246,25 @@ export const rpcClient = {
     return result.value;
   },
 
-  async sendTransaction(transactionBase64: string): Promise<string> {
-    return rpcCall<string>('sendTransaction', [
-      transactionBase64,
-      { encoding: 'base64', skipPreflight: false, preflightCommitment: 'confirmed' },
-    ]);
+  async sendTransaction(
+    transactionBase64: string,
+    options?: SendTransactionOptions
+  ): Promise<string> {
+    const rpcConfig: SendTransactionRpcConfig = {
+      encoding: 'base64',
+      skipPreflight: options?.skipPreflight ?? false,
+      preflightCommitment: options?.preflightCommitment ?? 'confirmed',
+    };
+
+    if (options?.maxRetries !== undefined) {
+      rpcConfig.maxRetries = options.maxRetries;
+    }
+
+    if (options?.minContextSlot !== undefined) {
+      rpcConfig.minContextSlot = options.minContextSlot;
+    }
+
+    return rpcCall<string>('sendTransaction', [transactionBase64, rpcConfig]);
   },
 
   async getSignatureStatuses(signatures: readonly string[]): Promise<(SignatureStatus | null)[]> {

@@ -1,58 +1,139 @@
-import { deriveSolanaAddressFromKeyring } from "@/services/wallet/solanaKeyDerivation";
-import { walletAccountService } from "@/services/wallet/walletAccountService";
-import { VaultAuthenticationError, VaultEncryptor } from "./encryptor";
-import { type DecryptedVault, type KeyringData } from "./types";
-import { VaultStorage } from "./vaultStorage";
+import { dappPermissionsService } from '@/services/dapp/dappPermissionsService';
+import { mwaAuthStorage } from '@/services/mwa/mwaAuthStorage';
+import { nativeMwaBridge } from '@/services/mwa/nativeMwaBridge';
+import { nativeVaultSecurity } from '@/services/security/nativeVaultSecurity';
+import { StorageKeys } from '@/services/storage/keys';
+import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
+import { deriveSolanaAddressFromKeyring } from '@/services/wallet/solanaKeyDerivation';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
+import { clearAllOriginProvenance } from '@/services/walletconnect/originProvenance';
+import { wcSecureStorage } from '@/services/walletconnect/wcSecureStorage';
+import { VaultAuthenticationError, VaultEncryptor } from './encryptor';
+import { PinRateLimiter, VaultLockoutError } from './pinRateLimiter';
+import { SecureKeychain } from './secureKeychain';
+import { type DecryptedVault, type KeyringData } from './types';
+import { VaultStorage } from './vaultStorage';
+
+function cloneKeyring(keyring: KeyringData): KeyringData {
+  return {
+    type: keyring.type,
+    data: {
+      ...keyring.data,
+      privateKeys: keyring.data.privateKeys ? [...keyring.data.privateKeys] : undefined,
+    },
+  };
+}
+
+function scrubVaultInPlace(vault: DecryptedVault | null): void {
+  if (!vault) {
+    return;
+  }
+
+  for (const keyring of vault.keyrings) {
+    keyring.data.mnemonic = '';
+
+    if (keyring.data.privateKeys) {
+      keyring.data.privateKeys.fill('');
+      keyring.data.privateKeys.length = 0;
+    }
+  }
+
+  vault.keyrings.length = 0;
+}
+
+function shouldStoreBiometricSecret(explicitFlag?: boolean): boolean {
+  if (explicitFlag !== undefined) {
+    return explicitFlag;
+  }
+
+  return nonSecretStorage.getString(StorageKeys.lockMethod) !== 'passcode';
+}
+
+export type VaultInitOptions = {
+  enableBiometric?: boolean;
+};
 
 /**
- * High-level Vault controller mirroring Research KeyringController.
- * Manages vault initialization, locking, unlocking, and in-memory key exposure.
+ * High-level non-custodial Vault controller.
  *
  * Security Invariants:
- * 1. Sensitive decrypted material (seed phrases, private keys) ONLY exists in memory while unlocked.
- * 2. Locking explicitly zeroes out the in-memory state.
- * 3. Never writes unencrypted data to disk or logs.
+ * 1. Decrypted seeds and private keys exist transiently in RAM only while unlocked.
+ * 2. Locking scrubs in-memory keyring arrays before dropping references.
+ * 3. Strictly enforces 900,000-iteration PBKDF2-SHA512 + AES-256-GCM and
+ *    StrongBox/TEE hardware sealing (`hw1:`).
+ * 4. Biometric unlock uses kernel `CryptoObject`-bound RSA-OAEP (`bio1:`) on Android.
+ * 5. Persistent hardware-sealed exponential PIN rate limiting prevents brute force.
  */
 class VaultService {
   private decryptedVault: DecryptedVault | null = null;
+
   private locked = true;
 
-  /**
-   * Returns whether the vault is locked.
-   */
+  private readonly lockListeners = new Set<(isLocked: boolean) => void>();
+
+  subscribeLockState(listener: (isLocked: boolean) => void): () => void {
+    this.lockListeners.add(listener);
+
+    return () => {
+      this.lockListeners.delete(listener);
+    };
+  }
+
+  private emitLockState(): void {
+    const currentlyLocked = this.isLocked();
+
+    for (const listener of this.lockListeners) {
+      try {
+        listener(currentlyLocked);
+      } catch (err: unknown) {
+        console.error('[VaultService] Lock listener error:', err);
+      }
+    }
+  }
+
   isLocked(): boolean {
     return this.locked || this.decryptedVault === null;
   }
 
-  /**
-   * Checks whether an encrypted vault exists on the device.
-   */
-  async hasVault(): Promise<boolean> {
-    const payload = await VaultStorage.getVaultPayload();
+  hasHardwareBiometricGate(): boolean {
+    return nativeVaultSecurity.isAvailable();
+  }
 
-    return payload !== null && payload.length > 0;
+  async hasVault(): Promise<boolean> {
+    const primaryOrBackup = await VaultStorage.getVaultPayload();
+
+    return primaryOrBackup !== null && primaryOrBackup.length > 0;
   }
 
   /**
    * Initializes a brand-new encrypted vault with a user PIN and initial keyring.
    * Derives and registers the active Solana public account address.
    */
-  async init(pin: string, initialKeyring: KeyringData): Promise<string> {
-    const vault: DecryptedVault = {
-      keyrings: [initialKeyring],
+  async init(
+    pin: string,
+    initialKeyring: KeyringData,
+    options?: VaultInitOptions
+  ): Promise<string> {
+    const vaultCopy: DecryptedVault = {
+      keyrings: [cloneKeyring(initialKeyring)],
       version: 1,
     };
 
-    const encryptedPayload = await VaultEncryptor.encrypt(pin, vault);
+    const encryptedPayload = await VaultEncryptor.encrypt(pin, vaultCopy);
     await VaultStorage.setVaultPayload(encryptedPayload);
+    await PinRateLimiter.reset();
 
-    // Save PIN into secure store for biometric unlock flow
-    await VaultStorage.setBiometricSecret(pin);
+    if (shouldStoreBiometricSecret(options?.enableBiometric)) {
+      await SecureKeychain.setBiometricSecret(pin);
+    } else {
+      await SecureKeychain.clearBiometricSecret();
+    }
 
-    this.decryptedVault = vault;
+    scrubVaultInPlace(this.decryptedVault);
+    this.decryptedVault = vaultCopy;
     this.locked = false;
+    this.emitLockState();
 
-    // Derive and persist Solana public key in non-secret storage
     const address = deriveSolanaAddressFromKeyring(initialKeyring);
 
     walletAccountService.addAccount({
@@ -68,10 +149,12 @@ class VaultService {
   }
 
   /**
-   * Unlocks the vault with the user's PIN.
-   * Returns true on success, false if the PIN is incorrect or vault cannot be decrypted.
+   * Unlocks the vault with the user's PIN, enforcing persistent brute-force
+   * lockouts and OWASP-2023 900k-iteration + StrongBox validation.
    */
   async unlock(pin: string): Promise<boolean> {
+    await PinRateLimiter.assertNotLockedOut();
+
     const payload = await VaultStorage.getVaultPayload();
 
     if (!payload) {
@@ -80,39 +163,55 @@ class VaultService {
 
     try {
       const decrypted = await VaultEncryptor.decrypt(pin, payload);
+      await PinRateLimiter.reset();
+
+      scrubVaultInPlace(this.decryptedVault);
       this.decryptedVault = decrypted;
       this.locked = false;
+      this.emitLockState();
 
-      // Ensure active address is synchronized in MMKV
       if (!walletAccountService.getActiveAddress() && decrypted.keyrings.length > 0) {
         try {
           const address = deriveSolanaAddressFromKeyring(decrypted.keyrings[0]);
           walletAccountService.setActiveAddress(address);
-        } catch (deriveErr) {
+        } catch (deriveErr: unknown) {
           console.error('[VaultService] Failed to derive address during unlock:', deriveErr);
         }
       }
 
       return true;
     } catch (err: unknown) {
-      this.decryptedVault = null;
-      this.locked = true;
+      this.lock();
+
+      if (err instanceof VaultLockoutError) {
+        throw err;
+      }
 
       if (err instanceof VaultAuthenticationError) {
+        const outcome = await PinRateLimiter.recordFailedAttempt();
+
+        if (outcome.lockoutMs > 0) {
+          throw new VaultLockoutError(outcome.lockoutMs);
+        }
+
         return false;
       }
 
-      console.error("[VaultService] Decryption failed:", err);
+      console.error('[VaultService] Decryption failed:', err);
 
       return false;
     }
   }
 
   /**
-   * Unlocks the vault using the OS biometric secret stored in hardware keystore.
+   * Unlocks the vault using the double-encrypted, kernel-biometric-bound secret
+   * from `SecureKeychain`.
    */
-  async unlockWithBiometric(): Promise<boolean> {
-    const biometricSecret = await VaultStorage.getBiometricSecret();
+  async unlockWithBiometric(
+    promptTitle = 'Unlock Otaku',
+    cancelLabel = 'Use PIN'
+  ): Promise<boolean> {
+    const biometricSecret = await SecureKeychain.getBiometricSecret(promptTitle, cancelLabel);
 
     if (!biometricSecret) {
       return false;
@@ -122,41 +221,60 @@ class VaultService {
   }
 
   /**
-   * Locks the vault immediately, wiping all decrypted keys from RAM.
+   * Locks the vault immediately, scrubbing all decrypted keys from RAM.
    */
   lock(): void {
+    scrubVaultInPlace(this.decryptedVault);
     this.decryptedVault = null;
     this.locked = true;
+    wcSecureStorage.wipeMemoryCache();
+    mwaAuthStorage.wipeMemoryCache();
+    dappPermissionsService.wipeMemoryCache();
+    this.emitLockState();
   }
 
   /**
    * Exports the primary mnemonic phrase from the vault.
-   * Requires the vault to either be unlocked, or passing the valid PIN.
    */
   async getMnemonic(pin?: string): Promise<string | null> {
     if (this.decryptedVault) {
-      const hdKeyring = this.decryptedVault.keyrings.find(
-        (k) => k.type === "HD Key Tree",
-      );
+      const hdKeyring = this.decryptedVault.keyrings.find((k) => k.type === 'HD Key Tree');
 
       return hdKeyring?.data.mnemonic ?? null;
     }
 
     if (pin) {
+      await PinRateLimiter.assertNotLockedOut();
       const payload = await VaultStorage.getVaultPayload();
 
-      if (!payload) return null;
+      if (!payload) {
+        return null;
+      }
 
       try {
         const decrypted = await VaultEncryptor.decrypt(pin, payload);
+        await PinRateLimiter.reset();
+        const hdKeyring = decrypted.keyrings.find((k) => k.type === 'HD Key Tree');
+        const mnemonic = hdKeyring?.data.mnemonic ?? null;
+        scrubVaultInPlace(decrypted);
 
-        const hdKeyring = decrypted.keyrings.find(
-          (k) => k.type === "HD Key Tree",
-        );
+        return mnemonic;
+      } catch (err: unknown) {
+        if (err instanceof VaultLockoutError) {
+          throw err;
+        }
 
-        return hdKeyring?.data.mnemonic ?? null;
-      } catch (err) {
-        console.error("[VaultService] getMnemonic decryption failed:", err);
+        if (err instanceof VaultAuthenticationError) {
+          const outcome = await PinRateLimiter.recordFailedAttempt();
+
+          if (outcome.lockoutMs > 0) {
+            throw new VaultLockoutError(outcome.lockoutMs);
+          }
+
+          return null;
+        }
+
+        console.error('[VaultService] getMnemonic decryption failed:', err);
 
         return null;
       }
@@ -166,9 +284,7 @@ class VaultService {
   }
 
   /**
-   * Returns the primary keyring while the vault is unlocked, or null when
-   * locked / empty. Intended for other services in the custody boundary (for
-   * example message signing); callers must never persist or log the result.
+   * Returns the primary keyring while the vault is unlocked, or null when locked.
    */
   getPrimaryKeyring(): KeyringData | null {
     if (this.decryptedVault === null) {
@@ -185,10 +301,12 @@ class VaultService {
     if (this.isLocked() || !this.decryptedVault) {
       const unlocked = await this.unlock(pin);
 
-      if (!unlocked || !this.decryptedVault) return false;
+      if (!unlocked || !this.decryptedVault) {
+        return false;
+      }
     }
 
-    this.decryptedVault.keyrings.push(keyring);
+    this.decryptedVault.keyrings.push(cloneKeyring(keyring));
 
     const reEncrypted = await VaultEncryptor.encrypt(pin, this.decryptedVault);
     await VaultStorage.setVaultPayload(reEncrypted);
@@ -203,7 +321,7 @@ class VaultService {
         type: keyring.type === 'HD Key Tree' ? 'hd' : 'imported',
         createdAt: Date.now(),
       });
-    } catch (deriveErr) {
+    } catch (deriveErr: unknown) {
       console.error('[VaultService] Failed to derive address for new keyring:', deriveErr);
     }
 
@@ -211,37 +329,76 @@ class VaultService {
   }
 
   /**
-   * Changes the vault passcode, re-encrypting the vault with a fresh salt and new key.
+   * Changes the vault passcode, re-encrypting with fresh salt and 900k iterations.
    */
   async changePin(oldPin: string, newPin: string): Promise<boolean> {
+    await PinRateLimiter.assertNotLockedOut();
+
     const payload = await VaultStorage.getVaultPayload();
 
-    if (!payload) return false;
+    if (!payload) {
+      return false;
+    }
 
     try {
       const decrypted = await VaultEncryptor.decrypt(oldPin, payload);
+      await PinRateLimiter.reset();
+
       const reEncrypted = await VaultEncryptor.encrypt(newPin, decrypted);
-
       await VaultStorage.setVaultPayload(reEncrypted);
-      await VaultStorage.setBiometricSecret(newPin);
 
+      if (shouldStoreBiometricSecret()) {
+        await SecureKeychain.setBiometricSecret(newPin);
+      } else {
+        await SecureKeychain.clearBiometricSecret();
+      }
+
+      scrubVaultInPlace(this.decryptedVault);
       this.decryptedVault = decrypted;
       this.locked = false;
+      this.emitLockState();
 
       return true;
-    } catch (err) {
-      console.error("[VaultService] changePin failed:", err);
+    } catch (err: unknown) {
+      if (err instanceof VaultLockoutError) {
+        throw err;
+      }
+
+      if (err instanceof VaultAuthenticationError) {
+        const outcome = await PinRateLimiter.recordFailedAttempt();
+
+        if (outcome.lockoutMs > 0) {
+          throw new VaultLockoutError(outcome.lockoutMs);
+        }
+
+        return false;
+      }
+
+      console.error('[VaultService] changePin failed:', err);
 
       return false;
     }
   }
 
   /**
-   * Completely wipes all vault state from memory and secure storage.
+   * Completely wipes all vault state from memory, keystore, rate limiter, and account cache.
    */
   async reset(): Promise<void> {
     this.lock();
     await VaultStorage.clearVault();
+    await SecureKeychain.clearBiometricSecret();
+    await PinRateLimiter.reset();
+    await wcSecureStorage.clearAll();
+    mwaAuthStorage.clearAll();
+    dappPermissionsService.clearAll();
+
+    try {
+      await nativeMwaBridge.clearAllAuthorizations();
+    } catch (err: unknown) {
+      console.error('[VaultService] Failed clearing native MWA authorizations on reset:', err);
+    }
+
+    clearAllOriginProvenance();
     walletAccountService.clear();
   }
 }

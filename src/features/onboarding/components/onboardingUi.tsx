@@ -13,13 +13,15 @@ export function FeaturePill({ text }: { text: string }) {
   );
 }
 
-/** "Paste from clipboard" action button. */
+/** "Paste from clipboard" action button with concentric anti-aliased border ring. */
 export function ClipboardButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable style={styles.pasteButton} onPress={onPress}>
-      <Ionicons name="clipboard-outline" size={16} color={palette.sand} />
-      <Text style={styles.pasteText}>{label}</Text>
-    </Pressable>
+    <View style={styles.pasteButtonRing}>
+      <Pressable style={styles.pasteButton} onPress={onPress}>
+        <Ionicons name="clipboard-outline" size={16} color={palette.sand} />
+        <Text style={styles.pasteText}>{label}</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -113,17 +115,22 @@ export const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontSize: 14,
   },
+  pasteButtonRing: {
+    padding: 1.25,
+    borderRadius: 13,
+    backgroundColor: '#383838',
+    alignSelf: 'flex-start',
+  },
   pasteButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    padding: 12,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     backgroundColor: '#2A2A2A',
-    borderColor: '#333333',
-    borderRadius: 12,
-    alignSelf: 'flex-start',
+    borderRadius: 11.75,
+    overflow: 'hidden',
   },
   pasteText: {
     color: palette.sand,

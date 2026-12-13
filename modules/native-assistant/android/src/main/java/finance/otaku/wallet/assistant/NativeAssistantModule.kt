@@ -195,10 +195,29 @@ class NativeAssistantModule : Module() {
     )
   }
 
+  private fun isSystemDefaultAssistant(context: Context): Boolean {
+    return try {
+      val currentService = Settings.Secure.getString(
+        context.contentResolver,
+        "voice_interaction_service"
+      )
+      currentService != null && currentService.contains(context.packageName)
+    } catch (e: Exception) {
+      Log.w(TAG, "Error checking voice_interaction_service", e)
+      false
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("NativeAssistant")
 
-    Events(EVENT_TRIGGERED, EVENT_DISMISSED, EVENT_QUERY, EVENT_CANCELLED, EVENT_ATTACHMENT)
+    Events(
+      EVENT_TRIGGERED,
+      EVENT_DISMISSED,
+      EVENT_QUERY,
+      EVENT_CANCELLED,
+      EVENT_ATTACHMENT
+    )
 
     OnCreate {
       instance = this@NativeAssistantModule
@@ -216,17 +235,7 @@ class NativeAssistantModule : Module() {
         return@AsyncFunction
       }
 
-      try {
-        val currentService = Settings.Secure.getString(
-          context.contentResolver,
-          "voice_interaction_service"
-        )
-        val isDefault = currentService != null && currentService.contains(context.packageName)
-        promise.resolve(isDefault)
-      } catch (e: Exception) {
-        Log.e(TAG, "Error checking default assistant", e)
-        promise.resolve(false)
-      }
+      promise.resolve(isSystemDefaultAssistant(context))
     }
 
     AsyncFunction("openDefaultAssistantSettings") { promise: Promise ->
@@ -265,30 +274,6 @@ class NativeAssistantModule : Module() {
       }
     }
 
-    AsyncFunction("startWakeWordListening") { accessKey: String?, promise: Promise ->
-      val context = appContext.reactContext ?: run {
-        promise.reject("E_NO_CONTEXT", "React context is unavailable.", null)
-        return@AsyncFunction
-      }
-
-      Log.i(TAG, "Starting wake word listening requested.")
-      WakeWordManager.getInstance(context).startListening(accessKey) { keyword ->
-        notifyTriggered("wake_word:$keyword", "")
-      }
-      promise.resolve(true)
-    }
-
-    AsyncFunction("stopWakeWordListening") { promise: Promise ->
-      val context = appContext.reactContext ?: run {
-        promise.resolve(null)
-        return@AsyncFunction
-      }
-
-      WakeWordManager.getInstance(context).stopListening()
-      Log.i(TAG, "Stopping wake word listening requested.")
-      promise.resolve(null)
-    }
-
     AsyncFunction("showAssistantOverlay") { initialPrompt: String?, promise: Promise ->
       Log.i(TAG, "Show assistant overlay requested with prompt: $initialPrompt")
       val service = OtakuVoiceInteractionService.activeInstance
@@ -301,7 +286,7 @@ class NativeAssistantModule : Module() {
             val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
               flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
               putExtra("initialPrompt", initialPrompt ?: "")
-              putExtra("triggerSource", "wake_word")
+              putExtra("triggerSource", "in_app")
             }
             if (launchIntent != null) {
               context.startActivity(launchIntent)

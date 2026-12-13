@@ -50,6 +50,20 @@ describe('discoverRepository', () => {
 
       await expect(discoverRepository.fetchDiscoverTokens('volume')).resolves.toEqual([]);
     });
+
+    it('requests /api/v1/market/stocks and /api/v1/market/market-cap for stocks and market_cap tabs', async () => {
+      requestMock.mockImplementation(async () => ({ success: true, data: [] }));
+
+      await discoverRepository.fetchDiscoverTokens('stocks');
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({ path: '/api/v1/market/stocks' }),
+      );
+
+      await discoverRepository.fetchDiscoverTokens('market_cap');
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({ path: '/api/v1/market/market-cap' }),
+      );
+    });
   });
 
   describe('fetchExploreDapps', () => {

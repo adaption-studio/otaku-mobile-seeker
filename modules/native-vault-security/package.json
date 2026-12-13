@@ -1,0 +1,7 @@
+{
+  "name": "native-vault-security",
+  "version": "0.1.0",
+  "description": "Local Expo module for native BoringSSL PBKDF2-SHA512, StrongBox/TEE AndroidKeyStore hardware sealing, and window FLAG_SECURE protection.",
+  "main": "index.ts",
+  "private": true
+}

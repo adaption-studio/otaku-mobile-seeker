@@ -1,8 +1,14 @@
 import type { ImageProps } from 'expo-image';
 
-export type DiscoverSection = 'tokens' | 'predict' | 'dapps';
+export type DiscoverSection = 'tokens' | 'predict' | 'perps' | 'dapps';
 
-export type DiscoverTab = 'trending' | 'top_gainers' | 'volume' | 'new';
+export type DiscoverTab =
+  | 'trending'
+  | 'volume'
+  | 'stocks'
+  | 'market_cap'
+  | 'new'
+  | 'top_gainers';
 
 export type DiscoverToken = {
   id: string;
@@ -34,12 +40,22 @@ export type DappSite = {
   isSolanaNative?: boolean;
 };
 
-export type PredictCategory = 'All' | 'Politics' | 'Crypto' | 'Sports' | 'Culture';
+export type PredictCategory =
+  | 'All'
+  | 'Politics'
+  | 'Crypto'
+  | 'Sports'
+  | 'Culture'
+  | 'Esports'
+  | 'Economics';
 
 export type PredictOutcome = {
   id: string;
+  marketId?: string;
   name: string;
   probabilityPercent: number;
+  noPricePercent?: number;
+  priceCents?: number;
   icon?: ImageProps['source'];
   iconLetter?: string;
   iconBgColor?: string;
@@ -53,4 +69,31 @@ export type PredictMarket = {
   url: string;
   outcomes: PredictOutcome[];
   volumeUsd?: string;
+  volumeRawUsd?: number;
+  imageUrl?: string;
+  provider?: string;
+  isLive?: boolean;
+  isTeamMarket?: boolean;
+  outcomesCount?: number;
+  cadenceLabel?: string;
+  scoreText?: string;
+  periodText?: string;
+  liveSubtitle?: string;
+};
+
+export type DiscoverPerpMarket = {
+  id: string;
+  symbol: string;
+  baseAsset: string;
+  underlyingName: string;
+  markPriceUsd: number;
+  priceChangePercent: number;
+  fundingRatePercent: number;
+  openInterestUsd: number;
+  volume24hUsd: number;
+};
+
+export type PredictFeedResult = {
+  live: PredictMarket[];
+  trending: PredictMarket[];
 };
