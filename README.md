@@ -11,9 +11,7 @@
 <p align="center">
   <a href="https://otaku.finance/">Website</a> ·
   <a href="https://x.com/otaku_finance">X (@otaku_finance)</a> ·
-  <a href="https://github.com/adaption-studio/otaku-app-backend">Backend Repo (otaku-app-backend)</a> ·
-  <!-- TODO: Replace with your 3-minute YouTube, Loom, or X demo video URL before submission -->
-  <a href="#screenshots--product-showcase">Demo Video (Up to 3 min)</a>
+  <a href="https://github.com/adaption-studio/otaku-app-backend">Backend Repo (otaku-app-backend)</a>
 </p>
 
 <p align="center">
@@ -44,8 +42,6 @@ Onchain users shouldn't have to juggle ten dashboards, block explorers, DEX tabs
 ---
 
 ## Screenshots & Product Showcase
-
-> **Demo Video**: _Placeholder — add your public YouTube, Loom, or X demo link (up to 3 minutes) here before submitting._
 
 ### Hero Showcase
 
