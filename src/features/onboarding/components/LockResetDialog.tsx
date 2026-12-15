@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { Radius } from '@/design/foundations/radius';
 import { Spacing } from '@/design/foundations/spacing';
-import { OnboardingCopy } from '../domain/onboardingCopy';
+import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
 
 type LockResetDialogProps = {
   visible: boolean;
@@ -15,24 +16,32 @@ type LockResetDialogProps = {
 
 /** Confirmation card shown from the unlock screen's "Forgot Passcode?". */
 export function LockResetDialog({ visible, onCancel, onConfirm }: LockResetDialogProps) {
+  const copy = useOnboardingCopy();
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
+        <BlurView
+          intensity={45}
+          tint="default"
+          experimentalBlurMethod="dimezisBlurView"
+          style={StyleSheet.absoluteFill}
+        />
         <View style={styles.card}>
           <View style={styles.iconContainer}>
             <Ionicons name="warning" size={32} color={palette.warning} />
           </View>
 
-          <Text style={styles.title}>{OnboardingCopy.reset.title}</Text>
-          <Text style={styles.body}>{OnboardingCopy.reset.body}</Text>
+          <Text style={styles.title}>{copy.reset.title}</Text>
+          <Text style={styles.body}>{copy.reset.body}</Text>
 
           <View style={styles.actions}>
             <Pressable style={styles.cancelButton} onPress={onCancel}>
-              <Text style={styles.cancelText}>{OnboardingCopy.reset.cancel}</Text>
+              <Text style={styles.cancelText}>{copy.reset.cancel}</Text>
             </Pressable>
 
             <Pressable style={styles.confirmButton} onPress={onConfirm}>
-              <Text style={styles.confirmText}>{OnboardingCopy.reset.confirm}</Text>
+              <Text style={styles.confirmText}>{copy.reset.confirm}</Text>
             </Pressable>
           </View>
         </View>
@@ -47,7 +56,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: Spacing.four,
-    backgroundColor: palette.overlay,
   },
   card: {
     width: '100%',

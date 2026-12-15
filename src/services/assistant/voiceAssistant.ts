@@ -1,7 +1,17 @@
 import { requireNativeModule, type EventSubscription } from 'expo-modules-core';
 
 export interface AssistantEventPayload {
-  triggerSource: 'hardware_gesture' | 'in_app';
+  triggerSource:
+    | 'hardware_gesture'
+    | 'system_assist'
+    | 'in_app'
+    | 'voice_mode'
+    | 'native_voice_mode'
+    | 'native_voice_stop'
+    | 'native_voice_mute'
+    | 'native_voice_unmute'
+    | 'native_review_tx'
+    | 'native_open_route';
   initialPrompt?: string;
 }
 
@@ -23,17 +33,37 @@ export interface AssistantQueryPayload {
   attachments: AssistantAttachment[];
 }
 
+/** 16 kHz mono PCM16 audio chunk emitted by the native microphone engine. */
+export interface VoiceAudioChunkPayload {
+  audioBase64: string;
+  level: number;
+}
+
 type NativeAssistantBridge = {
   isDefaultAssistant(): Promise<boolean>;
   openDefaultAssistantSettings(): Promise<void>;
   showAssistantOverlay(initialPrompt?: string): Promise<void>;
   hideAssistantOverlay(): Promise<void>;
-  updateAssistantResponse(text: string, isFinal: boolean): Promise<void>;
+  updateAssistantResponse(text: string, isFinal: boolean, cardJson?: string | null): Promise<void>;
+  updateNativeVoiceState?(
+    status: string,
+    energy: number,
+    transcript: string,
+    toolLabel: string | null,
+    error: string | null,
+    cardJson: string | null,
+  ): Promise<void>;
+  showNativeTxProposal?(title: string | null): Promise<void>;
   setAssistantThinking(thinking: boolean): Promise<void>;
   captureScreenshot(): Promise<AssistantAttachment | null>;
   pickAttachment(kind: AssistantAttachmentKind): Promise<AssistantAttachment | null>;
   isScreenshotEnabled(): Promise<boolean>;
   openScreenshotSettings(): Promise<void>;
+  startVoiceCapture?(): Promise<boolean>;
+  stopVoiceCapture?(): Promise<void>;
+  enqueueVoiceAudio?(audioBase64: string): Promise<void>;
+  stopVoicePlayback?(): Promise<number>;
+  setVoiceMuted?(muted: boolean): Promise<void>;
   addListener<T = AssistantEventPayload>(
     eventName: string,
     listener: (event: T) => void
@@ -66,7 +96,8 @@ let nativeModule: NativeAssistantBridge | null = null;
 
 try {
   nativeModule = requireNativeModule<NativeAssistantBridge>('NativeAssistant');
-} catch {
+} catch (cause) {
+  console.warn('[VoiceAssistant] NativeAssistant module unavailable in this build:', cause);
   nativeModule = null;
 }
 
@@ -209,18 +240,68 @@ export const VoiceAssistantService = {
     };
   },
 
-  /** Pushes streamed assistant text into the native overlay. */
-  async updateAssistantResponse(text: string, isFinal: boolean): Promise<void> {
+  /** Pushes streamed assistant text + optional structured card JSON into the native overlay. */
+  async updateAssistantResponse(
+    text: string,
+    isFinal: boolean,
+    cardJson?: string | null,
+  ): Promise<void> {
     if (!nativeModule) {
       return;
     }
 
     try {
-      await nativeModule.updateAssistantResponse(text, isFinal);
+      await nativeModule.updateAssistantResponse(text, isFinal, cardJson ?? null);
     } catch (err: unknown) {
       console.warn(
         '[VoiceAssistant] Failed to update overlay response:',
         err instanceof Error ? err.message : String(err)
+      );
+    }
+  },
+
+  /** Updates the in-overlay native live voice UI without launching MainActivity. */
+  async updateNativeVoiceState(input: {
+    readonly status: string;
+    readonly energy: number;
+    readonly transcript: string;
+    readonly toolLabel: string | null;
+    readonly error: string | null;
+    readonly cardJson?: string | null;
+  }): Promise<void> {
+    if (!nativeModule?.updateNativeVoiceState) {
+      return;
+    }
+
+    try {
+      await nativeModule.updateNativeVoiceState(
+        input.status,
+        input.energy,
+        input.transcript,
+        input.toolLabel,
+        input.error,
+        input.cardJson ?? null,
+      );
+    } catch (err: unknown) {
+      console.warn(
+        '[VoiceAssistant] Failed to update native voice UI state:',
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  },
+
+  /** Shows a native Review & Approve CTA inside the floating system overlay. */
+  async showNativeTxProposal(title: string | null): Promise<void> {
+    if (!nativeModule?.showNativeTxProposal) {
+      return;
+    }
+
+    try {
+      await nativeModule.showNativeTxProposal(title);
+    } catch (err: unknown) {
+      console.warn(
+        '[VoiceAssistant] Failed to show native tx proposal CTA:',
+        err instanceof Error ? err.message : String(err),
       );
     }
   },
@@ -296,7 +377,9 @@ export const VoiceAssistantService = {
 
     try {
       return await nativeModule.isScreenshotEnabled();
-    } catch {
+    } catch (cause) {
+      console.warn('[VoiceAssistant] Failed to check screenshot accessibility status:', cause);
+
       return false;
     }
   },
@@ -315,5 +398,89 @@ export const VoiceAssistantService = {
         err instanceof Error ? err.message : String(err)
       );
     }
+  },
+
+  /** Starts 16 kHz PCM16 microphone capture with hardware AEC + NS. */
+  async startVoiceCapture(): Promise<boolean> {
+    if (!nativeModule?.startVoiceCapture) {
+      console.warn('[VoiceAssistant] startVoiceCapture unavailable in this native build.');
+
+      return false;
+    }
+
+    try {
+      return await nativeModule.startVoiceCapture();
+    } catch (cause) {
+      console.error('[VoiceAssistant] Failed to start voice capture:', cause);
+
+      return false;
+    }
+  },
+
+  /** Stops live PCM16 microphone capture. */
+  async stopVoiceCapture(): Promise<void> {
+    if (!nativeModule?.stopVoiceCapture) {
+      return;
+    }
+
+    try {
+      await nativeModule.stopVoiceCapture();
+    } catch (cause) {
+      console.warn('[VoiceAssistant] Failed to stop voice capture cleanly:', cause);
+    }
+  },
+
+  /** Enqueues a base64 PCM16 audio chunk for gapless 16 kHz playback. */
+  async enqueueVoiceAudio(audioBase64: string): Promise<void> {
+    if (!nativeModule?.enqueueVoiceAudio) {
+      return;
+    }
+
+    try {
+      await nativeModule.enqueueVoiceAudio(audioBase64);
+    } catch (cause) {
+      console.error('[VoiceAssistant] Failed to enqueue voice audio chunk:', cause);
+    }
+  },
+
+  /** Stops playback immediately and returns approximate played milliseconds for barge-in. */
+  async stopVoicePlayback(): Promise<number> {
+    if (!nativeModule?.stopVoicePlayback) {
+      return 0;
+    }
+
+    try {
+      return await nativeModule.stopVoicePlayback();
+    } catch (cause) {
+      console.warn('[VoiceAssistant] Failed to stop voice playback cleanly:', cause);
+
+      return 0;
+    }
+  },
+
+  /** Mutes or unmutes voice playback speaker output. */
+  async setVoiceMuted(muted: boolean): Promise<void> {
+    if (!nativeModule?.setVoiceMuted) {
+      return;
+    }
+
+    try {
+      await nativeModule.setVoiceMuted(muted);
+    } catch (cause) {
+      console.error('[VoiceAssistant] Failed to update voice mute state:', cause);
+    }
+  },
+
+  /** Subscribes to live 16 kHz PCM16 microphone chunks from the native audio engine. */
+  subscribeToVoiceAudio(onChunk: (payload: VoiceAudioChunkPayload) => void): () => void {
+    if (!nativeModule?.addListener) {
+      return () => {};
+    }
+
+    const sub = nativeModule.addListener<VoiceAudioChunkPayload>('onVoiceAudioChunk', onChunk);
+
+    return () => {
+      sub.remove();
+    };
   },
 };

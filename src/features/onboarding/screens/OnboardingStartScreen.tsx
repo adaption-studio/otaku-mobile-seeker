@@ -9,10 +9,12 @@ import { palette } from '@/design/foundations/colors';
 import { Spacing } from '@/design/foundations/spacing';
 import { OnboardingAnimation } from '../components/OnboardingAnimation';
 import { TermsCheckbox } from '../components/TermsCheckbox';
-import { OnboardingCopy } from '../domain/onboardingCopy';
+import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
 import { useOnboardingStart } from '../hooks/useOnboardingStart';
 
 export function OnboardingStartScreen() {
+  const copy = useOnboardingCopy();
+
   const { agreed, toggleAgreed, openTerms, createWallet, importWallet, isWorking } =
     useOnboardingStart();
 
@@ -29,19 +31,19 @@ export function OnboardingStartScreen() {
 
         <View style={styles.actions}>
           <AppText variant="title" align="center" style={styles.headline}>
-            {OnboardingCopy.headline}
+            {copy.headline}
           </AppText>
 
           <TermsCheckbox agreed={agreed} onToggle={toggleAgreed} onPressTerms={openTerms} />
 
           <AppButton
-            label={OnboardingCopy.createWallet}
+            label={copy.createWallet}
             onPress={createWallet}
             disabled={!agreed || isWorking}
             loading={isWorking}
           />
           <AppButton
-            label={OnboardingCopy.existingWallet}
+            label={copy.existingWallet}
             variant="inverse"
             onPress={importWallet}
             disabled={!agreed || isWorking}

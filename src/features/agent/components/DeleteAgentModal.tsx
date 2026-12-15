@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { memo } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 type DeleteAgentModalProps = {
   visible: boolean;
@@ -18,6 +20,8 @@ export const DeleteAgentModal = memo(function DeleteAgentModal({
   onCancel,
   onConfirmDelete,
 }: DeleteAgentModalProps) {
+  const { t } = useTranslation();
+
   return (
     <Modal
       visible={visible}
@@ -26,6 +30,12 @@ export const DeleteAgentModal = memo(function DeleteAgentModal({
       onRequestClose={onCancel}
     >
       <Pressable style={styles.backdrop} onPress={onCancel}>
+        <BlurView
+          intensity={45}
+          tint="default"
+          experimentalBlurMethod="dimezisBlurView"
+          style={StyleSheet.absoluteFill}
+        />
         <Pressable
           style={styles.modalCard}
           onPress={(e) => e.stopPropagation()}
@@ -36,37 +46,37 @@ export const DeleteAgentModal = memo(function DeleteAgentModal({
           </View>
 
           {/* Title */}
-          <AppText style={styles.title}>Delete Agent</AppText>
+          <AppText style={styles.title}>{t('agentHeader.deleteTitle')}</AppText>
 
           {/* Body Description */}
           <AppText style={styles.body}>
-            {`Are you sure you want to delete ${agentName}? Any remaining funds will be returned to your main wallet.`}
+            {t('agentHeader.deleteBody', { name: agentName })}
           </AppText>
 
           {/* Action Buttons */}
           <View style={styles.buttonRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Cancel delete"
+              accessibilityLabel={t('common.cancel')}
               style={({ pressed }) => [
                 styles.cancelButton,
                 pressed && styles.pressed,
               ]}
               onPress={onCancel}
             >
-              <AppText style={styles.cancelText}>Cancel</AppText>
+              <AppText style={styles.cancelText}>{t('common.cancel')}</AppText>
             </Pressable>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Confirm delete"
+              accessibilityLabel={t('common.delete')}
               style={({ pressed }) => [
                 styles.deleteButton,
                 pressed && styles.pressed,
               ]}
               onPress={onConfirmDelete}
             >
-              <AppText style={styles.deleteText}>Delete</AppText>
+              <AppText style={styles.deleteText}>{t('common.delete')}</AppText>
             </Pressable>
           </View>
         </Pressable>
@@ -78,7 +88,6 @@ export const DeleteAgentModal = memo(function DeleteAgentModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,

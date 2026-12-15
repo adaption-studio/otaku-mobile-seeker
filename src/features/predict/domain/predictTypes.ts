@@ -1,12 +1,18 @@
 import type { PredictPhase } from '@/services/prediction/predictionApi';
 
-export type PredictTimeframe = '1D' | '1W' | '1M' | 'ALL' | 'LIVE' | '15M' | '1H';
+export type PredictTimeframe = '1H' | '6H' | '1D' | '1W' | '1M' | 'MAX' | 'ALL' | 'LIVE' | '15M';
 
 export interface PredictOutcomeItem {
   id: string;
+  marketId?: string;
   name: string;
   multiplier: string;
   probabilityPercent: number;
+  yesPriceCents?: number;
+  noPriceCents?: number;
+  volumeUsdFormatted?: string;
+  imageUrl?: string;
+  side?: 'yes' | 'no';
   color: string;
   avatarLetter?: string;
   isUp?: boolean;
@@ -31,6 +37,10 @@ export interface ExtendedPredictMarketDetail {
   category: string;
   description: string;
   disclaimer?: string;
+  imageUrl?: string;
+  providerLabel?: string;
+  isMultiOutcome?: boolean;
+  isLive?: boolean;
   phase: PredictPhase;
   resolved: boolean;
   badgeType: PredictBadgeType;

@@ -9,6 +9,7 @@ import {
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 interface RecipientInputCardProps {
   value: string;
@@ -19,6 +20,8 @@ export const RecipientInputCard = memo(function RecipientInputCard({
   value,
   onChangeText,
 }: RecipientInputCardProps) {
+  const { t } = useTranslation();
+
   const handlePaste = useCallback(async () => {
     try {
       const text = await Clipboard.getStringAsync();
@@ -40,7 +43,7 @@ export const RecipientInputCard = memo(function RecipientInputCard({
         <TextInput
           value={value}
           onChangeText={onChangeText}
-          placeholder="To: Solana address or .sol domain..."
+          placeholder={t('sendUi.recipientPlaceholder')}
           placeholderTextColor="rgba(255, 255, 255, 0.35)"
           autoCapitalize="none"
           autoCorrect={false}
@@ -52,7 +55,7 @@ export const RecipientInputCard = memo(function RecipientInputCard({
           onPress={handlePaste}
           style={({ pressed }) => [styles.pasteButton, pressed && styles.pressed]}
         >
-          <AppText style={styles.pasteText}>Paste</AppText>
+          <AppText style={styles.pasteText}>{t('sendUi.paste')}</AppText>
         </Pressable>
       </View>
     </View>

@@ -1,5 +1,5 @@
 import { useChat } from '@ai-sdk/react';
-import { generateId, getToolName, isToolUIPart } from 'ai';
+import { generateId, getToolName, isToolUIPart, safeValidateUIMessages } from 'ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Env } from '@/config/environment';
@@ -7,28 +7,56 @@ import { Endpoints } from '@/services/api/endpoints';
 import { createChat, getChatHistory, syncChatMessages } from '@/services/chat/chatApi';
 import { authenticatedChatFetch } from '@/services/chat/authenticatedChatFetch';
 import { ChatHistorySync } from '@/services/chat/chatHistorySync';
-import { chatDisplayText, chatMessageText } from '@/services/chat/chatProtocol';
+import { chatMessageText } from '@/services/chat/chatProtocol';
 import { createChatTransport } from '@/services/chat/chatTransport';
 import { formatDuration } from '../domain/chatHelpers';
 import { chatResponseErrorMessage } from '../domain/chatErrors';
+import { otakuCardSchema, parseOtakuStructuredMessage, type OtakuCard } from '../domain/structuredOutputSchema';
 import type { AttachedMedia, AttachedToken, ChatMessage, ChatUIMessage, ToolCallItem } from '../domain/chatTypes';
 
-function newConversation(chatId?: string) {
+function extractNativeDataCardRaw(parts: ChatUIMessage['parts']): OtakuCard | undefined {
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const part = parts[i];
+
+    if (part !== undefined && part.type === 'data-otaku-card') {
+      return part.data;
+    }
+  }
+
+  return undefined;
+}
+
+function newConversation(chatId?: string, onTitleUpdated?: (title: string) => void) {
   return {
     sdkId: chatId ?? generateId(),
     initialChatId: chatId,
-    history: new ChatHistorySync({ createChat, syncChatMessages }, chatId),
+    history: new ChatHistorySync({ createChat, syncChatMessages }, chatId, onTitleUpdated),
   };
 }
 
 export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
-  const [conversation, setConversation] = useState(() => newConversation(chatId));
+  const [sessionTitle, setSessionTitle] = useState<string>();
+  const [conversation, setConversation] = useState(() => newConversation(chatId, setSessionTitle));
   const conversationRef = useRef(conversation);
   conversationRef.current = conversation;
   const routeChatIdRef = useRef(chatId);
   const startedAtRef = useRef(0);
   const busyRef = useRef(false);
   const historyLoadRef = useRef(0);
+
+  const parsedCacheRef = useRef(
+    new Map<
+      string,
+      {
+        rawText: string;
+        streaming: boolean;
+        rawNativeCard: OtakuCard | undefined;
+        content: string;
+        card: OtakuCard;
+      }
+    >(),
+  );
+
   const [isLoadingHistory, setIsLoadingHistory] = useState(chatId !== undefined);
   const [historyError, setHistoryError] = useState<string>();
   const [saveError, setSaveError] = useState<string>();
@@ -97,11 +125,16 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     if (routeChatIdRef.current === chatId) return;
     routeChatIdRef.current = chatId;
     void stop();
-    const next = newConversation(chatId);
+
+    const next = newConversation(chatId, (title) => {
+      if (conversationRef.current === next) setSessionTitle(title);
+    });
+
     conversationRef.current = next;
     setConversation(next);
     setSaveError(undefined);
     setRequestError(undefined);
+    setSessionTitle(undefined);
     setDurations({});
   }, [chatId, stop]);
 
@@ -123,12 +156,33 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
 
       if (conversationRef.current !== session || historyLoadRef.current !== loadId) return;
 
-      setMessages(history.messages.map((message) => ({
-        id: message.id,
-        role: message.role,
-        parts: message.parts,
-        metadata: { createdAt: Date.parse(message.createdAt) || 0 },
-      })));
+      if (history.chat.title.trim()) {
+        setSessionTitle(history.chat.title.trim());
+      }
+
+      const validated = await safeValidateUIMessages<ChatUIMessage>({
+        messages: history.messages.map((message) => ({
+          id: message.id,
+          role: message.role,
+          parts: message.parts,
+          metadata: { createdAt: Date.parse(message.createdAt) || 0 },
+        })),
+        dataSchemas: { 'otaku-card': otakuCardSchema },
+      });
+
+      if (conversationRef.current !== session || historyLoadRef.current !== loadId) return;
+
+      if (validated.success) {
+        setMessages(validated.data);
+      } else {
+        console.warn('[useChatSession] History UI message validation fallback:', validated.error.message);
+        setMessages(history.messages.map((message) => ({
+          id: message.id,
+          role: message.role,
+          parts: [{ type: 'text', text: message.content }],
+          metadata: { createdAt: Date.parse(message.createdAt) || 0 },
+        })));
+      }
     } catch (cause: unknown) {
       console.warn('[useChatSession] History load failed:', cause instanceof Error ? cause.name : 'Unknown error');
 
@@ -151,7 +205,11 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
 
   const resetChat = useCallback(() => {
     void stop();
-    const next = newConversation();
+
+    const next = newConversation(undefined, (title) => {
+      if (conversationRef.current === next) setSessionTitle(title);
+    });
+
     conversationRef.current = next;
     setConversation(next);
     setAttachedToken(undefined);
@@ -159,6 +217,7 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     setHistoryError(undefined);
     setSaveError(undefined);
     setRequestError(undefined);
+    setSessionTitle(undefined);
     setDurations({});
     busyRef.current = false;
   }, [stop]);
@@ -231,10 +290,43 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
         : part.state === 'output-error' || part.state === 'output-denied' ? 'failed' : 'calling',
     }));
 
+    let parsedAssistant: { content: string; card: OtakuCard } | undefined;
+
+    if (message.role === 'assistant') {
+      const rawNativeCard = extractNativeDataCardRaw(message.parts);
+      const cached = parsedCacheRef.current.get(message.id);
+
+      if (
+        cached !== undefined
+        && cached.rawText === rawText
+        && cached.streaming === streaming
+        && cached.rawNativeCard === rawNativeCard
+      ) {
+        parsedAssistant = cached;
+      } else {
+        const parsed = parseOtakuStructuredMessage(rawText, streaming);
+        const validatedNative = rawNativeCard !== undefined ? otakuCardSchema.safeParse(rawNativeCard) : undefined;
+        const card = validatedNative?.success ? validatedNative.data : parsed.card;
+
+        parsedAssistant = {
+          content: parsed.content,
+          card,
+        };
+        parsedCacheRef.current.set(message.id, {
+          rawText,
+          streaming,
+          rawNativeCard,
+          content: parsedAssistant.content,
+          card: parsedAssistant.card,
+        });
+      }
+    }
+
     return {
       id: message.id,
       role: message.role,
-      content: message.role === 'assistant' ? chatDisplayText(rawText) : rawText.split('\n\n[CONTEXT:')[0],
+      content: parsedAssistant !== undefined ? parsedAssistant.content : rawText.split('\n\n[CONTEXT:')[0],
+      card: parsedAssistant?.card,
       createdAt: message.metadata?.createdAt ?? 0,
       attachedMedia: message.metadata?.attachedMedia,
       attachedToken: message.metadata?.attachedToken,
@@ -250,6 +342,7 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     error: error ? chatResponseErrorMessage(error) : requestError,
     canRetryResponse: Boolean(error),
     chatId: conversation.history.chatId,
+    chatTitle: sessionTitle,
     sendMessage, resetChat, retryResponse, retryHistory: loadHistory,
     retrySave: () => saveMessages(conversation, []),
     stopResponse: stop,

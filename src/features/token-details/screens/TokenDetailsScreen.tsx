@@ -28,6 +28,8 @@ export const TokenDetailsScreen = memo(function TokenDetailsScreen({
 
   const {
     token,
+    isBookmarked,
+    isChartLoading,
     activeTimeframe,
     setActiveTimeframe,
     chartMode,
@@ -39,6 +41,7 @@ export const TokenDetailsScreen = memo(function TokenDetailsScreen({
     currentChangeAmount,
     setScrubbedPrice,
     handleGoBack,
+    handleToggleBookmark,
     handleTrade,
     handleAskAi,
     handleOpenLink,
@@ -56,7 +59,9 @@ export const TokenDetailsScreen = memo(function TokenDetailsScreen({
         name={token.name}
         ticker={token.ticker}
         icon={token.icon}
+        isBookmarked={isBookmarked}
         onBack={handleGoBack}
+        onToggleBookmark={handleToggleBookmark}
       />
 
       {/* Main scrollable body */}
@@ -81,6 +86,7 @@ export const TokenDetailsScreen = memo(function TokenDetailsScreen({
           data={activeHistory}
           candles={activeCandles}
           isPositive={isPositive}
+          isLoading={isChartLoading}
           chartMode={chartMode}
           onToggleChartMode={setChartMode}
           onScrub={setScrubbedPrice}
@@ -98,14 +104,14 @@ export const TokenDetailsScreen = memo(function TokenDetailsScreen({
           <AppText style={styles.sectionTitle}>Basic info</AppText>
         </View>
 
+        {/* Description Card (Squircle) */}
+        <TokenDescriptionCard description={token.description} />
+
         {/* Quick AI Review Card (Squircle) */}
         <TokenAiReviewCard reviewText={token.quickAiReview} />
 
         {/* Metrics Grid Card (Squircle) */}
         <TokenStatsGridCard stats={token.stats} />
-
-        {/* Description Card (Squircle) */}
-        <TokenDescriptionCard description={token.description} />
 
         {/* Social Links Row */}
         <TokenSocialLinks

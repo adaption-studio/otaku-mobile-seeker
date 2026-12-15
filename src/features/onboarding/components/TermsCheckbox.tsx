@@ -4,7 +4,7 @@ import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Radius } from '@/design/foundations/radius';
 import { Spacing } from '@/design/foundations/spacing';
-import { OnboardingCopy } from '../domain/onboardingCopy';
+import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
 
 const CHECKBOX_SIZE = 20;
 
@@ -15,6 +15,8 @@ export type TermsCheckboxProps = {
 };
 
 export function TermsCheckbox({ agreed, onToggle, onPressTerms }: TermsCheckboxProps) {
+  const copy = useOnboardingCopy();
+
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -29,9 +31,9 @@ export function TermsCheckbox({ agreed, onToggle, onPressTerms }: TermsCheckboxP
         ) : null}
       </View>
       <AppText variant="label" style={styles.label}>
-        {OnboardingCopy.agreePrefix}
+        {copy.agreePrefix}
         <AppText variant="label" style={styles.link} onPress={onPressTerms}>
-          {OnboardingCopy.terms}
+          {copy.terms}
         </AppText>
       </AppText>
     </Pressable>

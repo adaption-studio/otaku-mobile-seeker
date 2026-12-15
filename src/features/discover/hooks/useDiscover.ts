@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { tokenBookmarksService } from '@/services/token/tokenBookmarksService';
 import { discoverRepository } from '../data/discoverRepository';
 import type {
   DappCategory,
@@ -11,6 +12,10 @@ import type {
   PredictCategory,
   PredictMarket,
 } from '../domain/discoverTypes';
+
+const SEARCH_DEBOUNCE_MS = 280;
+
+const SOLANA_MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
 
 function matches(query: string, values: string[]): boolean {
   if (query.length === 0) {
@@ -28,6 +33,8 @@ export function useDiscover() {
   const [predictCategory, setPredictCategory] = useState<PredictCategory>('All');
 
   const [trendingTokens, setTrendingTokens] = useState<DiscoverToken[]>([]);
+  const [remoteSearchTokens, setRemoteSearchTokens] = useState<DiscoverToken[] | null>(null);
+  const [isSearchingTokens, setIsSearchingTokens] = useState(false);
   const [perpMarkets, setPerpMarkets] = useState<DiscoverPerpMarket[]>([]);
   const [dapps, setDapps] = useState<DappSite[]>([]);
   const [livePredictMarkets, setLivePredictMarkets] = useState<PredictMarket[]>([]);
@@ -36,19 +43,25 @@ export function useDiscover() {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const tokenRequestRef = useRef(0);
+  const searchRequestRef = useRef(0);
 
   const loadTokens = useCallback(async (tab: DiscoverTab, isPullRefresh = false) => {
     const requestId = ++tokenRequestRef.current;
+    const cached = discoverRepository.getCachedDiscoverTokens(tab);
 
     if (isPullRefresh) {
       setIsRefreshing(true);
+    } else if (cached !== undefined && cached.length > 0) {
+      setTrendingTokens(cached);
+      setIsLoading(false);
     } else {
       setIsLoading(true);
-      setTrendingTokens([]);
     }
 
     try {
-      const tokens = await discoverRepository.fetchDiscoverTokens(tab);
+      const tokens = await discoverRepository.fetchDiscoverTokens(tab, {
+        forceRefresh: isPullRefresh,
+      });
 
       if (tokenRequestRef.current === requestId) {
         setTrendingTokens(tokens);
@@ -56,7 +69,7 @@ export function useDiscover() {
     } catch (cause: unknown) {
       console.warn('[useDiscover] Failed to load discover tokens:', cause);
 
-      if (tokenRequestRef.current === requestId && !isPullRefresh) {
+      if (tokenRequestRef.current === requestId && !isPullRefresh && cached === undefined) {
         setTrendingTokens([]);
       }
     } finally {
@@ -68,13 +81,23 @@ export function useDiscover() {
   }, []);
 
   const loadExploreDapps = useCallback(async (category: DappCategory) => {
-    setIsLoading(true);
+    const cached = discoverRepository.getCachedExploreDapps(category);
+
+    if (cached !== undefined && cached.length > 0) {
+      setDapps(cached);
+      setIsLoading(false);
+    } else {
+      setIsLoading(true);
+    }
 
     try {
       setDapps(await discoverRepository.fetchExploreDapps(category));
     } catch (cause: unknown) {
       console.warn('[useDiscover] Failed to load explore feed:', cause);
-      setDapps([]);
+
+      if (cached === undefined) {
+        setDapps([]);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -132,6 +155,16 @@ export function useDiscover() {
   }, [activeSection, tokenTab, loadTokens]);
 
   useEffect(() => {
+    if (activeSection !== 'tokens' || tokenTab !== 'bookmarked') {
+      return undefined;
+    }
+
+    return tokenBookmarksService.subscribe(() => {
+      void loadTokens('bookmarked');
+    });
+  }, [activeSection, tokenTab, loadTokens]);
+
+  useEffect(() => {
     if (activeSection === 'perps') {
       void loadPerpMarkets();
     }
@@ -149,12 +182,89 @@ export function useDiscover() {
     }
   }, [activeSection, predictCategory, loadPredictMarkets]);
 
-  const query = searchQuery.trim().toLowerCase();
+  const trimmedQuery = searchQuery.trim();
+  const query = trimmedQuery.toLowerCase();
+  const normalizedTokenQuery = query.replace(/^\$+/u, '');
 
-  const filteredTokens = useMemo(
-    () => trendingTokens.filter((token) => matches(query, [token.name, token.ticker, token.id])),
-    [trendingTokens, query]
-  );
+  useEffect(() => {
+    if (activeSection !== 'tokens' || trimmedQuery.length === 0) {
+      searchRequestRef.current += 1;
+      setRemoteSearchTokens(null);
+      setIsSearchingTokens(false);
+
+      return undefined;
+    }
+
+    const requestId = ++searchRequestRef.current;
+    const isExactMint = SOLANA_MINT_PATTERN.test(trimmedQuery);
+    const delayMs = isExactMint ? 0 : SEARCH_DEBOUNCE_MS;
+
+    setIsSearchingTokens(true);
+
+    const timeoutId = setTimeout(() => {
+      void discoverRepository
+        .searchDiscoverTokens(trimmedQuery, 30)
+        .then((results) => {
+          if (searchRequestRef.current === requestId) {
+            setRemoteSearchTokens(results);
+          }
+        })
+        .catch((cause) => {
+          console.warn('[useDiscover] Remote token search failed:', cause);
+
+          if (searchRequestRef.current === requestId) {
+            setRemoteSearchTokens([]);
+          }
+        })
+        .finally(() => {
+          if (searchRequestRef.current === requestId) {
+            setIsSearchingTokens(false);
+          }
+        });
+    }, delayMs);
+
+    return () => {
+      clearTimeout(timeoutId);
+    };
+  }, [activeSection, trimmedQuery]);
+
+  const filteredTokens = useMemo(() => {
+    const localMatches = trendingTokens.filter((token) =>
+      matches(normalizedTokenQuery, [
+        token.name,
+        token.ticker,
+        token.ticker.replace(/^\$+/u, ''),
+        token.id,
+      ]),
+    );
+
+    if (trimmedQuery.length === 0) {
+      return localMatches;
+    }
+
+    if (remoteSearchTokens === null) {
+      return localMatches;
+    }
+
+    const merged: DiscoverToken[] = [];
+    const seenIds = new Set<string>();
+
+    for (const token of remoteSearchTokens) {
+      if (!seenIds.has(token.id)) {
+        seenIds.add(token.id);
+        merged.push(token);
+      }
+    }
+
+    for (const token of localMatches) {
+      if (!seenIds.has(token.id)) {
+        seenIds.add(token.id);
+        merged.push(token);
+      }
+    }
+
+    return merged;
+  }, [trendingTokens, normalizedTokenQuery, trimmedQuery.length, remoteSearchTokens]);
 
   const filteredPerpMarkets = useMemo(
     () =>
@@ -223,6 +333,13 @@ export function useDiscover() {
     loadPredictMarkets,
   ]);
 
+  const effectiveLoading =
+    isLoading ||
+    (activeSection === 'tokens' &&
+      trimmedQuery.length > 0 &&
+      isSearchingTokens &&
+      filteredTokens.length === 0);
+
   return {
     activeSection,
     setActiveSection,
@@ -240,7 +357,7 @@ export function useDiscover() {
     dapps: filteredDapps,
     livePredictMarkets: filteredLivePredictMarkets,
     predictMarkets: filteredPredictMarkets,
-    isLoading,
+    isLoading: effectiveLoading,
     isRefreshing,
     refresh,
   };

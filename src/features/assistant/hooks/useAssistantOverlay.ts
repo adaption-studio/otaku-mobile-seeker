@@ -1,14 +1,149 @@
+import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PermissionsAndroid, Platform } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 
+import { streamAssistantChatReply } from '@/services/assistant/assistantChatStream';
+import type { OtakuCard } from '@/features/chat/domain/structuredOutputSchema';
 import {
   VoiceAssistantService,
   type AssistantAttachment,
   type AssistantEventPayload,
   type AssistantQueryPayload,
 } from '@/services/assistant/voiceAssistant';
+import {
+  VoiceAgentClient,
+  type VoiceServerEvent,
+  type VoiceToolStructured,
+} from '@/services/assistant/voiceAgentClient';
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
-import { streamDummyAssistantReply } from '../dummyReply';
+import { signingEnclave, SigningEnclaveError } from '@/services/tx-enclave/signingEnclave';
+import type {
+  AssistantTxProposal,
+  DecodedTransactionSummary,
+} from '@/services/tx-firewall/txFirewallTypes';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
+
+const SAFE_BASE58_MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
+
+function buildCardFromVoiceToolResult(
+  toolName: string,
+  structured: VoiceToolStructured,
+): OtakuCard | undefined {
+  if ('tokens' in structured && (toolName === 'getMarketData' || toolName === 'searchTokens')) {
+    if (structured.tokens.length === 0) {
+      return undefined;
+    }
+
+    const cat = structured.category ?? (toolName === 'searchTokens' ? 'search' : 'trending');
+
+    const title =
+      cat === 'gainers'
+        ? 'Top Solana Gainers'
+        : cat === 'volume'
+          ? 'Top Solana Volume'
+          : cat === 'search'
+            ? 'Matching Solana Tokens'
+            : 'Trending Solana Tokens';
+
+    return {
+      type: 'token_list',
+      title,
+      category: cat,
+      tokens: structured.tokens.slice(0, 6).map((t) => ({
+        name: t.name,
+        ticker: t.symbol,
+        mintAddress: t.address,
+        logoUrl: t.iconUrl ?? null,
+        priceUsd: t.price ?? null,
+        priceChange24h: t.priceChange ?? null,
+        marketCapUsd: t.marketCap ?? null,
+        volume24hUsd: t.volume ?? null,
+        isVerified: null,
+      })),
+    };
+  }
+
+  if ('token' in structured && toolName === 'getTokenDetails') {
+    const tk = structured.token;
+
+    return {
+      type: 'token_overview',
+      name: tk.name,
+      ticker: tk.symbol,
+      mintAddress: tk.address,
+      logoUrl: tk.iconUrl ?? null,
+      priceUsd: tk.price ?? null,
+      priceChange24h: tk.priceChange ?? null,
+      isVerified: null,
+      securityLevel: null,
+      securityLabel: null,
+      alert: tk.alert ?? null,
+      description: tk.description ?? null,
+      aiReview: null,
+      marketCapUsd: tk.marketCap ?? null,
+      liquidityUsd: tk.liquidity ?? null,
+      volume24hUsd: tk.volume ?? null,
+      dexPaid: tk.dexPaid ?? null,
+      insidersPct: tk.insiders ?? null,
+      devHoldingsPct: tk.devHoldings ?? null,
+      top10HoldersPct: tk.topHolders ?? null,
+      holderCount: tk.holderCount ?? null,
+      audit: tk.audit ?? null,
+      websiteUrl: tk.websiteUrl ?? null,
+      twitterUrl: tk.twitterUrl ?? null,
+      telegramUrl: tk.telegramUrl ?? null,
+      chartData: tk.chartData ?? null,
+    };
+  }
+
+  if ('topHoldings' in structured && toolName === 'analyzeWallet') {
+    const holdings = structured.topHoldings.slice(0, 5).map((h) => ({
+      symbol: h.symbol,
+      mintAddress: h.mint,
+      logoUrl: h.icon ?? null,
+      amount: String(h.amount),
+      valueUsd: h.valueUsd ?? h.value ?? 0,
+    }));
+
+    return {
+      type: 'portfolio_snapshot',
+      totalValueUsd: structured.totalBalance,
+      change24hUsd: null,
+      change24hPct: structured.totalChange24h ?? null,
+      tokenCount: structured.tokenCount ?? holdings.length,
+      nftCount: structured.collectibleCount ?? 0,
+      holdings,
+      topMovers: [],
+    };
+  }
+
+  if ('quote' in structured && toolName === 'quoteSwap') {
+    const q = structured.quote;
+
+    return {
+      type: 'swap_preview',
+      inputMint: q.inputMint,
+      inputSymbol: q.inputMint.slice(0, 4),
+      inputLogoUrl: null,
+      inputAmount: String(q.inAmount),
+      outputMint: q.outputMint,
+      outputSymbol: q.outputMint.slice(0, 4),
+      outputLogoUrl: null,
+      estimatedOutputAmount: String(q.outAmount),
+      rateLabel: null,
+      slippageBps: q.slippageBps ?? 50,
+      priceImpactPct: q.priceImpactPct ?? null,
+      networkFeeLabel: 'On-device Biometric Approval',
+      routeLabel: 'Jupiter Swap v2',
+    };
+  }
+
+  return undefined;
+}
+
+export type VoiceModeStatus = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking';
 
 function buildDefaultAttachmentPrompt(attachments: ReadonlyArray<AssistantAttachment>): string {
   const firstKind = attachments[0]?.kind;
@@ -28,36 +163,161 @@ function buildDefaultAttachmentPrompt(attachments: ReadonlyArray<AssistantAttach
   return 'Analyze this file';
 }
 
+function formatToolLabel(name: string): string {
+  switch (name) {
+    case 'searchTokens':
+      return 'Searching Solana tokens…';
+    case 'getMarketData':
+      return 'Checking live market data…';
+    case 'getTokenDetails':
+      return 'Fetching token analytics…';
+    case 'checkTokenSafety':
+      return 'Running on-chain safety audit…';
+    case 'analyzeWallet':
+      return 'Inspecting wallet portfolio…';
+    case 'getWalletTransactionHistory':
+      return 'Reading recent transactions…';
+    case 'resolveSolanaDomain':
+      return 'Resolving .sol domain…';
+    case 'getNftCollection':
+      return 'Checking NFT floor price…';
+    case 'analyzeAttachment':
+      return 'Inspecting attachment…';
+    case 'agentMemory':
+      return 'Updating memory…';
+    default:
+      return 'Consulting Otaku tools…';
+  }
+}
+
+async function ensureMicrophonePermission(): Promise<boolean> {
+  if (Platform.OS !== 'android') {
+    return true;
+  }
+
+  try {
+    const alreadyGranted = await PermissionsAndroid.check(
+      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+    );
+
+    if (alreadyGranted) {
+      return true;
+    }
+
+    const granted = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+      {
+        title: 'Microphone Permission',
+        message: 'Otaku needs microphone access for live speech-to-speech voice.',
+        buttonPositive: 'Allow',
+        buttonNegative: 'Cancel',
+      },
+    );
+
+    return granted === PermissionsAndroid.RESULTS.GRANTED;
+  } catch (cause) {
+    console.error('[useAssistantOverlay] Microphone permission request failed:', cause);
+
+    return false;
+  }
+}
+
 export function useAssistantOverlay() {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [isListening, setIsListening] = useState(false);
+  const [isVoiceMode, setIsVoiceMode] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<VoiceModeStatus>('idle');
+  const voiceEnergy = useSharedValue(0.2);
+  const [isSpeakerMuted, setIsSpeakerMuted] = useState(false);
+  const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+
   const [userQuery, setUserQuery] = useState('');
   const [responseText, setResponseText] = useState('');
+  const [responseCard, setResponseCard] = useState<OtakuCard | undefined>(undefined);
   const [isGenerating, setIsGenerating] = useState(false);
 
   const [isFirstTimeUser, setIsFirstTimeUser] = useState(
-    () => !(nonSecretStorage.getBoolean(StorageKeys.assistantHasChatted) ?? false)
+    () => !(nonSecretStorage.getBoolean(StorageKeys.assistantHasChatted) ?? false),
   );
 
   const [pendingAttachments, setPendingAttachments] = useState<AssistantAttachment[]>([]);
   const [sentAttachments, setSentAttachments] = useState<AssistantAttachment[]>([]);
+  const [pendingTxProposal, setPendingTxProposal] = useState<AssistantTxProposal | null>(null);
+  const [approvalSummary, setApprovalSummary] = useState<DecodedTransactionSummary | null>(null);
+  const [isPreparingApproval, setIsPreparingApproval] = useState(false);
+  const [isApprovingTx, setIsApprovingTx] = useState(false);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+
   const pendingAttachmentsRef = useRef<AssistantAttachment[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const chatIdRef = useRef<string | null>(null);
+  const voiceClientRef = useRef<VoiceAgentClient | null>(null);
+  const voiceAudioSubRef = useRef<(() => void) | null>(null);
+  const isSpeakingRef = useRef(false);
+  const isNativeVoiceRef = useRef(false);
+  const autoReviewTxRef = useRef(false);
+  const nativeVoiceTranscriptRef = useRef('');
+  const nativeVoiceStatusRef = useRef<VoiceModeStatus>('idle');
+  const nativeVoiceToolRef = useRef<string | null>(null);
+  const nativeVoiceErrorRef = useRef<string | null>(null);
+  const nativeVoiceCardJsonRef = useRef<string | null>(null);
+
+  const pushNativeVoiceState = useCallback((energy: number) => {
+    if (!isNativeVoiceRef.current) {
+      return;
+    }
+
+    void VoiceAssistantService.updateNativeVoiceState({
+      status: nativeVoiceStatusRef.current,
+      energy,
+      transcript: nativeVoiceTranscriptRef.current,
+      toolLabel: nativeVoiceToolRef.current,
+      error: nativeVoiceErrorRef.current,
+      cardJson: nativeVoiceCardJsonRef.current,
+    });
+  }, []);
 
   const markAssistantChatCompleted = useCallback(() => {
     nonSecretStorage.setBoolean(StorageKeys.assistantHasChatted, true);
     setIsFirstTimeUser(false);
   }, []);
 
-  const addPendingAttachment = useCallback((attachment: AssistantAttachment) => {
-    setPendingAttachments((prev) => {
-      const next = [...prev, attachment];
-      pendingAttachmentsRef.current = next;
+  const teardownVoiceSession = useCallback(() => {
+    voiceAudioSubRef.current?.();
+    voiceAudioSubRef.current = null;
+    voiceClientRef.current?.disconnect();
+    voiceClientRef.current = null;
+    isSpeakingRef.current = false;
+    void VoiceAssistantService.stopVoiceCapture();
+    void VoiceAssistantService.stopVoicePlayback();
+    setIsVoiceMode(false);
+    setVoiceStatus('idle');
+    voiceEnergy.value = 0.2;
+    setActiveToolLabel(null);
+    setVoiceError(null);
+  }, [voiceEnergy]);
 
-      return next;
-    });
-  }, []);
+  const addPendingAttachment = useCallback(
+    (attachment: AssistantAttachment) => {
+      setPendingAttachments((prev) => {
+        const next = [...prev, attachment];
+        pendingAttachmentsRef.current = next;
+
+        return next;
+      });
+
+      if (voiceClientRef.current !== null && isVoiceMode) {
+        setVoiceStatus('thinking');
+        voiceClientRef.current.sendAttachment({
+          name: attachment.name,
+          mediaType: attachment.mediaType,
+          dataUrl: attachment.dataUrl,
+        });
+      }
+    },
+    [isVoiceMode],
+  );
 
   const removePendingAttachment = useCallback((index: number) => {
     setPendingAttachments((prev) => {
@@ -69,21 +329,37 @@ export function useAssistantOverlay() {
   }, []);
 
   const closeAssistant = useCallback(() => {
+    teardownVoiceSession();
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     pendingAttachmentsRef.current = [];
+    chatIdRef.current = null;
     setIsOpen(false);
     setIsMinimized(false);
-    setIsListening(false);
     setUserQuery('');
     setResponseText('');
     setIsGenerating(false);
     setPendingAttachments([]);
     setSentAttachments([]);
-  }, []);
+    setPendingTxProposal(null);
+    setApprovalSummary(null);
+    setApprovalError(null);
+    setIsPreparingApproval(false);
+    setIsApprovingTx(false);
+    signingEnclave.clearPending();
+  }, [teardownVoiceSession]);
 
   const toggleMinimize = useCallback(() => {
     setIsMinimized((prev) => !prev);
+  }, []);
+
+  const toggleSpeakerMute = useCallback(() => {
+    setIsSpeakerMuted((prev) => {
+      const next = !prev;
+      void VoiceAssistantService.setVoiceMuted(next);
+
+      return next;
+    });
   }, []);
 
   const cancelGeneration = useCallback(() => {
@@ -99,86 +375,358 @@ export function useAssistantOverlay() {
     });
   }, []);
 
-  /** Streams a temporary dummy reply for the prompt to the RN overlay. */
-  const submitPrompt = useCallback((promptText: string) => {
-    const trimmed = promptText.trim();
-    const attachmentsSnapshot = [...pendingAttachmentsRef.current];
+  const handleVoiceServerEvent = useCallback((event: VoiceServerEvent) => {
+    switch (event.type) {
+      case 'session.ready':
+        chatIdRef.current = event.chatId;
+        setVoiceStatus('listening');
+        setVoiceError(null);
 
-    if (trimmed.length === 0 && attachmentsSnapshot.length === 0) {
+        return;
+
+      case 'speech.started':
+        setVoiceStatus('listening');
+        setActiveToolLabel(null);
+
+        if (isSpeakingRef.current) {
+          isSpeakingRef.current = false;
+          void VoiceAssistantService.stopVoicePlayback().then((playedMs) => {
+            voiceClientRef.current?.interrupt(playedMs);
+          });
+        }
+
+        return;
+
+      case 'speech.stopped':
+        setVoiceStatus('thinking');
+        voiceEnergy.value = 0.55;
+
+        return;
+
+      case 'transcript.user':
+        markAssistantChatCompleted();
+        setUserQuery(event.text);
+
+        return;
+
+      case 'tool.start':
+        setVoiceStatus('thinking');
+        voiceEnergy.value = 0.58;
+        setActiveToolLabel(formatToolLabel(event.name));
+        nativeVoiceStatusRef.current = 'thinking';
+        nativeVoiceToolRef.current = formatToolLabel(event.name);
+        pushNativeVoiceState(0.58);
+
+        return;
+
+      case 'tool.result': {
+        setActiveToolLabel(null);
+        nativeVoiceToolRef.current = null;
+
+        if (event.ok && event.structured !== undefined) {
+          const derivedCard = buildCardFromVoiceToolResult(event.name, event.structured);
+
+          if (derivedCard !== undefined) {
+            setResponseCard(derivedCard);
+            nativeVoiceCardJsonRef.current = JSON.stringify(derivedCard);
+          }
+        }
+
+        pushNativeVoiceState(0.32);
+
+        return;
+      }
+
+      case 'tx.proposal':
+        setPendingTxProposal(event.proposal);
+        setApprovalError(null);
+
+        if (isNativeVoiceRef.current) {
+          void VoiceAssistantService.showNativeTxProposal(event.proposal.advisoryTitle ?? null);
+        }
+
+        return;
+
+      case 'response.started':
+        setResponseText('');
+        setActiveToolLabel(null);
+        nativeVoiceTranscriptRef.current = '';
+        nativeVoiceToolRef.current = null;
+        pushNativeVoiceState(0.45);
+
+        return;
+
+      case 'audio.delta':
+        isSpeakingRef.current = true;
+        setVoiceStatus('speaking');
+        voiceEnergy.value = 0.78;
+        nativeVoiceStatusRef.current = 'speaking';
+        pushNativeVoiceState(0.78);
+        void VoiceAssistantService.enqueueVoiceAudio(event.deltaBase64);
+
+        return;
+
+      case 'audio.done':
+        isSpeakingRef.current = false;
+        voiceEnergy.value = 0.25;
+        pushNativeVoiceState(0.25);
+
+        return;
+
+      case 'transcript.agent.delta':
+        setResponseText((prev) => `${prev}${event.delta}`);
+        nativeVoiceTranscriptRef.current = `${nativeVoiceTranscriptRef.current}${event.delta}`;
+        pushNativeVoiceState(0.72);
+
+        return;
+
+      case 'response.done':
+        isSpeakingRef.current = false;
+        setActiveToolLabel(null);
+        setVoiceStatus('listening');
+        voiceEnergy.value = 0.22;
+        nativeVoiceStatusRef.current = 'listening';
+        nativeVoiceToolRef.current = null;
+
+        if (event.transcript.length > 0) {
+          setResponseText(event.transcript);
+          nativeVoiceTranscriptRef.current = event.transcript;
+        }
+
+        pushNativeVoiceState(0.22);
+
+        return;
+
+      case 'error':
+        console.error('[useAssistantOverlay] Live voice error:', event.message, 'fatal=', event.fatal);
+        setVoiceError(event.message);
+        nativeVoiceErrorRef.current = event.message;
+        pushNativeVoiceState(0.2);
+
+        if (event.fatal) {
+          teardownVoiceSession();
+        }
+
+        return;
+
+      case 'session.closed':
+        teardownVoiceSession();
+
+        return;
+    }
+  }, [markAssistantChatCompleted, pushNativeVoiceState, teardownVoiceSession, voiceEnergy]);
+
+  const startVoiceMode = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsGenerating(false);
+    setVoiceError(null);
+    setIsVoiceMode(true);
+    setVoiceStatus('connecting');
+    voiceEnergy.value = 0.35;
+
+    const hasMic = await ensureMicrophonePermission();
+
+    if (!hasMic) {
+      const msg = 'Microphone permission is required for live voice.';
+
+      setVoiceError(msg);
+      setIsVoiceMode(false);
+      setVoiceStatus('idle');
+      nativeVoiceErrorRef.current = msg;
+      pushNativeVoiceState(0.2);
+
       return;
     }
 
-    const effectivePrompt =
-      trimmed.length > 0 ? trimmed : buildDefaultAttachmentPrompt(attachmentsSnapshot);
+    const client = new VoiceAgentClient();
+    voiceClientRef.current = client;
 
-    markAssistantChatCompleted();
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    pendingAttachmentsRef.current = [];
-    setPendingAttachments([]);
-    setSentAttachments(attachmentsSnapshot);
-    setUserQuery(effectivePrompt);
-    setIsListening(false);
-    setResponseText('');
-    setIsGenerating(true);
-
-    streamDummyAssistantReply({
-      prompt: effectivePrompt,
-      attachments: attachmentsSnapshot,
-      signal: controller.signal,
-      onUpdate: (text) => {
-        if (abortControllerRef.current !== controller) {
-          return;
+    const connected = await client.connect({
+      chatId: chatIdRef.current ?? undefined,
+      onEvent: handleVoiceServerEvent,
+      onClose: () => {
+        if (voiceClientRef.current === client) {
+          teardownVoiceSession();
         }
-
-        setResponseText(text);
       },
-    })
-      .finally(() => {
-        if (abortControllerRef.current === controller) {
-          abortControllerRef.current = null;
-          setIsGenerating(false);
+    });
+
+    if (!connected || voiceClientRef.current !== client) {
+      return;
+    }
+
+    await VoiceAssistantService.setVoiceMuted(isSpeakerMuted);
+
+    voiceAudioSubRef.current?.();
+    voiceAudioSubRef.current = VoiceAssistantService.subscribeToVoiceAudio((chunk) => {
+      if (voiceClientRef.current !== client) {
+        return;
+      }
+
+      client.appendAudio(chunk.audioBase64);
+
+      if (!isSpeakingRef.current) {
+        const nextEnergy = Math.max(0.18, Math.min(1, chunk.level));
+
+        voiceEnergy.value = nextEnergy;
+
+        if (isNativeVoiceRef.current) {
+          nativeVoiceStatusRef.current = 'listening';
+          pushNativeVoiceState(nextEnergy);
         }
+      }
+    });
+
+    const captureStarted = await VoiceAssistantService.startVoiceCapture();
+
+    if (!captureStarted) {
+      const msg = 'Live microphone capture requires a fresh Android build with NativeAssistant.';
+
+      setVoiceError(msg);
+      nativeVoiceErrorRef.current = msg;
+      pushNativeVoiceState(0.2);
+    }
+
+    // Forward any attachments already selected before entering voice mode
+    for (const att of pendingAttachmentsRef.current) {
+      client.sendAttachment({
+        name: att.name,
+        mediaType: att.mediaType,
+        dataUrl: att.dataUrl,
       });
-  }, [markAssistantChatCompleted]);
+    }
+  }, [handleVoiceServerEvent, isSpeakerMuted, pushNativeVoiceState, teardownVoiceSession, voiceEnergy]);
 
-  /** Handles a query from the NATIVE overlay: stream dummy reply back to Kotlin. */
-  const runNativeQuery = useCallback(async (payload: AssistantQueryPayload) => {
-    markAssistantChatCompleted();
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
+  const stopVoiceMode = useCallback(() => {
+    teardownVoiceSession();
+  }, [teardownVoiceSession]);
 
-    await VoiceAssistantService.setAssistantThinking(true);
+  /** Streams a real AI reply from /api/v1/chat and saves to PostgreSQL chat history. */
+  const submitPrompt = useCallback(
+    (promptText: string) => {
+      const trimmed = promptText.trim();
+      const attachmentsSnapshot = [...pendingAttachmentsRef.current];
 
-    try {
-      await streamDummyAssistantReply({
-        prompt: payload.query,
-        attachments: payload.attachments,
+      if (trimmed.length === 0 && attachmentsSnapshot.length === 0) {
+        return;
+      }
+
+      const effectivePrompt =
+        trimmed.length > 0 ? trimmed : buildDefaultAttachmentPrompt(attachmentsSnapshot);
+
+      markAssistantChatCompleted();
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      pendingAttachmentsRef.current = [];
+      setPendingAttachments([]);
+      setSentAttachments(attachmentsSnapshot);
+      setUserQuery(effectivePrompt);
+      setResponseText('');
+      setResponseCard(undefined);
+      setIsGenerating(true);
+
+      void streamAssistantChatReply({
+        prompt: effectivePrompt,
+        attachments: attachmentsSnapshot,
+        existingChatId: chatIdRef.current,
         signal: controller.signal,
-        onUpdate: (text, isFinal) => {
+        onChatId: (nextId) => {
+          chatIdRef.current = nextId;
+        },
+        onTxProposal: (proposal) => {
+          if (abortControllerRef.current === controller) {
+            setPendingTxProposal(proposal);
+            setApprovalError(null);
+          }
+        },
+        onUpdate: (text, _isFinal, card) => {
           if (abortControllerRef.current !== controller) {
             return;
           }
 
-          void VoiceAssistantService.updateAssistantResponse(text, isFinal);
+          setResponseText(text);
+
+          if (card !== undefined) {
+            setResponseCard(card);
+          }
         },
-      });
-    } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-        await VoiceAssistantService.setAssistantThinking(false);
+      })
+        .catch((cause) => {
+          if (abortControllerRef.current === controller) {
+            console.warn('[useAssistantOverlay] Chat stream failed:', cause);
+            setResponseText('Could not reach Otaku AI. Please check your connection and try again.');
+          }
+        })
+        .finally(() => {
+          if (abortControllerRef.current === controller) {
+            abortControllerRef.current = null;
+            setIsGenerating(false);
+          }
+        });
+    },
+    [markAssistantChatCompleted],
+  );
+
+  /** Handles a query from the NATIVE system overlay: streams real AI reply & saves to chat history. */
+  const runNativeQuery = useCallback(
+    async (payload: AssistantQueryPayload) => {
+      markAssistantChatCompleted();
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      await VoiceAssistantService.setAssistantThinking(true);
+
+      try {
+        await streamAssistantChatReply({
+          prompt: payload.query,
+          attachments: payload.attachments,
+          existingChatId: chatIdRef.current,
+          signal: controller.signal,
+          onChatId: (nextId) => {
+            chatIdRef.current = nextId;
+          },
+          onTxProposal: (proposal) => {
+            if (abortControllerRef.current === controller) {
+              setPendingTxProposal(proposal);
+              setApprovalError(null);
+              void VoiceAssistantService.showNativeTxProposal(proposal.advisoryTitle ?? null);
+            }
+          },
+          onUpdate: (text, isFinal, card) => {
+            if (abortControllerRef.current !== controller) {
+              return;
+            }
+
+            const cardJson =
+              card !== undefined && card.type !== 'conversation' ? JSON.stringify(card) : null;
+
+            void VoiceAssistantService.updateAssistantResponse(text, isFinal, cardJson);
+          },
+        });
+      } catch (cause) {
+        console.warn('[useAssistantOverlay] Native query failed:', cause);
+        void VoiceAssistantService.updateAssistantResponse(
+          'Could not reach Otaku AI right now. Please try again.',
+          true,
+        );
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+          await VoiceAssistantService.setAssistantThinking(false);
+        }
       }
-    }
-  }, [markAssistantChatCompleted]);
+    },
+    [markAssistantChatCompleted],
+  );
 
   const openAssistant = useCallback(
     (initialPrompt?: string) => {
       setIsOpen(true);
       setIsMinimized(false);
-      setIsListening(false);
 
       if (initialPrompt !== undefined && initialPrompt.trim().length > 0) {
         submitPrompt(initialPrompt);
@@ -189,7 +737,77 @@ export function useAssistantOverlay() {
 
   useEffect(() => {
     const unsubscribe = VoiceAssistantService.subscribe((event: AssistantEventPayload) => {
-      openAssistant(event.initialPrompt);
+      if (event.triggerSource === 'native_voice_mode') {
+        isNativeVoiceRef.current = true;
+        nativeVoiceStatusRef.current = 'connecting';
+        nativeVoiceTranscriptRef.current = '';
+        nativeVoiceToolRef.current = null;
+        nativeVoiceErrorRef.current = null;
+        nativeVoiceCardJsonRef.current = null;
+        pushNativeVoiceState(0.35);
+        void startVoiceMode();
+
+        return;
+      }
+
+      if (event.triggerSource === 'native_voice_stop') {
+        isNativeVoiceRef.current = false;
+        nativeVoiceStatusRef.current = 'idle';
+        nativeVoiceCardJsonRef.current = null;
+        teardownVoiceSession();
+
+        return;
+      }
+
+      if (event.triggerSource === 'native_voice_mute') {
+        setIsSpeakerMuted(true);
+        void VoiceAssistantService.setVoiceMuted(true);
+
+        return;
+      }
+
+      if (event.triggerSource === 'native_voice_unmute') {
+        setIsSpeakerMuted(false);
+        void VoiceAssistantService.setVoiceMuted(false);
+
+        return;
+      }
+
+      if (event.triggerSource === 'native_review_tx') {
+        isNativeVoiceRef.current = false;
+        autoReviewTxRef.current = true;
+        setIsOpen(true);
+        setIsMinimized(false);
+
+        return;
+      }
+
+      if (event.triggerSource === 'native_open_route') {
+        isNativeVoiceRef.current = false;
+        teardownVoiceSession();
+        setIsOpen(false);
+        const routeSpec = (event.initialPrompt ?? '').trim();
+
+        if (routeSpec === 'portfolio') {
+          router.push('/(app)/(tabs)/portfolio');
+        } else if (routeSpec.startsWith('token:')) {
+          const mint = routeSpec.slice('token:'.length).trim();
+
+          if (SAFE_BASE58_MINT_RE.test(mint)) {
+            router.push(`/(app)/token/${mint}`);
+          }
+        }
+
+        return;
+      }
+
+      if (event.triggerSource === 'in_app' || event.triggerSource === 'voice_mode') {
+        openAssistant(event.initialPrompt);
+
+        if (event.triggerSource === 'voice_mode') {
+          void startVoiceMode();
+        }
+      }
     });
 
     const unsubscribeQuery = VoiceAssistantService.subscribeToQuery((payload) => {
@@ -197,6 +815,8 @@ export function useAssistantOverlay() {
     });
 
     const unsubscribeCancel = VoiceAssistantService.subscribeToCancel(() => {
+      isNativeVoiceRef.current = false;
+      teardownVoiceSession();
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
       void VoiceAssistantService.setAssistantThinking(false);
@@ -206,26 +826,125 @@ export function useAssistantOverlay() {
       unsubscribe();
       unsubscribeQuery();
       unsubscribeCancel();
+      teardownVoiceSession();
     };
-  }, [openAssistant, runNativeQuery]);
+  }, [openAssistant, pushNativeVoiceState, runNativeQuery, startVoiceMode, teardownVoiceSession]);
+
+  const reviewPendingProposal = useCallback(async () => {
+    if (pendingTxProposal === null || isPreparingApproval) {
+      return;
+    }
+
+    const activeAddress = walletAccountService.getActiveAddress();
+
+    if (!activeAddress) {
+      setApprovalError('No active wallet account found.');
+
+      return;
+    }
+
+    setIsPreparingApproval(true);
+    setApprovalError(null);
+
+    try {
+      const summary = await signingEnclave.prepareAssistantApproval(
+        pendingTxProposal.transactionBase64,
+        activeAddress,
+      );
+
+      setApprovalSummary(summary);
+    } catch (cause: unknown) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : 'Transaction failed local security verification.';
+
+      setApprovalError(msg);
+      setResponseText(`Blocked by security firewall: ${msg}`);
+    } finally {
+      setIsPreparingApproval(false);
+    }
+  }, [pendingTxProposal, isPreparingApproval]);
+
+  useEffect(() => {
+    if (autoReviewTxRef.current && isOpen && pendingTxProposal !== null && approvalSummary === null && !isPreparingApproval) {
+      autoReviewTxRef.current = false;
+      void reviewPendingProposal();
+    }
+  }, [isOpen, pendingTxProposal, approvalSummary, isPreparingApproval, reviewPendingProposal]);
+
+  const approvePendingTx = useCallback(
+    async (pinOverride?: string) => {
+      if (approvalSummary === null || isApprovingTx) {
+        return;
+      }
+
+      setIsApprovingTx(true);
+      setApprovalError(null);
+
+      try {
+        const result = await signingEnclave.executeApprovedEnvelope({
+          approvalId: approvalSummary.approvalId,
+          expectedDigestHex: approvalSummary.txDigestHex,
+          pinOverride,
+        });
+
+        setApprovalSummary(null);
+        setPendingTxProposal(null);
+        setResponseText(`Transaction confirmed.\nSignature: ${result.signature}`);
+      } catch (cause: unknown) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : 'Transaction approval failed.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsApprovingTx(false);
+      }
+    },
+    [approvalSummary, isApprovingTx],
+  );
+
+  const dismissTxApproval = useCallback(() => {
+    signingEnclave.clearPending();
+    setApprovalSummary(null);
+    setApprovalError(null);
+  }, []);
 
   return {
     isOpen,
     isMinimized,
-    isListening,
+    isVoiceMode,
+    voiceStatus,
+    voiceEnergy,
+    isSpeakerMuted,
+    activeToolLabel,
+    voiceError,
     userQuery,
     responseText,
+    responseCard,
     isGenerating,
     isFirstTimeUser,
     pendingAttachments,
     sentAttachments,
+    pendingTxProposal,
+    approvalSummary,
+    isPreparingApproval,
+    isApprovingTx,
+    approvalError,
     addPendingAttachment,
     removePendingAttachment,
     openAssistant,
     closeAssistant,
     cancelGeneration,
     toggleMinimize,
-    setIsListening,
+    toggleSpeakerMute,
+    startVoiceMode,
+    stopVoiceMode,
     submitPrompt,
+    reviewPendingProposal,
+    approvePendingTx,
+    dismissTxApproval,
   };
 }

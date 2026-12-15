@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 const CANCEL_ICON = require('@/assets/swap-send-screen/Cancel.svg');
 
@@ -12,11 +13,13 @@ interface ReceiveHeaderProps {
 }
 
 export const ReceiveHeader = memo(function ReceiveHeader({ onClose }: ReceiveHeaderProps) {
+  const { t } = useTranslation();
+
   return (
     <View style={styles.container}>
       {/* Receive Title Pill (Figma node 447:2465) */}
       <View style={styles.titlePill}>
-        <AppText style={styles.titleText}>Receive</AppText>
+        <AppText style={styles.titleText}>{t('portfolioUi.receive')}</AppText>
       </View>
 
       {/* Close Button (Figma node 447:2468) */}

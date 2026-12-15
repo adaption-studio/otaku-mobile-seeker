@@ -1,5 +1,7 @@
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
+import { widgetPreferences } from '@/services/widgets/widgetPreferences';
+import type { WidgetMarketSource, WidgetThemePreference } from '@/services/widgets/widgetTypes';
 import {
   CURRENCY_OPTIONS,
   type CurrencyOption,
@@ -98,6 +100,9 @@ export const profileRepository = {
       nonSecretStorage.getBoolean(StorageKeys.settingsCompactMode) ??
       DEFAULT_PROFILE_SETTINGS.compactMode;
 
+    const widgetSource = widgetPreferences.getSource();
+    const widgetTheme = widgetPreferences.getTheme();
+
     return {
       username,
       language,
@@ -112,6 +117,8 @@ export const profileRepository = {
       hideSmallBalances,
       showMarketCap,
       compactMode,
+      widgetSource,
+      widgetTheme,
     };
   },
 
@@ -165,5 +172,13 @@ export const profileRepository = {
 
   setCompactMode(val: boolean): void {
     nonSecretStorage.setBoolean(StorageKeys.settingsCompactMode, val);
+  },
+
+  setWidgetSource(val: WidgetMarketSource): void {
+    widgetPreferences.setSource(val);
+  },
+
+  setWidgetTheme(val: WidgetThemePreference): void {
+    widgetPreferences.setTheme(val);
   },
 };

@@ -1,13 +1,9 @@
-import { memo, useEffect, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import type { DimensionValue, StyleProp, ViewStyle } from 'react-native';
 import { View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
+
+import { SKELETON_BONE_COLOR, useSkeletonPulse } from './useSkeletonPulse';
 
 export type SkeletonLayoutItem = {
   key?: string;
@@ -28,65 +24,17 @@ export interface AppSkeletonProps {
   duration?: number;
 }
 
-type SkeletonBoneProps = {
-  width?: DimensionValue;
-  height?: DimensionValue;
-  borderRadius?: number;
-  style?: StyleProp<ViewStyle>;
-  backgroundColor: string;
-  duration: number;
-};
-
-function SkeletonBone({
-  width = '100%',
-  height = 20,
-  borderRadius = 4,
-  style,
-  backgroundColor,
-  duration,
-}: SkeletonBoneProps) {
-  const opacity = useSharedValue(0.3);
-
-  useEffect(() => {
-    opacity.value = withRepeat(
-      withSequence(
-        withTiming(0.7, { duration }),
-        withTiming(0.3, { duration })
-      ),
-      -1,
-      true
-    );
-  }, [duration, opacity]);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-  }));
-
-  return (
-    <Animated.View
-      style={[
-        {
-          width,
-          height,
-          borderRadius,
-          backgroundColor,
-        },
-        animatedStyle,
-        style,
-      ]}
-    />
-  );
-}
-
-/** Design-system skeleton using the old mobile app's simple Reanimated pulse. */
+/** Design-system skeleton using a smooth UI-thread Reanimated sine pulse. */
 export const AppSkeleton = memo(function AppSkeleton({
   isLoading,
   layout,
   containerStyle,
   children,
-  boneColor = '#555',
-  duration = 1000,
+  boneColor = SKELETON_BONE_COLOR,
+  duration = 1_550,
 }: AppSkeletonProps) {
+  const pulseStyle = useSkeletonPulse(duration);
+
   if (!isLoading) {
     return <>{children}</>;
   }
@@ -94,24 +42,37 @@ export const AppSkeleton = memo(function AppSkeleton({
   if (!layout?.length) {
     return (
       <View style={containerStyle}>
-        <SkeletonBone backgroundColor={boneColor} duration={duration} />
+        <Animated.View
+          style={[
+            {
+              width: '100%',
+              height: 20,
+              borderRadius: 6,
+              backgroundColor: boneColor,
+            },
+            pulseStyle,
+          ]}
+        />
       </View>
     );
   }
 
   return (
-    <View style={containerStyle}>
+    <Animated.View style={[containerStyle, pulseStyle]}>
       {layout.map((item, index) => (
-        <SkeletonBone
+        <View
           key={item.key ?? index}
-          backgroundColor={boneColor}
-          borderRadius={item.borderRadius}
-          duration={duration}
-          height={item.height}
-          style={item.style}
-          width={item.width}
+          style={[
+            {
+              width: item.width ?? '100%',
+              height: item.height ?? 20,
+              borderRadius: item.borderRadius ?? 6,
+              backgroundColor: boneColor,
+            },
+            item.style,
+          ]}
         />
       ))}
-    </View>
+    </Animated.View>
   );
 });

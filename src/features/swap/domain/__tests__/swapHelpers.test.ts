@@ -1,7 +1,29 @@
 import { describe, expect, it } from 'bun:test';
-import { calculateSwapOutput, formatDollarAmount, formatSwapAmount } from '../swapHelpers';
+import {
+  calculateSwapOutput,
+  formatDollarAmount,
+  formatSwapAmount,
+  sanitizeDecimalInput,
+} from '../swapHelpers';
 
 describe('swapHelpers', () => {
+  it('sanitizes decimal input to strict unsigned numbers only', () => {
+    expect(sanitizeDecimalInput('dnfu')).toBe('');
+    expect(sanitizeDecimalInput('')).toBe('');
+    expect(sanitizeDecimalInput('12abc3.45xyz')).toBe('123.45');
+    expect(sanitizeDecimalInput('$1,250.50 SOL')).toBe('1250.50');
+    expect(sanitizeDecimalInput('.')).toBe('0.');
+    expect(sanitizeDecimalInput('.5')).toBe('0.5');
+    expect(sanitizeDecimalInput('0')).toBe('0');
+    expect(sanitizeDecimalInput('00')).toBe('0');
+    expect(sanitizeDecimalInput('05')).toBe('5');
+    expect(sanitizeDecimalInput('00.05')).toBe('0.05');
+    expect(sanitizeDecimalInput('12..34.56')).toBe('12.3456');
+    expect(sanitizeDecimalInput('1.123456789', 6)).toBe('1.123456');
+    expect(sanitizeDecimalInput('42.99', 0)).toBe('42');
+    expect(sanitizeDecimalInput('.99', 0)).toBe('');
+  });
+
   it('calculates output amount after fees correctly', () => {
     // 100 tokens at $1 swapping to tokens at $2 with 0.1% fee
     const out = calculateSwapOutput(100, 1, 2, 0.001);

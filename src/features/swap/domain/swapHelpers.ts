@@ -1,3 +1,44 @@
+const MAX_INTEGER_DIGITS = 12;
+
+/**
+ * Enforces strict unsigned decimal input (`0-9` and at most one `.`).
+ * Strips letters, symbols, spaces, and duplicate decimal points on keystroke or paste.
+ */
+export function sanitizeDecimalInput(raw: string, maxDecimals = 9): string {
+  const cleaned = raw.replace(/[^0-9.]/g, '');
+
+  if (cleaned.length === 0) {
+    return '';
+  }
+
+  const dotIndex = cleaned.indexOf('.');
+  const allowDecimals = maxDecimals > 0;
+
+  if (dotIndex === -1 || !allowDecimals) {
+    const integerRaw = dotIndex === -1 ? cleaned : cleaned.slice(0, dotIndex);
+
+    if (integerRaw.length === 0) {
+      return '';
+    }
+
+    const strippedZeros = integerRaw.replace(/^0+(?=\d)/, '');
+
+    return strippedZeros.slice(0, MAX_INTEGER_DIGITS);
+  }
+
+  const beforeDotRaw = cleaned.slice(0, dotIndex);
+  const afterDotRaw = cleaned.slice(dotIndex + 1).replace(/\./g, '');
+
+  const normalizedInteger =
+    beforeDotRaw.length === 0
+      ? '0'
+      : beforeDotRaw.replace(/^0+(?=\d)/, '').slice(0, MAX_INTEGER_DIGITS);
+
+  const normalizedFraction = afterDotRaw.slice(0, maxDecimals);
+
+  return `${normalizedInteger}.${normalizedFraction}`;
+}
+
 export function calculateSwapOutput(
   inputAmount: number,
   inputPriceUsd: number,

@@ -14,6 +14,7 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { useConnectivity } from '@/features/network/hooks/useConnectivity';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 const internetIssueIcon = require('@/../assets/jail-break/internet-issue.svg');
 
@@ -25,6 +26,7 @@ const internetIssueIcon = require('@/../assets/jail-break/internet-issue.svg');
  */
 export function InternetIssueWarning() {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { isOffline, checkConnectivity } = useConnectivity();
   const [modalVisible, setModalVisible] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
@@ -88,8 +90,8 @@ export function InternetIssueWarning() {
         onRequestClose={closeModal}
       >
         <BlurView
-          intensity={20}
-          tint="dark"
+          intensity={45}
+          tint="default"
           style={StyleSheet.absoluteFill}
           experimentalBlurMethod="dimezisBlurView"
         />
@@ -108,12 +110,11 @@ export function InternetIssueWarning() {
             </View>
 
             <AppText variant="subtitle" style={styles.modalTitle}>
-              Internet issue detected
+              {t('networkUi.title')}
             </AppText>
 
             <AppText variant="body" color="textSecondary" style={styles.modalText}>
-              No internet connection. Please check your network or switch to a
-              stable connection (for example Wi-Fi or VPN) and try again.
+              {t('networkUi.body')}
             </AppText>
 
             <View style={styles.modalActions}>
@@ -124,13 +125,13 @@ export function InternetIssueWarning() {
                 onPress={closeModal}
               >
                 <AppText variant="label" style={styles.cancelButtonText}>
-                  Cancel
+                  {t('common.cancel')}
                 </AppText>
               </Pressable>
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Retry internet connection"
+                accessibilityLabel={t('networkActions.retry')}
                 style={[
                   styles.retryButton,
                   isRetrying && styles.retryButtonDisabled,
@@ -139,7 +140,7 @@ export function InternetIssueWarning() {
                 onPress={handleRetry}
               >
                 <AppText variant="label" style={styles.retryButtonText}>
-                  {isRetrying ? 'Checking...' : 'Retry'}
+                  {isRetrying ? t('networkActions.checking') : t('networkActions.retry')}
                 </AppText>
               </Pressable>
             </View>

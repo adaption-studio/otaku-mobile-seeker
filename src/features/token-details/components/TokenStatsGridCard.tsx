@@ -5,6 +5,7 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import type { TokenStats } from '../domain/tokenTypes';
 
 type TokenStatsGridCardProps = {
@@ -14,6 +15,8 @@ type TokenStatsGridCardProps = {
 export const TokenStatsGridCard = memo(function TokenStatsGridCard({
   stats,
 }: TokenStatsGridCardProps) {
+  const { t } = useTranslation();
+
   return (
     <AppSquircle
       borderRadius={24}
@@ -27,40 +30,40 @@ export const TokenStatsGridCard = memo(function TokenStatsGridCard({
         {/* Row 1 */}
         <View style={styles.row}>
           <View style={styles.cell}>
-            <AppText style={styles.cellText}>Mcap: {stats.mcap}</AppText>
+            <AppText style={styles.cellText}>{t('tokenDetailsUi.mcap')}: {stats.mcap}</AppText>
           </View>
           <View style={styles.cell}>
-            <AppText style={styles.cellText}>Dex: {stats.dex}</AppText>
+            <AppText style={styles.cellText}>{t('tokenDetailsUi.dex')}: {stats.dex}</AppText>
           </View>
         </View>
 
         {/* Row 2 */}
         <View style={styles.row}>
           <View style={styles.cell}>
-            <AppText style={styles.cellText}>Top 10: {stats.top10}</AppText>
+            <AppText style={styles.cellText}>{t('tokenDetailsUi.top10')}: {stats.top10}</AppText>
           </View>
           <View style={styles.cell}>
-            <AppText style={styles.cellText}>Liq: {stats.liq}</AppText>
+            <AppText style={styles.cellText}>{t('tokenDetailsUi.liq')}: {stats.liq}</AppText>
           </View>
         </View>
 
         {/* Row 3 */}
         <View style={styles.row}>
           <View style={styles.cell}>
-            <AppText style={styles.cellText}>Snipper: {stats.snipper}</AppText>
+            <AppText style={styles.cellText}>{t('tokenDetailsUi.snipper')}: {stats.snipper}</AppText>
           </View>
           <View style={styles.cell}>
-            <AppText style={styles.cellText}>Holders: {stats.holders}</AppText>
+            <AppText style={styles.cellText}>{t('tokenDetailsUi.holders')}: {stats.holders}</AppText>
           </View>
         </View>
 
         {/* Row 4 */}
         <View style={styles.row}>
           <View style={styles.cell}>
-            <AppText style={styles.cellText}>Dev: {stats.dev}</AppText>
+            <AppText style={styles.cellText}>{t('tokenDetailsUi.dev')}: {stats.dev}</AppText>
           </View>
           <View style={styles.cell}>
-            <AppText style={styles.cellText}>Risk: {stats.risk}</AppText>
+            <AppText style={styles.cellText}>{t('tokenDetailsUi.risk')}: {stats.risk}</AppText>
           </View>
         </View>
 

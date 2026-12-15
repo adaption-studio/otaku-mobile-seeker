@@ -1,99 +1,92 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
-import { AppSquircle } from '@/design/components/AppSquircle';
-import { useSkeletonPulse } from '@/design/components/useSkeletonPulse';
+import {
+  SKELETON_BONE_COLOR,
+  SKELETON_CARD_BONE_COLOR,
+  SkeletonWaveGroup,
+  useSkeletonClock,
+} from '@/design/components/useSkeletonPulse';
 
 type PredictListSkeletonProps = {
   cards?: number;
 };
 
-const BONE_COLOR = 'rgba(255, 255, 255, 0.10)';
-
-/** Prediction Markets loading skeleton matching the Live carousel + Trending card layout. */
+/** Prediction Markets loading skeleton with static cards and a cascading UI-thread wave rhythm. */
 export const PredictListSkeleton = memo(function PredictListSkeleton({
   cards = 3,
 }: PredictListSkeletonProps) {
-  const pulseStyle = useSkeletonPulse();
+  const clock = useSkeletonClock();
 
   return (
-    <Animated.View style={[styles.container, pulseStyle]}>
+    <View style={styles.container}>
       {/* Live now header */}
-      <View style={styles.liveHeaderRow}>
+      <SkeletonWaveGroup progress={clock} index={0} style={styles.liveHeaderRow}>
         <View style={[styles.bone, styles.liveTitleBone]} />
         <View style={[styles.bone, styles.seeAllBone]} />
-      </View>
+      </SkeletonWaveGroup>
 
       {/* Horizontal live card preview */}
       <View style={styles.liveRow}>
         {[0, 1].map((idx) => (
-          <AppSquircle
-            key={idx}
-            borderRadius={22}
-            borderSmoothing={1}
-            backgroundColor="#222222"
-            style={styles.liveCard}
-          >
-            <View style={styles.liveTop}>
-              <View style={[styles.bone, styles.circle34]} />
-              <View style={[styles.bone, styles.liveBadgeBone]} />
-            </View>
-            <View style={styles.titleStack}>
-              <View style={[styles.bone, styles.lineLong]} />
-              <View style={[styles.bone, styles.lineShort]} />
-            </View>
-            <View style={[styles.bone, styles.sparkBone]} />
-            <View style={styles.pillRow}>
-              <View style={[styles.bone, styles.livePillBone]} />
-              <View style={[styles.bone, styles.livePillBone]} />
-            </View>
-          </AppSquircle>
+          <View key={idx} style={styles.liveCard}>
+            <SkeletonWaveGroup progress={clock} index={idx + 1} style={styles.liveCardInner}>
+              <View style={styles.liveTop}>
+                <View style={[styles.cardBone, styles.circle34]} />
+                <View style={[styles.cardBone, styles.liveBadgeBone]} />
+              </View>
+              <View style={styles.titleStack}>
+                <View style={[styles.cardBone, styles.lineLong]} />
+                <View style={[styles.cardBone, styles.lineShort]} />
+              </View>
+              <View style={[styles.cardBone, styles.sparkBone]} />
+              <View style={styles.pillRow}>
+                <View style={[styles.cardBone, styles.livePillBone]} />
+                <View style={[styles.cardBone, styles.livePillBone]} />
+              </View>
+            </SkeletonWaveGroup>
+          </View>
         ))}
       </View>
 
       {/* Trending header */}
-      <View style={styles.trendingHeaderRow}>
+      <SkeletonWaveGroup progress={clock} index={2} style={styles.trendingHeaderRow}>
         <View style={[styles.bone, styles.trendingTitleBone]} />
-      </View>
+      </SkeletonWaveGroup>
 
       {/* Vertical Trending cards */}
       <View style={styles.trendingList}>
         {Array.from({ length: cards }).map((_, index) => (
-          <AppSquircle
-            key={index}
-            borderRadius={20}
-            borderSmoothing={1}
-            backgroundColor="#222222"
-            style={styles.trendingCard}
-          >
-            <View style={styles.cardHeader}>
-              <View style={[styles.bone, styles.avatar40]} />
-              <View style={styles.cardHeaderLines}>
-                <View style={[styles.bone, styles.lineWide]} />
-                <View style={[styles.bone, styles.lineMedium]} />
-              </View>
-            </View>
-
-            {[0, 1].map((row) => (
-              <View key={row} style={styles.outcomeRow}>
-                <View style={[styles.bone, styles.outcomeLabelBone]} />
-                <View style={[styles.bone, styles.probBone]} />
-                <View style={styles.votePair}>
-                  <View style={[styles.bone, styles.votePillBone]} />
-                  <View style={[styles.bone, styles.votePillBone]} />
+          <View key={index} style={styles.trendingCard}>
+            <SkeletonWaveGroup progress={clock} index={index + 3} style={styles.trendingCardInner}>
+              <View style={styles.cardHeader}>
+                <View style={[styles.cardBone, styles.avatar40]} />
+                <View style={styles.cardHeaderLines}>
+                  <View style={[styles.cardBone, styles.lineWide]} />
+                  <View style={[styles.cardBone, styles.lineMedium]} />
                 </View>
               </View>
-            ))}
 
-            <View style={styles.footerRow}>
-              <View style={[styles.bone, styles.footerLeftBone]} />
-              <View style={[styles.bone, styles.footerRightBone]} />
-            </View>
-          </AppSquircle>
+              {[0, 1].map((row) => (
+                <View key={row} style={styles.outcomeRow}>
+                  <View style={[styles.cardBone, styles.outcomeLabelBone]} />
+                  <View style={[styles.cardBone, styles.probBone]} />
+                  <View style={styles.votePair}>
+                    <View style={[styles.cardBone, styles.votePillBone]} />
+                    <View style={[styles.cardBone, styles.votePillBone]} />
+                  </View>
+                </View>
+              ))}
+
+              <View style={styles.footerRow}>
+                <View style={[styles.cardBone, styles.footerLeftBone]} />
+                <View style={[styles.cardBone, styles.footerRightBone]} />
+              </View>
+            </SkeletonWaveGroup>
+          </View>
         ))}
       </View>
-    </Animated.View>
+    </View>
   );
 });
 
@@ -102,7 +95,10 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   bone: {
-    backgroundColor: BONE_COLOR,
+    backgroundColor: SKELETON_BONE_COLOR,
+  },
+  cardBone: {
+    backgroundColor: SKELETON_CARD_BONE_COLOR,
   },
   liveHeaderRow: {
     flexDirection: 'row',
@@ -131,6 +127,12 @@ const styles = StyleSheet.create({
   liveCard: {
     width: 290,
     padding: 16,
+    borderRadius: 22,
+    backgroundColor: '#202020',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  liveCardInner: {
     gap: 12,
   },
   liveTop: {
@@ -190,6 +192,12 @@ const styles = StyleSheet.create({
   },
   trendingCard: {
     padding: 16,
+    borderRadius: 20,
+    backgroundColor: '#202020',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  trendingCardInner: {
     gap: 14,
   },
   cardHeader: {

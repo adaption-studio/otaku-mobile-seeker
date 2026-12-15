@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 type AgentActionButtonsProps = {
   onFund: () => void;
@@ -16,6 +17,8 @@ export const AgentActionButtons = memo(function AgentActionButtons({
   onWithdraw,
   onDelete,
 }: AgentActionButtonsProps) {
+  const { t } = useTranslation();
+
   return (
     <View style={styles.container}>
       {/* Fund Button (Figma node 447:2584) */}
@@ -26,7 +29,9 @@ export const AgentActionButtons = memo(function AgentActionButtons({
         style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
       >
         <Ionicons name="arrow-down" size={18} color="#FFFFFF" />
-        <AppText style={styles.buttonText}>Fund</AppText>
+        <AppText style={styles.buttonText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+          {t('agentHeader.fund')}
+        </AppText>
       </Pressable>
 
       {/* Withdraw Button (Figma node 447:2590) */}
@@ -37,7 +42,9 @@ export const AgentActionButtons = memo(function AgentActionButtons({
         style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
       >
         <Ionicons name="arrow-up" size={18} color="#FFFFFF" />
-        <AppText style={styles.buttonText}>Withdraw</AppText>
+        <AppText style={styles.buttonText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+          {t('agentHeader.withdraw')}
+        </AppText>
       </Pressable>
 
       {/* Delete Agent Button (Figma node 447:2596) */}

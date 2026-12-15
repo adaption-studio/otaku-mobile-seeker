@@ -6,6 +6,7 @@ import { SquircleView } from 'expo-squircle-view';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 const RECEIVE_ICON = require('@/assets/home-screen/recieve.svg');
 
@@ -24,6 +25,8 @@ export const PortfolioActions = memo(function PortfolioActions({
   onSend,
   onSwap,
 }: PortfolioActionsProps) {
+  const { t } = useTranslation();
+
   return (
     <View style={styles.container}>
       {/* Receive Button (Figma node 446:1660) */}
@@ -41,7 +44,14 @@ export const PortfolioActions = memo(function PortfolioActions({
             style={styles.icon}
             contentFit="contain"
           />
-          <AppText style={styles.buttonLabel}>Receive</AppText>
+          <AppText
+            style={styles.buttonLabel}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+          >
+            {t('portfolioUi.receive')}
+          </AppText>
         </SquircleView>
       </Pressable>
 
@@ -60,7 +70,14 @@ export const PortfolioActions = memo(function PortfolioActions({
             style={styles.icon}
             contentFit="contain"
           />
-          <AppText style={styles.buttonLabel}>Send</AppText>
+          <AppText
+            style={styles.buttonLabel}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+          >
+            {t('portfolioUi.send')}
+          </AppText>
         </SquircleView>
       </Pressable>
 

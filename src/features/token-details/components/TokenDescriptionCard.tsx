@@ -1,10 +1,14 @@
-import { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { memo, useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+
+const COLLAPSED_LINE_LIMIT = 3;
+
+const TRUNCATE_CHAR_THRESHOLD = 135;
 
 type TokenDescriptionCardProps = {
   description: string;
@@ -13,12 +17,16 @@ type TokenDescriptionCardProps = {
 export const TokenDescriptionCard = memo(function TokenDescriptionCard({
   description,
 }: TokenDescriptionCardProps) {
-  const hasMultipleLines = description.includes('\n');
-  const title = hasMultipleLines ? description.split('\n')[0] : 'Description';
+  const [expanded, setExpanded] = useState(false);
 
-  const body = hasMultipleLines
-    ? description.split('\n').slice(1).join('\n')
-    : description;
+  useEffect(() => {
+    setExpanded(false);
+  }, [description]);
+
+  const trimmed = description.trim();
+  const hasExplicitHeading = /^description\s*\n/iu.test(trimmed);
+  const body = hasExplicitHeading ? trimmed.replace(/^description\s*\n+/iu, '').trim() : trimmed;
+  const shouldTruncate = body.length > TRUNCATE_CHAR_THRESHOLD || body.includes('\n');
 
   return (
     <AppSquircle
@@ -30,8 +38,24 @@ export const TokenDescriptionCard = memo(function TokenDescriptionCard({
       style={styles.card}
     >
       <View style={styles.content}>
-        <AppText style={styles.title}>{title}</AppText>
-        <AppText style={styles.body}>{body}</AppText>
+        <AppText style={styles.title}>Description</AppText>
+        <AppText
+          style={styles.body}
+          numberOfLines={!expanded && shouldTruncate ? COLLAPSED_LINE_LIMIT : undefined}
+        >
+          {body}
+        </AppText>
+        {shouldTruncate ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? 'See less description' : 'See more description'}
+            onPress={() => setExpanded((prev) => !prev)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.toggleButton, pressed && styles.togglePressed]}
+          >
+            <AppText style={styles.toggleText}>{expanded ? 'See less' : 'See more'}</AppText>
+          </Pressable>
+        ) : null}
       </View>
     </AppSquircle>
   );
@@ -49,7 +73,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 24,
     paddingVertical: 20,
-    gap: 4,
+    gap: 6,
   },
   title: {
     fontFamily: Fonts.displayMedium,
@@ -62,5 +86,18 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 21,
     color: 'rgba(255, 255, 255, 0.85)',
+  },
+  toggleButton: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+  },
+  togglePressed: {
+    opacity: 0.7,
+  },
+  toggleText: {
+    fontFamily: Fonts.displayMedium,
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: palette.white,
   },
 });

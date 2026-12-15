@@ -6,9 +6,10 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { useCurrency } from '@/shared/hooks/useCurrency';
 import type { DiscoverToken } from '../domain/discoverTypes';
 import {
-  formatMarketCap,
+  formatMarketCap as formatUsdMarketCap,
   formatPercentChange,
   formatPriceUsd,
 } from '../domain/formatters';
@@ -24,13 +25,16 @@ export const DiscoverTokenListItem = memo(function DiscoverTokenListItem({
   rank,
   onPress,
 }: DiscoverTokenListItemProps) {
+  const { currency, formatAmount, formatMarketCap } = useCurrency();
   const isPositive = token.priceChangePercent >= 0;
   const changeColor = isPositive ? '#27C840' : '#FF4B4B';
+  const priceDisplay = currency === 'USD' ? formatPriceUsd(token.priceUsd) : formatAmount(token.priceUsd);
+  const marketCapDisplay = currency === 'USD' ? formatUsdMarketCap(token.marketCap) : formatMarketCap(token.marketCap);
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${token.name} ${token.ticker} price ${formatPriceUsd(token.priceUsd)}`}
+      accessibilityLabel={`${token.name} ${token.ticker} price ${priceDisplay}`}
       onPress={() => onPress?.(token)}
       style={({ pressed }) => [styles.container, pressed && styles.pressed]}
     >
@@ -73,12 +77,12 @@ export const DiscoverTokenListItem = memo(function DiscoverTokenListItem({
 
       <View style={styles.rightColumn}>
         <AppText style={styles.priceText} numberOfLines={1}>
-          {formatPriceUsd(token.priceUsd)}
+          {priceDisplay}
         </AppText>
 
         <View style={styles.mcapRow}>
           <AppText style={styles.mcapLabel}>MCAP</AppText>
-          <AppText style={styles.mcapValue}>{formatMarketCap(token.marketCap)}</AppText>
+          <AppText style={styles.mcapValue}>{marketCapDisplay}</AppText>
         </View>
       </View>
     </Pressable>

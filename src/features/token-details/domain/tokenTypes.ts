@@ -36,6 +36,7 @@ export type TokenDetails = {
   name: string;
   ticker: string;
   icon: ImageProps['source'];
+  iconUrl?: string;
   priceUsd: number;
   changePercent: number;
   changeAmountUsd: number;

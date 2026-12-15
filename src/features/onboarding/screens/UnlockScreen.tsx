@@ -10,8 +10,8 @@ import { Fonts } from '@/design/foundations/fonts';
 import { Spacing } from '@/design/foundations/spacing';
 import { useSecureScreen } from '@/shared/hooks/useSecureScreen';
 import { LockResetDialog } from '../components/LockResetDialog';
-import { OnboardingCopy } from '../domain/onboardingCopy';
 import { useAppReset } from '../hooks/useAppReset';
+import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
 import { useUnlock } from '../hooks/useUnlock';
 
 function getInitials(name: string): string {
@@ -32,6 +32,8 @@ type UnlockScreenProps = {
 export function UnlockScreen({ onUnlocked, displayName }: UnlockScreenProps) {
   useSecureScreen(true);
 
+  const copy = useOnboardingCopy();
+
   const { biometricAvailable, pin, appendDigit, removeDigit, unlock, error } =
     useUnlock(onUnlocked);
 
@@ -39,8 +41,8 @@ export function UnlockScreen({ onUnlocked, displayName }: UnlockScreenProps) {
   const [showReset, setShowReset] = useState(false);
 
   const greeting = displayName
-    ? `${OnboardingCopy.unlock.welcomeBack} ${displayName}`
-    : OnboardingCopy.unlock.welcomeBack;
+    ? `${copy.unlock.welcomeBack} ${displayName}`
+    : copy.unlock.welcomeBack;
 
   const initials = displayName ? getInitials(displayName) : '';
 
@@ -57,7 +59,7 @@ export function UnlockScreen({ onUnlocked, displayName }: UnlockScreenProps) {
           </View>
 
           <Text style={styles.title}>{greeting}</Text>
-          <Text style={styles.subtitle}>{OnboardingCopy.unlock.subtitle}</Text>
+          <Text style={styles.subtitle}>{copy.unlock.subtitle}</Text>
 
           <View style={styles.pin}>
             <AppPinInput value={pin} error={error} />
@@ -71,7 +73,7 @@ export function UnlockScreen({ onUnlocked, displayName }: UnlockScreenProps) {
         />
 
         <Pressable style={styles.forgot} onPress={() => setShowReset(true)}>
-          <Text style={styles.forgotText}>{OnboardingCopy.unlock.forgotPin}</Text>
+          <Text style={styles.forgotText}>{copy.unlock.forgotPin}</Text>
         </Pressable>
       </View>
 

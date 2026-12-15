@@ -14,12 +14,17 @@ import { useSession } from '@/features/auth';
 import { WalletConnectCoordinator } from '@/features/dapp';
 import { InternetIssueWarning } from '@/features/network';
 import { AppLockGate } from '@/features/onboarding/components/AppLockGate';
+import { onboardingRepository } from '@/features/onboarding/data/onboardingRepository';
 import { useOnboardingCompleted } from '@/features/onboarding/hooks/useOnboardingCompleted';
+import { refreshSessionWithQueue } from '@/services/auth/sessionRefresh';
+import { sessionStore } from '@/services/auth/sessionStore';
 import { configureNotificationHandler } from '@/services/notifications/expoNotifications';
 import { startOfflineQueueRunner } from '@/services/queue/offlineQueueRunner';
 import { NotificationProvider } from '@/shared/providers/NotificationProvider';
+import { PreferencesProvider } from '@/shared/providers/PreferencesProvider';
 import { PushNotificationsProvider } from '@/shared/providers/PushNotificationsProvider';
 import { WalletRealtimeProvider } from '@/shared/providers/WalletRealtimeProvider';
+import { WidgetSyncProvider } from '@/shared/providers/WidgetSyncProvider';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -30,13 +35,33 @@ export default function RootLayout() {
   const { isAuthenticated, isReady, signIn } = useSession();
   const sessionAttemptedRef = useRef(false);
   const [appReady, setAppReady] = useState(false);
+  const [isUnlocked, setIsUnlocked] = useState(() => !onboardingRepository.isLockEnabled());
+
+  const handleVaultUnlocked = useCallback(() => {
+    sessionAttemptedRef.current = false;
+    setIsUnlocked(true);
+  }, []);
 
   useEffect(() => {
-    // Register/sign-in the wallet with the backend once onboarded. The backend
-    // mints the user's username/display profile, which the home header reads.
-    // Wait for the persisted session to load first, so a returning user with a
-    // valid session is NOT re-registered (and the cached profile is reused).
-    if (!isReady || !isOnboarded || isAuthenticated || sessionAttemptedRef.current) {
+    // Wait until SecureStore session is loaded, onboarding is complete, and the
+    // wallet vault is unlocked (so Ed25519 challenge signing is possible).
+    if (!isReady || !isOnboarded || !isUnlocked) {
+      return;
+    }
+
+    if (isAuthenticated) {
+      // Returning user with a persisted session whose access token expired while
+      // the app was closed: proactively rotate via refresh token (or SIWS fallback).
+      if (sessionStore.isAccessTokenExpired()) {
+        void refreshSessionWithQueue().catch((cause: unknown) => {
+          console.warn('[RootLayout] Proactive session refresh failed:', cause);
+        });
+      }
+
+      return;
+    }
+
+    if (sessionAttemptedRef.current) {
       return;
     }
 
@@ -48,7 +73,7 @@ export default function RootLayout() {
       sessionAttemptedRef.current = false;
       console.warn('[RootLayout] Failed to establish wallet session:', cause);
     });
-  }, [isReady, isOnboarded, isAuthenticated, signIn]);
+  }, [isReady, isOnboarded, isUnlocked, isAuthenticated, signIn]);
 
   useEffect(() => {
     // Safety fallback: ensure splash always dismisses within 1.5s max if onLayout didn't trigger
@@ -75,32 +100,36 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <ThemeProvider value={DarkTheme}>
         <NotificationProvider>
-          <BrandSplashOverlay isReady={appReady} />
-          <AssistantOverlay />
-          <InternetIssueWarning />
-          {/* System bars unconditionally light (white text/icons) on dark #1A1A1A background */}
-          <StatusBar style="light" />
-          <NavigationBar style="light" />
-          <PushNotificationsProvider>
-            <WalletRealtimeProvider>
-              <WalletConnectCoordinator isOnboarded={isOnboarded} />
-              <AppLockGate onReady={handleAppReady}>
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                    contentStyle: { backgroundColor: palette.ink },
-                  }}
-                >
-                  <Stack.Protected guard={!isOnboarded}>
-                    <Stack.Screen name="(auth)" />
-                  </Stack.Protected>
-                  <Stack.Protected guard={isOnboarded}>
-                    <Stack.Screen name="(app)" />
-                  </Stack.Protected>
-                </Stack>
-              </AppLockGate>
-            </WalletRealtimeProvider>
-          </PushNotificationsProvider>
+          <PreferencesProvider isAuthenticated={isAuthenticated} isOnboarded={isOnboarded}>
+            <BrandSplashOverlay isReady={appReady} />
+            <AssistantOverlay />
+            <InternetIssueWarning />
+            {/* System bars unconditionally light (white text/icons) on dark #1A1A1A background */}
+            <StatusBar style="light" />
+            <NavigationBar style="light" />
+            <PushNotificationsProvider>
+              <WalletRealtimeProvider>
+                <WidgetSyncProvider isAuthenticated={isAuthenticated} isOnboarded={isOnboarded}>
+                  <WalletConnectCoordinator isOnboarded={isOnboarded} />
+                  <AppLockGate onReady={handleAppReady} onUnlocked={handleVaultUnlocked}>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: palette.ink },
+                      }}
+                    >
+                      <Stack.Protected guard={!isOnboarded}>
+                        <Stack.Screen name="(auth)" />
+                      </Stack.Protected>
+                      <Stack.Protected guard={isOnboarded}>
+                        <Stack.Screen name="(app)" />
+                      </Stack.Protected>
+                    </Stack>
+                  </AppLockGate>
+                </WidgetSyncProvider>
+              </WalletRealtimeProvider>
+            </PushNotificationsProvider>
+          </PreferencesProvider>
         </NotificationProvider>
       </ThemeProvider>
     </GestureHandlerRootView>

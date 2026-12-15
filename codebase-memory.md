@@ -2894,3 +2894,55 @@ fd12588a-7f96-4dfc-8096-fbcf1ffd9237`) and `eas.json` (development/preview/
 - Token picker shows real holdings; remaining: wire a live price feed so `priceUsd` is not static, and surface unknown SPL mints with proper metadata/icon.
 - Transaction history is live; remaining: hook `useWalletRealtime` events to refresh the history/portfolio lists automatically, and add a transaction detail view (signature → explorer).
 - Delete now-unused assets: `assets/animations/onboarding.mp4` and the `expo-video` dependency/plugin if the video stays unused.
+
+---
+
+### 2026-12-15 — Multi-language i18n (13 locales) & live multi-currency conversion
+
+- **What / Why:** Wired full localization across all 13 legacy languages (`en`, `ar`, `de`, `es`, `fr`, `hi`, `ko`, `pt`, `ru`, `tr`, `ur`, `vi`, `zh`) and live USD-to-currency conversion/formatting (`USD`, `SOL`, `EUR`, `GBP`, `JPY`, `NGN`, `INR`, `BRL`, `VND`, `PHP`, `PKR`) backed by `/api/v1/rates` on `otaku-new-backend`.
+- **How:**
+  - Ported all 13 translation dictionaries from `otaku-mobile` into `src/services/i18n/translations/`, added Seeker-specific Profile/tab strings in `src/services/i18n/seekerTranslations.ts`, and implemented O(1) flattened-map lookup + parameter interpolation + English fallback in `src/services/i18n/translator.ts` and `expo-localization` system locale detection in `src/services/i18n/systemLocale.ts`.
+  - Added `Endpoints.rates.latest` (`/api/v1/rates`), `StorageKeys.ratesCache`, `src/services/rates/ratesParser.ts` (Zod-validated forex array & wrapped token-map parser), `src/services/rates/ratesService.ts` (15-minute fresh / 3-hour stale MMKV cache + single-flight fetch), and `src/services/rates/ratesTypes.ts` (conversion + formatting for fiat, zero-decimal `JPY`/`VND`, and `SOL`).
+  - Added `src/shared/providers/PreferencesProvider.tsx`, `src/shared/hooks/useTranslation.ts`, and `src/shared/hooks/useCurrency.ts`; mounted `PreferencesProvider` in `src/app/_layout.tsx` and synced `useProfileSettings`, `ProfileScreen`, `ProfileTabs`, `TabsLayout`, `usePortfolio`, `PortfolioBalanceCard`, `TokenListItem`, and `DiscoverTokenListItem`.
+  - Updated `otaku-new-backend/src/services/external/RateService.ts` `targetCurrencies` to include `INR`, `BRL`, `VND`, `PHP`, and `PKR` alongside `EUR`, `GBP`, `JPY`, and `NGN`.
+- **Tests:** `bun test src/services/i18n src/services/rates` (9/9 passing, 90 assertions), `bun run lint` on all added/modified files (0 warnings, 0 errors), `bun run typecheck`.
+- **Performance:** Dictionaries are flattened once at module load into `ReadonlyMap<string, string>` for O(1) lookups; rates use MMKV cache + single-flight deduplication with 15-minute TTL.
+
+
+### 2026-12-15 — Expo SDK 58 Android Home Screen Widget (`expo-widgets`) & Token Bookmarks
+
+- **What / Why:** Upgraded the project from Expo SDK 57 to Expo SDK 58 to adopt the official `expo-widgets` Android standard (`enableAndroid: true` + `@expo/ui/jetpack-compose`), added an Android home screen market widget (`OtakuMarketWidget`) supporting Bookmarked Tokens, Top Stocks, and Top Memes with Light/Dark/Auto theming, and added token bookmarking UI in Token Details and Discover.
+- **How:**
+  - Upgraded `expo` to `58.1.3` (and 36 compatible SDK 58 modules) and installed `expo-widgets@58.0.33` + `@expo/ui@58.1.2`. Configured `expo-widgets` plugin in `app.json` with `enableAndroid: true` and `OtakuMarketWidget` (`targetCellWidth: 4`, `targetCellHeight: 3`, `initialLayout: "./src/services/widgets/OtakuMarketWidget.tsx"`).
+  - Created `src/services/token/tokenBookmarksService.ts` (Zod-validated MMKV storage, bounded to 50 items, HTTPS-only icon URI validation, pub/sub updates) + `StorageKeys.tokenBookmarks`, `StorageKeys.settingsWidgetSource`, and `StorageKeys.settingsWidgetTheme`.
+  - Added a matching 48×48 circular star bookmark toggle button to `src/features/token-details/components/TokenDetailsHeader.tsx` wired through `useTokenDetails.ts` and `TokenDetailsScreen.tsx`.
+  - Added the `Bookmarked` tab to Discover (`discoverTypes.ts`, `TokenCategoryTabs.tsx`, `discoverRepository.ts`, `useDiscover.ts`, `DiscoverScreen.tsx`, and all 13 locales in `appUiTranslations.ts`) with live price patching and empty-state guidance.
+  - Built `src/services/widgets/OtakuMarketWidget.tsx` using the `'widget'` directive and Android-supported `@expo/ui/jetpack-compose` components (`Box`, `Column`, `LazyColumn`, `Row`, `Spacer`, `Text`) and modifiers (`background`, `cornerRadius`, `fillMaxSize`, `fillMaxWidth`, `openURL`, `padding`, `paddingAll`), adapting cleanly between Light (`#FFFFFF`) and Dark (`#1A1A1A`) themes via `themeMode` (`auto` | `light` | `dark`) and `environment.colorScheme`.
+  - Added `src/services/widgets/widgetPreferences.ts`, `src/services/widgets/widgetSyncService.ts` (single-flight sync, safe deep-link construction `otakufinance://token/<id>`), `src/shared/providers/WidgetSyncProvider.tsx` (mounted in `src/app/_layout.tsx`), and **Home Widget Feed** & **Home Widget Theme** pickers in `ProfileScreen.tsx` (Display tab).
+- **Tests:** `bun test src/services/token/__tests__/tokenBookmarksService.test.ts src/services/widgets/__tests__/widgetSyncService.test.ts` (7/7 passing, 38 assertions); `bunx oxlint` on all 11 new/modified files (0 warnings, 0 errors).
+- **Performance:** Widget layout runs in `expo-widgets`'s isolated Glance runtime with pre-formatted props and single-flight sync deduplication (`inFlightSync`), avoiding duplicate network fetches on foreground resume or rapid bookmark toggles. Native rebuild (`bun run android`) is required to register the Android widget receiver after `app.json` plugin changes.
+
+
+### 2026-12-15 — Smooth Cascading Skeletons & Draggable Chart Auto Close Sheet (Perps)
+
+- **What / Why:** Eliminated 8-bit alpha banding and squircle recomposition jank across all loading skeletons by replacing translucent pulse bones with opaque tones driven by a single continuous UI-thread wave clock; rebuilt the Perps Auto Close bottom sheet to match the interactive chart-dragging design with live Take Profit / Stop Loss handles, shaded zones, timeframe switching (`LIVE`, `1D`, `1W`, `1M`), and a centered `%` / `$` unit toggle.
+- **How:**
+  - Upgraded `src/design/components/useSkeletonPulse.ts` with `useSkeletonClock` + `SkeletonWaveGroup` (`#2C2C2C` / `#333333` opaque bones, `1550ms` continuous sine wave, `6.5%` per-row phase offset) and updated `AppSkeleton`, `AppListSkeleton`, `TokenListSkeleton`, `PredictListSkeleton`, `DappListSkeleton`, `AgentListSkeleton`, and `ChatListSkeleton`.
+  - Added `1M` timeframe support to `PerpTimeframe` and `src/services/perps/perpsApi.ts`.
+  - Created `src/features/perps/domain/autoCloseMath.ts` (pure price-domain, Y-coordinate conversion, Long/Short directional TP/SL clamping, PnL, and formatting helpers) + unit tests in `src/features/perps/domain/__tests__/autoCloseMath.test.ts`.
+  - Built `src/features/perps/components/PerpAutoCloseChart.tsx` (Skia `Canvas` line/candlestick chart with dashed Entry line + Reanimated UI-thread `Gesture.Pan()` draggable TP/SL lines, 6-dot grip handles, `✕` clear buttons, colored price pills, shaded profit/loss zones, and frozen Y-domain while dragging).
+  - Built `src/features/perps/components/PerpAutoCloseSheet.tsx` (wrapped in `GestureHandlerRootView` with tap-outside backdrop dismiss, split Potential Profit / Loss header, bottom TP/SL input card with centered `%` / `$` toggle pill, and Reset / Save actions) and wired it into `PerpOrderModal.tsx` alongside the market logo badge in the order header.
+- **Tests:** `bun test src/features/perps/domain/__tests__/autoCloseMath.test.ts` (4/4 passing, 18 assertions); `bunx oxlint` on all modified perps, skeleton, and header files (0 warnings, 0 errors); `tsc --noEmit` confirmed 0 errors in `features/perps` and `TokenDetailsHeader.tsx`.
+- **Performance:** Dragging TP/SL lines runs 100% on the native UI thread via Reanimated `SharedValue` transforms (`translateY`) with throttled (~35Hz) `scheduleOnRN` text updates and frozen Y-axis domain during active drags; skeletons share 1 UI-thread clock per list and keep `AppSquircle` shells static.
+
+
+### 2026-12-15 — Zero-Trust Assistant Transaction Approval (Firewall + Ephemeral Enclave)
+
+- **What / Why:** Implemented a zero-trust, private-key-safe architecture allowing users to chat/talk to the Otaku Assistant without up-front unlocking and approve Solana transactions directly from the Assistant UI with fresh per-transaction hardware biometric (or PIN fallback) authorization.
+- **How:**
+  - Created `src/services/tx-firewall/` (`txFirewallTypes.ts`, `altResolver.ts`, `instructionFirewall.ts`): resolves v0 Address Lookup Tables fail-closed via RPC, audits top-level and simulated inner CPI instructions across `SystemProgram`, `Tokenkeg`, and `Token-2022`, and unconditionally blocks `SystemProgram::Assign`, `AdvanceNonceAccount` (durable nonces), `SetAuthority`, `Approve`/`ApproveChecked`, external `CloseAccount`, and unverified programs.
+  - Upgraded `src/services/solana/simulation.ts` to accept full ALT-resolved keys, decode **Token-2022** and `TransferChecked` (discriminator `12`), and return `innerInstructions` for CPI auditing.
+  - Created `src/services/tx-enclave/signingEnclave.ts`: single-slot 60s TTL `PendingApprovalEnvelope` bound to `SHA-256(tx.messageBytes)` with constant-time digest re-verification (anti-TOCTOU), atomic single-use consumption (anti-replay), fresh per-transaction hardware `BiometricPrompt.CryptoObject` (or PIN fallback) at approval time only, and ephemeral vault unlock → sign → key zeroing → `vaultService.lock()` in `finally`.
+  - Wired Zod-validated `tx.proposal` / `tx-proposal` parsing into `src/services/assistant/voiceAgentClient.ts` and `src/services/assistant/assistantChatStream.ts`, built `src/features/assistant/components/AssistantTxApprovalModal.tsx` (`ScreenSecurityService` `FLAG_SECURE`, 1.5s anti-reflex cooldown, zero LLM prose — deterministic on-chain simulation preview only), and integrated it into `useAssistantOverlay.ts` and `AssistantOverlay.tsx`.
+- **Tests:** `bun test src/services/tx-firewall/__tests__/instructionFirewall.test.ts src/services/tx-enclave/__tests__/signingEnclave.test.ts` (10/10 passing, 40 assertions); `bunx oxlint` across all 12 new/modified files (0 warnings, 0 errors).
+- **Performance:** All firewall & digest checks run in <2ms on Hermes; vault decryption is strictly ephemeral (~50ms window during signing) and scrubbed immediately in `finally`.

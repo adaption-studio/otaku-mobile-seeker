@@ -20,7 +20,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.service.voice.VoiceInteractionSession
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.util.Base64
 import android.util.Log
 import android.util.TypedValue
@@ -50,6 +52,10 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     private const val SEND_ICON_PATH =
       "M0.378302 7.45938C0.378302 7.0749 0.593401 6.77567 0.743551 6.60171C0.914852 6.40323 1.14015 6.21185 1.38585 6.03086C1.88145 5.66597 2.565 5.26781 3.3579 4.86186C4.9506 4.0464 7.07879 3.15173 9.26285 2.37944C11.4449 1.60787 13.7134 0.947524 15.5847 0.612533C16.5174 0.445567 17.3822 0.353693 18.1018 0.379916C18.775 0.404449 19.5149 0.536434 19.9907 1.01186C20.4675 1.48836 20.5967 2.23001 20.6186 2.90246C20.642 3.6219 20.5463 4.48649 20.3751 5.41901C20.0317 7.29003 19.3607 9.55865 18.5791 11.7409C17.7967 13.9253 16.8924 16.0539 16.0706 17.6466C15.6615 18.4395 15.2611 19.1229 14.8953 19.618C14.7138 19.8637 14.5224 20.0886 14.3244 20.2596C14.1517 20.4087 13.8525 20.6248 13.4677 20.6248C12.9685 20.6248 12.5621 20.3841 12.2586 20.0988C11.9575 19.8159 11.7056 19.4427 11.4916 19.048C11.0625 18.2568 10.7035 17.2219 10.4049 16.1941C10.1037 15.1576 9.85158 14.0834 9.64809 13.1969L9.58335 12.9145C9.46649 12.4042 9.37182 11.9909 9.29571 11.6964C9.00465 11.6192 8.59763 11.5231 8.09544 11.4044L7.79703 11.3339C6.91137 11.1242 5.838 10.8642 4.80195 10.5552C3.7749 10.2487 2.7408 9.88155 1.95015 9.44588C1.55595 9.22854 1.18365 8.9736 0.901651 8.67047C0.617702 8.36511 0.378302 7.95791 0.378302 7.45938Z"
 
+    // 4-bar voice speech waveform icon (24x24 viewport)
+    private const val VOICE_WAVE_ICON_PATH =
+      "M4 9C4 8.4477 4.4477 8 5 8C5.5523 8 6 8.4477 6 9V15C6 15.5523 5.5523 16 5 16C4.4477 16 4 15.5523 4 15V9ZM9 5C9 4.4477 9.4477 4 10 4C10.5523 4 11 4.4477 11 5V19C11 19.5523 10.5523 20 10 20C9.4477 20 9 19.5523 9 19V5ZM14 7C14 6.4477 14.4477 6 15 6C15.5523 6 16 6.4477 16 7V17C16 17.5523 15.5523 18 15 18C14.4477 18 14 17.5523 14 17V7ZM19 10C19 9.4477 19.4477 9 20 9C20.5523 9 21 9.4477 21 10V14C21 14.5523 20.5523 15 20 15C19.4477 15 19 14.5523 19 14V10Z"
+
     private const val THUMBS_UP_PATH =
       "M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"
 
@@ -71,17 +77,11 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     private const val FILES_ICON_PATH =
       "M8 16h8v2H8zm0-4h8v2H8zm6-10H6c-1.1 0-2 .9-2 2v16c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"
 
-    private const val PREDICT_ICON_PATH =
-      "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6h-6z"
+    private const val SPEAKER_ON_PATH =
+      "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"
 
-    private const val MEME_ICON_PATH =
-      "M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z"
-
-    private const val STAKING_ICON_PATH =
-      "M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16zm0-11.47L17.74 9 12 13.47 6.26 9 12 4.53z"
-
-    private const val OFFRAMP_ICON_PATH =
-      "M19 14V6c0-1.1-.9-2-2-2H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zm-2 0H3V6h14v8zm-7-7c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3zm13 0v11c0 1.1-.9 2-2 2H4v-2h17V7h2z"
+    private const val SPEAKER_OFF_PATH =
+      "M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"
 
   }
 
@@ -89,7 +89,27 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
   private var activeSubmitQuery: ((String, List<Map<String, Any>>) -> Unit)? = null
 
   private var responseTextView: TextView? = null
+  private var structuredCardContainer: LinearLayout? = null
+  private var lastRenderedCardJson: String? = null
+  private var txProposalBanner: LinearLayout? = null
+  private var txProposalTitleView: TextView? = null
+  private var nativeVoiceTxBanner: LinearLayout? = null
+  private var nativeVoiceTxTitleView: TextView? = null
   private var rootView: FrameLayout? = null
+  private var sheetContainerView: LinearLayout? = null
+  private var nativeVoiceBottomColumn: LinearLayout? = null
+  private var nativeVoiceCardContainer: LinearLayout? = null
+  private var lastVoiceCardJson: String? = null
+  private var nativeVoiceOverlayView: FrameLayout? = null
+  private var nativeFluidOrbView: NativeFluidOrbView? = null
+  private var nativeVoiceStatusView: TextView? = null
+  private var nativeVoiceTranscriptView: TextView? = null
+  private var nativeVoiceAddSheet: FrameLayout? = null
+  private var nativeVoiceAttachmentPill: FrameLayout? = null
+  private var nativeVoiceAttachmentImage: ImageView? = null
+  private var nativeSpeakerBtn: ImageView? = null
+  private var isNativeVoiceActive: Boolean = false
+  private var isNativeSpeakerMuted: Boolean = false
   private var topCardView: LinearLayout? = null
   private var headerRowView: LinearLayout? = null
   private var idleLayout: LinearLayout? = null
@@ -182,80 +202,214 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     dummyHandler.removeCallbacksAndMessages(null)
   }
 
-  private fun buildNativeDummyReply(query: String, attachments: List<Map<String, Any>> = emptyList()): String {
-    if (attachments.isNotEmpty()) {
-      val summary = attachments.joinToString(", ") { att ->
-        val kind = (att["kind"] as? String) ?: "file"
-        val name = (att["name"] as? String) ?: kind
-        "$name ($kind)"
-      }
-      return "Uploaded $summary to Otaku on Solana Seeker. I have inspected your attachment alongside \"$query\" and am ready to help with token lookups, swaps, or on-device Seed Vault actions."
-    }
-
-    return when {
-      Regex("\\b(predict|prediction|market|markets|panta|odds|bet)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) ->
-        "Panta prediction markets are live in the Predict tab. Pick any event to inspect real-time YES and NO probabilities and confirm your position with Seed Vault."
-      Regex("\\b(meme|memes|bonk|wif|popcat|pump)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) ->
-        "Trending Solana meme coins are heating up on Seeker. Open Discover to track 24h volume spikes and route instant meme swaps with hardware-backed Seed Vault signing."
-      Regex("\\b(stake|staking|yield|apy|validator|validators)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) ->
-        "Native SOL and liquid staking let you earn ~7.2% APY while keeping custody locked in your Seeker Seed Vault. Tell me how much SOL you want to stake to preview validator returns."
-      Regex("\\b(offramp|cash out|bank|fiat|withdraw)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) ->
-        "You can offramp USDC or SOL directly to your local bank account. Specify the amount you want to cash out and I will prepare the quote and payout details."
-      Regex("\\b(swap|trade|jupiter|buy|sell|usdc)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) ->
-        "I can route swaps across Solana liquidity pools with on-device Seed Vault signing. Tell me the pair and amount, such as 1 SOL to USDC, and I will preview the quote for you."
-      Regex("\\b(balance|sol|wallet|portfolio|seed vault)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) ->
-        "Your Solana Seeker wallet is synced and hardware-locked via Seed Vault. Open the Portfolio tab for token balances, or ask me to prepare a transfer whenever you are ready."
-      else ->
-        "Dummy reply from Otaku on Solana Seeker for \"$query\". Your consulting spinner and response card are wired up and ready for live chat whenever you reconnect the backend stream."
-    }
+  private fun showDisconnectedBridgeError() {
+    updateResponse(
+      "Otaku Wallet is not connected yet. Open Otaku Wallet once to unlock your session, then ask again.",
+      true
+    )
   }
 
-  private fun startNativeDummyReply(query: String, attachments: List<Map<String, Any>> = emptyList()) {
-    cancelNativeDummyReply()
-    val token = dummyReplyToken
-    val words = buildNativeDummyReply(query, attachments).split(" ")
-    val wordsPerChunk = 3
-    var index = 0
-    val accumulated = StringBuilder()
-
-    val streamStep = object : Runnable {
-      override fun run() {
-        if (token != dummyReplyToken) return
-        val end = minOf(index + wordsPerChunk, words.size)
-        for (i in index until end) {
-          if (accumulated.isNotEmpty()) accumulated.append(' ')
-          accumulated.append(words[i])
-        }
-        index = end
-        val isFinal = index >= words.size
-        updateResponse(accumulated.toString(), isFinal)
-        if (!isFinal) {
-          dummyHandler.postDelayed(this, 45L)
-        }
-      }
-    }
-
-    dummyHandler.postDelayed(streamStep, 1400L)
-  }
-
-  /** Streamed assistant text pushed from JS (always applied on the UI thread). */
-  fun updateResponse(text: String, isFinal: Boolean) {
+  /** Streamed assistant text + optional structured card JSON pushed from JS (always UI thread). */
+  fun updateResponse(text: String, isFinal: Boolean, cardJson: String? = null) {
     Handler(Looper.getMainLooper()).post {
       currentPlainText = text
-      if (text.isNotBlank()) {
+      val hasCard = !cardJson.isNullOrBlank()
+      if (hasCard && cardJson != lastRenderedCardJson) {
+        lastRenderedCardJson = cardJson
+        val cardView = NativeStructuredCardRenderer.render(context, cardJson) { routeSpec ->
+          openAppRoute(routeSpec)
+        }
+        structuredCardContainer?.let { container ->
+          container.removeAllViews()
+          if (cardView != null) {
+            container.addView(cardView)
+            container.visibility = View.VISIBLE
+          } else {
+            container.visibility = View.GONE
+          }
+        }
+      } else if (!hasCard && lastRenderedCardJson != null && text.isBlank()) {
+        lastRenderedCardJson = null
+        structuredCardContainer?.removeAllViews()
+        structuredCardContainer?.visibility = View.GONE
+      }
+
+      if (text.isNotBlank() || hasCard) {
         exitLoadingState()
         topCardView?.visibility = View.VISIBLE
         headerRowView?.visibility = View.GONE
         idleLayout?.visibility = View.GONE
         responseLayout?.visibility = View.VISIBLE
         responseTextView?.text = text
+        responseTextView?.visibility = if (text.isNotBlank()) View.VISIBLE else View.GONE
       }
       if (isFinal) {
         exitLoadingState()
-        if (text.isBlank()) {
+        if (text.isBlank() && !hasCard) {
           restoreIdleState()
         }
       }
+    }
+  }
+
+  /** Shows a native Review & Approve CTA when a prepared unsigned Solana transaction is ready. */
+  fun showTxProposal(title: String?) {
+    Handler(Looper.getMainLooper()).post {
+      val label = if (!title.isNullOrBlank()) title else "Transaction Ready for Biometric Approval"
+      txProposalTitleView?.text = label
+      txProposalBanner?.visibility = View.VISIBLE
+      nativeVoiceTxTitleView?.text = label
+      nativeVoiceTxBanner?.visibility = View.VISIBLE
+      if (!isNativeVoiceActive) {
+        topCardView?.visibility = View.VISIBLE
+        headerRowView?.visibility = View.GONE
+        idleLayout?.visibility = View.GONE
+        responseLayout?.visibility = View.VISIBLE
+      }
+    }
+  }
+
+  private fun openAppRoute(routeSpec: String) {
+    NativeAssistantModule.notifyTriggered("native_open_route", routeSpec)
+    try {
+      val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      }
+      if (launchIntent != null) {
+        context.startActivity(launchIntent)
+      }
+    } catch (e: Exception) {
+      Log.e(TAG, "Failed to open Otaku route $routeSpec", e)
+    }
+    hide()
+  }
+
+  private fun openAppTxApproval() {
+    NativeAssistantModule.notifyTriggered("native_review_tx", "")
+    try {
+      val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      }
+      if (launchIntent != null) {
+        context.startActivity(launchIntent)
+      }
+    } catch (e: Exception) {
+      Log.e(TAG, "Failed to open Otaku for transaction approval", e)
+    }
+    hide()
+  }
+
+  /** Updates the in-overlay live speech-to-speech UI without launching MainActivity. */
+  fun updateNativeVoiceState(
+    status: String,
+    energy: Float,
+    transcript: String,
+    toolLabel: String?,
+    error: String?,
+    cardJson: String? = null
+  ) {
+    Handler(Looper.getMainLooper()).post {
+      if (!isNativeVoiceActive && status != "idle") {
+        enterNativeVoiceUi()
+      }
+      nativeFluidOrbView?.setEnergy(energy)
+
+      if (!cardJson.isNullOrBlank() && cardJson != lastVoiceCardJson) {
+        lastVoiceCardJson = cardJson
+        val cardView = NativeStructuredCardRenderer.render(context, cardJson) { routeSpec ->
+          openAppRoute(routeSpec)
+        }
+        nativeVoiceCardContainer?.let { container ->
+          container.removeAllViews()
+          if (cardView != null) {
+            container.addView(cardView)
+            container.visibility = View.VISIBLE
+          } else {
+            container.visibility = View.GONE
+          }
+        }
+      } else if (cardJson.isNullOrBlank() && status == "idle") {
+        lastVoiceCardJson = null
+        nativeVoiceCardContainer?.removeAllViews()
+        nativeVoiceCardContainer?.visibility = View.GONE
+      }
+
+      val statusLabel = when {
+        !error.isNullOrBlank() -> error
+        !toolLabel.isNullOrBlank() -> toolLabel
+        status == "connecting" -> "Connecting live voice…"
+        status == "thinking" -> "Thinking…"
+        status == "speaking" -> "Speaking…"
+        status == "listening" -> "Listening…"
+        else -> ""
+      }
+      nativeVoiceStatusView?.text = statusLabel
+      nativeVoiceStatusView?.setTextColor(
+        if (!error.isNullOrBlank()) Color.parseColor("#FF6B6B") else Color.parseColor("#F4F4F6")
+      )
+      nativeVoiceStatusView?.visibility = if (statusLabel.isNotBlank()) View.VISIBLE else View.GONE
+
+      val hasVisibleVoiceCard = nativeVoiceCardContainer?.visibility == View.VISIBLE
+
+      if (transcript.isNotBlank() && !hasVisibleVoiceCard) {
+        nativeVoiceTranscriptView?.text = formatInlineBold(transcript)
+        nativeVoiceTranscriptView?.visibility = View.VISIBLE
+      } else {
+        nativeVoiceTranscriptView?.visibility = View.GONE
+      }
+
+      if (status == "idle" && isNativeVoiceActive) {
+        exitNativeVoiceUi(notifyJs = false)
+      }
+    }
+  }
+
+  private fun formatInlineBold(raw: String): CharSequence {
+    val sb = android.text.SpannableStringBuilder()
+    var i = 0
+    while (i < raw.length) {
+      if (i + 1 < raw.length && raw[i] == '*' && raw[i + 1] == '*') {
+        val end = raw.indexOf("**", i + 2)
+        if (end != -1) {
+          val startIdx = sb.length
+          sb.append(raw.substring(i + 2, end))
+          sb.setSpan(
+            android.text.style.StyleSpan(Typeface.BOLD),
+            startIdx,
+            sb.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+          )
+          i = end + 2
+          continue
+        }
+      }
+      sb.append(raw[i])
+      i += 1
+    }
+    return sb
+  }
+
+  private fun enterNativeVoiceUi() {
+    isNativeVoiceActive = true
+    sheetContainerView?.visibility = View.GONE
+    nativeVoiceOverlayView?.visibility = View.VISIBLE
+    nativeFluidOrbView?.startAnimating()
+  }
+
+  private fun exitNativeVoiceUi(notifyJs: Boolean) {
+    isNativeVoiceActive = false
+    lastVoiceCardJson = null
+    nativeVoiceCardContainer?.removeAllViews()
+    nativeVoiceCardContainer?.visibility = View.GONE
+    nativeVoiceTxBanner?.visibility = View.GONE
+    nativeVoiceAddSheet?.visibility = View.GONE
+    nativeVoiceAttachmentPill?.visibility = View.GONE
+    nativeVoiceAttachmentImage?.setImageDrawable(null)
+    nativeFluidOrbView?.stopAnimating()
+    nativeVoiceOverlayView?.visibility = View.GONE
+    sheetContainerView?.visibility = View.VISIBLE
+    if (notifyJs) {
+      NativeAssistantModule.notifyTriggered("native_voice_stop", "")
     }
   }
 
@@ -291,7 +445,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
   fun consumeAssistScreenshotAttachment(): Map<String, Any>? {
     val bmp = latestAssistScreenshot ?: return null
     return try {
-      val maxEdge = 1280
+      val maxEdge = 960
       val longest = maxOf(bmp.width, bmp.height)
       val scaled = if (longest > maxEdge && longest > 0) {
         val ratio = maxEdge.toFloat() / longest.toFloat()
@@ -305,16 +459,16 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
         bmp
       }
       val out = ByteArrayOutputStream()
-      scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
+      scaled.compress(Bitmap.CompressFormat.JPEG, 75, out)
       if (scaled !== bmp) {
         scaled.recycle()
       }
-      val dataUrl = "data:image/png;base64,${Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)}"
+      val dataUrl = "data:image/jpeg;base64,${Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)}"
       mapOf(
         "kind" to "screen",
-        "mediaType" to "image/png",
+        "mediaType" to "image/jpeg",
         "dataUrl" to dataUrl,
-        "name" to "screenshot.png"
+        "name" to "screenshot.jpg"
       )
     } catch (e: Exception) {
       Log.e(TAG, "Failed to encode assist screenshot", e)
@@ -345,6 +499,18 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
   fun addAttachment(attachment: Map<String, Any>) {
     Handler(Looper.getMainLooper()).post {
       val dataUrl = attachment["dataUrl"] as? String
+      if (isNativeVoiceActive) {
+        resumeOverlayFromPicker()
+        val decoded = decodeDataUrlBitmap(dataUrl)
+        if (decoded != null) {
+          nativeVoiceAttachmentImage?.setImageBitmap(decoded)
+          nativeVoiceAttachmentPill?.visibility = View.VISIBLE
+        }
+        val label = (attachment["name"] as? String) ?: (attachment["kind"] as? String) ?: "attachment"
+        Toast.makeText(context, "Shared $label with Otaku Voice", Toast.LENGTH_SHORT).show()
+        return@post
+      }
+
       if (dataUrl == null || pendingAttachments.none { (it["dataUrl"] as? String) == dataUrl }) {
         pendingAttachments.add(attachment)
       }
@@ -449,6 +615,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       isClickable = true
       setOnClickListener { /* prevent dismiss when clicking cards */ }
     }
+    sheetContainerView = sheetContainer
 
     androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
       val barsAndIme = insets.getInsets(
@@ -456,10 +623,18 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
           androidx.core.view.WindowInsetsCompat.Type.ime()
       )
       val lp = sheetContainer.layoutParams as FrameLayout.LayoutParams
-      val targetBottom = barsAndIme.bottom + dpToPx(12f)
+      val targetBottom = barsAndIme.bottom + dpToPx(24f)
       if (lp.bottomMargin != targetBottom) {
         lp.bottomMargin = targetBottom
         sheetContainer.layoutParams = lp
+      }
+      nativeVoiceBottomColumn?.let { voiceCol ->
+        val vlp = voiceCol.layoutParams as FrameLayout.LayoutParams
+        val voiceBottom = barsAndIme.bottom + dpToPx(28f)
+        if (vlp.bottomMargin != voiceBottom) {
+          vlp.bottomMargin = voiceBottom
+          voiceCol.layoutParams = vlp
+        }
       }
       insets
     }
@@ -550,7 +725,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
 
     val responseScrollView = object : ScrollView(context) {
       override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val maxH = dpToPx(280f)
+        val maxH = dpToPx(380f)
         val customHeightSpec = MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST)
         val newSpec = if (MeasureSpec.getSize(heightMeasureSpec) > maxH) customHeightSpec else heightMeasureSpec
         super.onMeasure(widthMeasureSpec, newSpec)
@@ -593,6 +768,17 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     sentAttachmentsScrollView.addView(sentAttachmentsRow)
     innerResponseLayout.addView(sentAttachmentsScrollView)
 
+    val cardContainer = LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL
+      visibility = View.GONE
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      )
+    }
+    innerResponseLayout.addView(cardContainer)
+    structuredCardContainer = cardContainer
+
     val responseTextView = TextView(context).apply {
       setTextColor(Color.parseColor("#E0E0E0"))
       setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -604,6 +790,55 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     }
     innerResponseLayout.addView(responseTextView)
     this.responseTextView = responseTextView
+
+    val txBannerBg = GradientDrawable().apply {
+      shape = GradientDrawable.RECTANGLE
+      cornerRadius = dpToPx(14f).toFloat()
+      setColor(Color.parseColor("#2A1A1B"))
+      setStroke(dpToPx(1f), Color.parseColor("#FF4245"))
+    }
+    val txBanner = LinearLayout(context).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      background = txBannerBg
+      visibility = View.GONE
+      setPadding(dpToPx(14f), dpToPx(10f), dpToPx(12f), dpToPx(10f))
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      ).apply { topMargin = dpToPx(10f) }
+    }
+    val txTitle = TextView(context).apply {
+      text = "Transaction Ready for Biometric Approval"
+      setTextColor(Color.WHITE)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+      setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+      maxLines = 1
+      ellipsize = TextUtils.TruncateAt.END
+      layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    }
+    val txReviewBg = GradientDrawable().apply {
+      shape = GradientDrawable.RECTANGLE
+      cornerRadius = dpToPx(10f).toFloat()
+      setColor(Color.parseColor("#FF4245"))
+    }
+    val txReviewBtn = TextView(context).apply {
+      text = "Review & Approve"
+      setTextColor(Color.WHITE)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+      setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+      background = txReviewBg
+      setPadding(dpToPx(10f), dpToPx(6f), dpToPx(10f), dpToPx(6f))
+      isClickable = true
+      setOnClickListener {
+        openAppTxApproval()
+      }
+    }
+    txBanner.addView(txTitle)
+    txBanner.addView(txReviewBtn)
+    innerResponseLayout.addView(txBanner)
+    txProposalBanner = txBanner
+    txProposalTitleView = txTitle
 
     // Action Row (Thumbs up, Thumbs down, Copy)
     val responseActionsRow = LinearLayout(context).apply {
@@ -737,14 +972,14 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       syncPlusButtonState?.invoke(open)
     }
 
-    // Top Upload Row (Screen, Photos, Camera, Files — matching Google Gemini)
+    // Top Upload Row (Screen, Photos, Camera, Files — clean attachment sheet only)
     val uploadScrollView = HorizontalScrollView(context).apply {
       isHorizontalScrollBarEnabled = false
       layoutParams = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT
       ).apply {
-        bottomMargin = dpToPx(18f)
+        bottomMargin = dpToPx(8f)
       }
     }
 
@@ -757,7 +992,54 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       )
     }
 
-    fun makeUploadTile(label: String, iconPath: String, kind: String, isLast: Boolean = false): LinearLayout {
+    fun triggerAttachmentPicker(kind: String) {
+      if (kind == "screen") {
+        val assistShot = consumeAssistScreenshotAttachment()
+        if (assistShot != null) {
+          NativeAssistantModule.notifyAttachment(assistShot)
+          return
+        }
+
+        suspendOverlayForPicker()
+        dummyHandler.postDelayed({
+          val started = NativeAssistantModule.captureScreenBestEffort { attachment ->
+            resumeOverlayFromPicker()
+            if (attachment == null) {
+              suspendOverlayForPicker()
+              val pickerIntent = Intent(context, AssistantPickerActivity::class.java).apply {
+                putExtra(AssistantPickerActivity.EXTRA_KIND, "screen")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+              }
+              context.startActivity(pickerIntent)
+            }
+          }
+          if (!started) {
+            resumeOverlayFromPicker()
+            suspendOverlayForPicker()
+            val pickerIntent = Intent(context, AssistantPickerActivity::class.java).apply {
+              putExtra(AssistantPickerActivity.EXTRA_KIND, "screen")
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(pickerIntent)
+          }
+        }, 90L)
+      } else {
+        suspendOverlayForPicker()
+        val pickerIntent = Intent(context, AssistantPickerActivity::class.java).apply {
+          putExtra(AssistantPickerActivity.EXTRA_KIND, kind)
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(pickerIntent)
+      }
+    }
+
+    fun makeUploadTile(
+      label: String,
+      iconPath: String,
+      kind: String,
+      isLast: Boolean = false,
+      onBeforeLaunch: () -> Unit = { setActionMenuOpen(false) }
+    ): LinearLayout {
       val tileBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = 22f * density
@@ -776,45 +1058,8 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
         }
         isClickable = true
         setOnClickListener {
-          setActionMenuOpen(false)
-          if (kind == "screen") {
-            val assistShot = consumeAssistScreenshotAttachment()
-            if (assistShot != null) {
-              NativeAssistantModule.notifyAttachment(assistShot)
-              return@setOnClickListener
-            }
-
-            suspendOverlayForPicker()
-            dummyHandler.postDelayed({
-              val started = NativeAssistantModule.captureScreenBestEffort { attachment ->
-                resumeOverlayFromPicker()
-                if (attachment == null) {
-                  suspendOverlayForPicker()
-                  val pickerIntent = Intent(context, AssistantPickerActivity::class.java).apply {
-                    putExtra(AssistantPickerActivity.EXTRA_KIND, "screen")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                  }
-                  context.startActivity(pickerIntent)
-                }
-              }
-              if (!started) {
-                resumeOverlayFromPicker()
-                suspendOverlayForPicker()
-                val pickerIntent = Intent(context, AssistantPickerActivity::class.java).apply {
-                  putExtra(AssistantPickerActivity.EXTRA_KIND, "screen")
-                  addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(pickerIntent)
-              }
-            }, 90L)
-          } else {
-            suspendOverlayForPicker()
-            val pickerIntent = Intent(context, AssistantPickerActivity::class.java).apply {
-              putExtra(AssistantPickerActivity.EXTRA_KIND, kind)
-              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(pickerIntent)
-          }
+          onBeforeLaunch()
+          triggerAttachmentPicker(kind)
         }
       }
 
@@ -845,109 +1090,6 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     uploadRow.addView(makeUploadTile("Files", FILES_ICON_PATH, "files", isLast = true))
     uploadScrollView.addView(uploadRow)
     actionMenu.addView(uploadScrollView)
-
-    fun makeActionMenuItem(title: String, subtitle: String, iconPath: String, prompt: String): LinearLayout {
-      val item = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dpToPx(4f), dpToPx(8f), dpToPx(4f), dpToPx(8f))
-        layoutParams = LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.MATCH_PARENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-          bottomMargin = dpToPx(6f)
-        }
-        isClickable = true
-        setOnClickListener {
-          setActionMenuOpen(false)
-          activeSubmitQuery?.invoke(prompt, emptyList())
-        }
-      }
-
-      val icon = ImageView(context).apply {
-        setImageDrawable(createVectorDrawable(iconPath, 24f, Color.WHITE, 24f))
-        scaleType = ImageView.ScaleType.CENTER
-        layoutParams = LinearLayout.LayoutParams(dpToPx(36f), dpToPx(36f)).apply {
-          rightMargin = dpToPx(16f)
-        }
-      }
-
-      val copy = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_VERTICAL
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-      }
-
-      val titleView = TextView(context).apply {
-        text = title
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-        setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
-      }
-
-      val subtitleView = TextView(context).apply {
-        text = subtitle
-        setTextColor(Color.parseColor("#9E9E9E"))
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-        layoutParams = LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.MATCH_PARENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-          topMargin = dpToPx(2f)
-        }
-      }
-
-      copy.addView(titleView)
-      copy.addView(subtitleView)
-      item.addView(icon)
-      item.addView(copy)
-
-      return item
-    }
-
-    actionMenu.addView(
-      makeActionMenuItem(
-        "Prediction market",
-        "Trade live event odds on Panta",
-        PREDICT_ICON_PATH,
-        "Show me trending prediction markets on Panta"
-      )
-    )
-    actionMenu.addView(
-      makeActionMenuItem(
-        "Meme",
-        "Discover and trade hot Solana meme coins",
-        MEME_ICON_PATH,
-        "Show trending Solana meme coins"
-      )
-    )
-    actionMenu.addView(
-      makeActionMenuItem(
-        "Staking",
-        "Stake SOL and earn validator yield",
-        STAKING_ICON_PATH,
-        "How can I stake my SOL for yield?"
-      )
-    )
-    actionMenu.addView(
-      makeActionMenuItem(
-        "Offramp",
-        "Cash out crypto to your local bank",
-        OFFRAMP_ICON_PATH,
-        "Help me offramp USDC or SOL to my bank account"
-      )
-    )
-
-    val menuDivider = View(context).apply {
-      setBackgroundColor(Color.parseColor("#2A2A2E"))
-      layoutParams = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        dpToPx(1f)
-      ).apply {
-        topMargin = dpToPx(8f)
-      }
-    }
-    actionMenu.addView(menuDivider)
     inputContentLayout.addView(actionMenu)
 
     // Pending Attachments Strip (shown above input field when user uploads Screen / Photo / Camera / File)
@@ -1249,21 +1391,52 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     }
 
     val sendIconDrawable = createVectorDrawable(SEND_ICON_PATH, 18f, Color.WHITE, 21f)
+    val voiceIconDrawable = createVectorDrawable(VOICE_WAVE_ICON_PATH, 20f, Color.WHITE, 24f)
 
     val sendBtnBg = GradientDrawable().apply {
       shape = GradientDrawable.OVAL
-      setColor(Color.parseColor("#FF4245"))
+      setColor(Color.parseColor("#28292E"))
     }
 
     val sendBtn = ImageView(context).apply {
-      setImageDrawable(sendIconDrawable)
+      setImageDrawable(voiceIconDrawable)
       background = sendBtnBg
       layoutParams = LinearLayout.LayoutParams(dpToPx(38f), dpToPx(38f)).apply {
         leftMargin = dpToPx(8f)
       }
       scaleType = ImageView.ScaleType.CENTER
       isClickable = true
-      contentDescription = "Send"
+      contentDescription = "Start live voice"
+    }
+
+    fun updateRightActionButton() {
+      val hasInput = inputField.text.toString().trim().isNotEmpty() || pendingAttachments.isNotEmpty()
+      if (hasInput) {
+        sendBtn.setImageDrawable(sendIconDrawable)
+        sendBtnBg.setColor(Color.parseColor("#FF4245"))
+        sendBtn.contentDescription = "Send"
+      } else {
+        sendBtn.setImageDrawable(voiceIconDrawable)
+        sendBtnBg.setColor(Color.parseColor("#28292E"))
+        sendBtn.contentDescription = "Start live voice"
+      }
+    }
+
+    inputField.addTextChangedListener(object : TextWatcher {
+      override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+      override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+      override fun afterTextChanged(s: Editable?) {
+        updateRightActionButton()
+      }
+    })
+
+    fun launchLiveVoiceMode() {
+      setActionMenuOpen(false)
+      val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+      imm?.hideSoftInputFromWindow(inputField.windowToken, 0)
+      enterNativeVoiceUi()
+      updateNativeVoiceState("connecting", 0.3f, "", null, null)
+      NativeAssistantModule.notifyTriggered("native_voice_mode", "")
     }
 
     fun submitQuery(query: String) {
@@ -1291,6 +1464,10 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
 
       cancelNativeDummyReply()
       currentPlainText = ""
+      lastRenderedCardJson = null
+      structuredCardContainer?.removeAllViews()
+      structuredCardContainer?.visibility = View.GONE
+      txProposalBanner?.visibility = View.GONE
       titleView = titleText
       headerRow.visibility = View.GONE
       idleLayout.visibility = View.GONE
@@ -1305,17 +1482,23 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
       imm?.hideSoftInputFromWindow(inputField.windowToken, 0)
 
-      // Hand the query (and any attachments) to JS, or run a native dummy reply
-      // if the JS bridge is not currently mounted (e.g. cold launch from launcher).
+      // Hand the query (and any attachments) to the in-process JS bridge so it
+      // streams real AI answers from /api/v1/chat and saves to chat history.
       if (!NativeAssistantModule.notifyQuery(effectiveQuery, attachments)) {
-        startNativeDummyReply(effectiveQuery, attachments)
+        Log.w(TAG, "NativeAssistantModule JS bridge is not attached; cannot stream live AI reply.")
+        showDisconnectedBridgeError()
       }
     }
 
     activeSubmitQuery = { q, _ -> submitQuery(q) }
 
     sendBtn.setOnClickListener {
-      submitQuery(inputField.text.toString())
+      val text = inputField.text.toString()
+      if (text.trim().isNotEmpty() || pendingAttachments.isNotEmpty()) {
+        submitQuery(text)
+      } else {
+        launchLiveVoiceMode()
+      }
     }
 
     inputField.setOnEditorActionListener { _, actionId, _ ->
@@ -1407,6 +1590,424 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
 
     sheetContainer.addView(bottomCard)
     root.addView(sheetContainer)
+
+    // 3. In-Overlay Live Voice Mode UI (stays floating over any app — never opens MainActivity)
+    val voiceOverlay = FrameLayout(context).apply {
+      visibility = View.GONE
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
+      )
+    }
+
+    val topGlow = View(context).apply {
+      background = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(Color.parseColor("#55FF4245"), Color.TRANSPARENT)
+      )
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        dpToPx(96f),
+        Gravity.TOP
+      )
+    }
+    val bottomGlow = View(context).apply {
+      background = GradientDrawable(
+        GradientDrawable.Orientation.BOTTOM_TOP,
+        intArrayOf(Color.parseColor("#66FF4245"), Color.TRANSPARENT)
+      )
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        dpToPx(170f),
+        Gravity.BOTTOM
+      )
+    }
+    voiceOverlay.addView(topGlow)
+    voiceOverlay.addView(bottomGlow)
+
+    val speakerOnDrawable = createVectorDrawable(SPEAKER_ON_PATH, 20f, Color.WHITE, 24f)
+    val speakerOffDrawable = createVectorDrawable(SPEAKER_OFF_PATH, 20f, Color.parseColor("#FF6B6E"), 24f)
+    val glossyDarkCircleBg = { isAccent: Boolean ->
+      GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        if (isAccent) {
+          intArrayOf(Color.parseColor("#242429"), Color.parseColor("#141417"))
+        } else {
+          intArrayOf(Color.parseColor("#222226"), Color.parseColor("#131316"))
+        }
+      ).apply {
+        shape = GradientDrawable.OVAL
+      }
+    }
+
+    val speakerBtn = ImageView(context).apply {
+      setImageDrawable(speakerOnDrawable)
+      background = glossyDarkCircleBg(false)
+      scaleType = ImageView.ScaleType.CENTER
+      elevation = 10f * density
+      isClickable = true
+      contentDescription = "Toggle speaker"
+      layoutParams = FrameLayout.LayoutParams(dpToPx(44f), dpToPx(44f), Gravity.TOP or Gravity.END).apply {
+        topMargin = dpToPx(48f)
+        rightMargin = dpToPx(18f)
+      }
+      setOnClickListener {
+        isNativeSpeakerMuted = !isNativeSpeakerMuted
+        setImageDrawable(if (isNativeSpeakerMuted) speakerOffDrawable else speakerOnDrawable)
+        background = glossyDarkCircleBg(isNativeSpeakerMuted)
+        NativeAssistantModule.notifyTriggered(
+          if (isNativeSpeakerMuted) "native_voice_mute" else "native_voice_unmute",
+          ""
+        )
+      }
+    }
+    voiceOverlay.addView(speakerBtn)
+    nativeSpeakerBtn = speakerBtn
+
+    val voiceBottomColumn = LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL
+      gravity = Gravity.CENTER_HORIZONTAL
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        Gravity.BOTTOM
+      ).apply {
+        setMargins(dpToPx(16f), 0, dpToPx(16f), dpToPx(56f))
+      }
+      isClickable = true
+      setOnClickListener { /* prevent dismiss */ }
+    }
+    nativeVoiceBottomColumn = voiceBottomColumn
+
+    val transcriptBg = GradientDrawable(
+      GradientDrawable.Orientation.TOP_BOTTOM,
+      intArrayOf(Color.parseColor("#212125"), Color.parseColor("#141417"))
+    ).apply {
+      shape = GradientDrawable.RECTANGLE
+      cornerRadius = dpToPx(20f).toFloat()
+      setStroke(dpToPx(1f), Color.parseColor("#2AFFFFFF"))
+    }
+    val voiceCardContainer = LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL
+      visibility = View.GONE
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      ).apply { bottomMargin = dpToPx(8f) }
+    }
+    nativeVoiceCardContainer = voiceCardContainer
+    val voiceTranscriptTv = TextView(context).apply {
+      visibility = View.GONE
+      background = transcriptBg
+      setTextColor(Color.WHITE)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+      setLineSpacing(0f, 1.25f)
+      maxLines = 4
+      ellipsize = TextUtils.TruncateAt.END
+      elevation = 8f * density
+      setPadding(dpToPx(16f), dpToPx(12f), dpToPx(16f), dpToPx(12f))
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      ).apply { bottomMargin = dpToPx(12f) }
+    }
+    val voiceStatusTv = TextView(context).apply {
+      visibility = View.GONE
+      setTextColor(Color.parseColor("#F4F4F6"))
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+      setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      ).apply { bottomMargin = dpToPx(14f) }
+    }
+    val voiceTxBannerBg = GradientDrawable().apply {
+      shape = GradientDrawable.RECTANGLE
+      cornerRadius = dpToPx(16f).toFloat()
+      setColor(Color.parseColor("#2A1A1B"))
+      setStroke(dpToPx(1f), Color.parseColor("#FF4245"))
+    }
+    val voiceTxBanner = LinearLayout(context).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      background = voiceTxBannerBg
+      visibility = View.GONE
+      elevation = 10f * density
+      setPadding(dpToPx(14f), dpToPx(10f), dpToPx(12f), dpToPx(10f))
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      ).apply { bottomMargin = dpToPx(10f) }
+    }
+    val voiceTxTitle = TextView(context).apply {
+      text = "Transaction Ready for Biometric Approval"
+      setTextColor(Color.WHITE)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+      setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+      maxLines = 1
+      ellipsize = TextUtils.TruncateAt.END
+      layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    }
+    val voiceTxBtnBg = GradientDrawable().apply {
+      shape = GradientDrawable.RECTANGLE
+      cornerRadius = dpToPx(10f).toFloat()
+      setColor(Color.parseColor("#FF4245"))
+    }
+    val voiceTxBtn = TextView(context).apply {
+      text = "Review & Approve"
+      setTextColor(Color.WHITE)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+      setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+      background = voiceTxBtnBg
+      setPadding(dpToPx(10f), dpToPx(6f), dpToPx(10f), dpToPx(6f))
+      isClickable = true
+      setOnClickListener {
+        openAppTxApproval()
+      }
+    }
+    voiceTxBanner.addView(voiceTxTitle)
+    voiceTxBanner.addView(voiceTxBtn)
+    nativeVoiceTxBanner = voiceTxBanner
+    nativeVoiceTxTitleView = voiceTxTitle
+
+    // Compact pill preview above the FluidOrb when a screenshot or photo is shared in Voice Mode
+    val voiceAttachmentPillBg = GradientDrawable().apply {
+      shape = GradientDrawable.RECTANGLE
+      cornerRadius = dpToPx(28f).toFloat()
+      setColor(Color.parseColor("#18181B"))
+      setStroke(dpToPx(1f), Color.parseColor("#33FFFFFF"))
+    }
+    val voiceAttachmentPill = FrameLayout(context).apply {
+      visibility = View.GONE
+      background = voiceAttachmentPillBg
+      clipToOutline = true
+      elevation = 10f * density
+      layoutParams = LinearLayout.LayoutParams(dpToPx(148f), dpToPx(56f)).apply {
+        bottomMargin = dpToPx(12f)
+      }
+    }
+    val voiceAttachmentImg = ImageView(context).apply {
+      scaleType = ImageView.ScaleType.CENTER_CROP
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
+      )
+    }
+    val voiceAttachmentDismissBg = GradientDrawable().apply {
+      shape = GradientDrawable.OVAL
+      setColor(Color.parseColor("#CC141417"))
+    }
+    val voiceAttachmentDismissBtn = TextView(context).apply {
+      text = "×"
+      setTextColor(Color.WHITE)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+      gravity = Gravity.CENTER
+      background = voiceAttachmentDismissBg
+      isClickable = true
+      contentDescription = "Clear attachment preview"
+      layoutParams = FrameLayout.LayoutParams(dpToPx(28f), dpToPx(28f), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+        rightMargin = dpToPx(10f)
+      }
+      setOnClickListener {
+        voiceAttachmentPill.visibility = View.GONE
+        voiceAttachmentImg.setImageDrawable(null)
+      }
+    }
+    voiceAttachmentPill.addView(voiceAttachmentImg)
+    voiceAttachmentPill.addView(voiceAttachmentDismissBtn)
+    nativeVoiceAttachmentPill = voiceAttachmentPill
+    nativeVoiceAttachmentImage = voiceAttachmentImg
+
+    voiceBottomColumn.addView(voiceTxBanner)
+    voiceBottomColumn.addView(voiceCardContainer)
+    voiceBottomColumn.addView(voiceTranscriptTv)
+    voiceBottomColumn.addView(voiceAttachmentPill)
+    voiceBottomColumn.addView(voiceStatusTv)
+    nativeVoiceTranscriptView = voiceTranscriptTv
+    nativeVoiceStatusView = voiceStatusTv
+
+    // Clean dark attachment sheet for Live Voice "+" button (Screen, Photos, Camera, Files)
+    val voiceAddSheetOverlay = FrameLayout(context).apply {
+      visibility = View.GONE
+      isClickable = true
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
+      )
+      setOnClickListener {
+        visibility = View.GONE
+      }
+    }
+    val voiceAddSheetCardBg = GradientDrawable().apply {
+      shape = GradientDrawable.RECTANGLE
+      cornerRadii = floatArrayOf(
+        dpToPx(28f).toFloat(), dpToPx(28f).toFloat(),
+        dpToPx(28f).toFloat(), dpToPx(28f).toFloat(),
+        0f, 0f, 0f, 0f
+      )
+      setColor(Color.parseColor("#1C1C1F"))
+      setStroke(dpToPx(1f), Color.parseColor("#2A2A2E"))
+    }
+    val voiceAddSheetCard = LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL
+      gravity = Gravity.CENTER_HORIZONTAL
+      background = voiceAddSheetCardBg
+      elevation = 16f * density
+      isClickable = true
+      setPadding(dpToPx(18f), dpToPx(12f), dpToPx(18f), dpToPx(44f))
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        Gravity.BOTTOM
+      )
+    }
+    val voiceAddHandle = View(context).apply {
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dpToPx(2f).toFloat()
+        setColor(Color.parseColor("#55555A"))
+      }
+      layoutParams = LinearLayout.LayoutParams(dpToPx(40f), dpToPx(4f)).apply {
+        bottomMargin = dpToPx(18f)
+      }
+    }
+    val voiceAddScroll = HorizontalScrollView(context).apply {
+      isHorizontalScrollBarEnabled = false
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      )
+    }
+    val voiceAddRow = LinearLayout(context).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      )
+    }
+    val closeVoiceAddSheet = { voiceAddSheetOverlay.visibility = View.GONE }
+    voiceAddRow.addView(makeUploadTile("Screen", SCREEN_ICON_PATH, "screen", onBeforeLaunch = closeVoiceAddSheet))
+    voiceAddRow.addView(makeUploadTile("Photos", PHOTOS_ICON_PATH, "photos", onBeforeLaunch = closeVoiceAddSheet))
+    voiceAddRow.addView(makeUploadTile("Camera", CAMERA_ICON_PATH, "camera", onBeforeLaunch = closeVoiceAddSheet))
+    voiceAddRow.addView(makeUploadTile("Files", FILES_ICON_PATH, "files", isLast = true, onBeforeLaunch = closeVoiceAddSheet))
+    voiceAddScroll.addView(voiceAddRow)
+    voiceAddSheetCard.addView(voiceAddHandle)
+    voiceAddSheetCard.addView(voiceAddScroll)
+    voiceAddSheetOverlay.addView(voiceAddSheetCard)
+    nativeVoiceAddSheet = voiceAddSheetOverlay
+
+    val voiceDock = LinearLayout(context).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      )
+    }
+
+    val lightPlusIcon = object : Drawable() {
+      private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = dpToPx(2.2f).toFloat()
+        strokeCap = Paint.Cap.ROUND
+      }
+      override fun draw(canvas: Canvas) {
+        val cx = bounds.exactCenterX()
+        val cy = bounds.exactCenterY()
+        val s = dpToPx(6.5f).toFloat()
+        canvas.drawLine(cx - s, cy, cx + s, cy, paint)
+        canvas.drawLine(cx, cy - s, cx, cy + s, paint)
+      }
+      override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+      override fun setColorFilter(cf: ColorFilter?) { paint.colorFilter = cf }
+      @Deprecated("Deprecated in Java")
+      override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+    val lightCloseIcon = object : Drawable() {
+      private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = dpToPx(2.2f).toFloat()
+        strokeCap = Paint.Cap.ROUND
+      }
+      override fun draw(canvas: Canvas) {
+        val cx = bounds.exactCenterX()
+        val cy = bounds.exactCenterY()
+        val s = dpToPx(5.5f).toFloat()
+        canvas.drawLine(cx - s, cy - s, cx + s, cy + s, paint)
+        canvas.drawLine(cx + s, cy - s, cx - s, cy + s, paint)
+      }
+      override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+      override fun setColorFilter(cf: ColorFilter?) { paint.colorFilter = cf }
+      @Deprecated("Deprecated in Java")
+      override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    val voicePlusBtn = ImageView(context).apply {
+      setImageDrawable(lightPlusIcon)
+      background = glossyDarkCircleBg(false)
+      scaleType = ImageView.ScaleType.CENTER
+      elevation = 10f * density
+      isClickable = true
+      contentDescription = "Add screen, photo, camera, or file"
+      layoutParams = LinearLayout.LayoutParams(dpToPx(46f), dpToPx(46f)).apply {
+        rightMargin = dpToPx(10f)
+      }
+      setOnClickListener {
+        voiceAddSheetOverlay.visibility =
+          if (voiceAddSheetOverlay.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+      }
+    }
+
+    val voiceScreenBtn = ImageView(context).apply {
+      setImageDrawable(createVectorDrawable(SCREEN_ICON_PATH, 21f, Color.WHITE, 24f))
+      background = glossyDarkCircleBg(false)
+      scaleType = ImageView.ScaleType.CENTER
+      elevation = 10f * density
+      isClickable = true
+      contentDescription = "Share screenshot"
+      layoutParams = LinearLayout.LayoutParams(dpToPx(46f), dpToPx(46f)).apply {
+        rightMargin = dpToPx(12f)
+      }
+      setOnClickListener {
+        voiceAddSheetOverlay.visibility = View.GONE
+        triggerAttachmentPicker("screen")
+      }
+    }
+
+    val orbView = NativeFluidOrbView(context).apply {
+      elevation = 12f * density
+      layoutParams = LinearLayout.LayoutParams(dpToPx(148f), dpToPx(52f))
+    }
+    nativeFluidOrbView = orbView
+
+    val voiceCloseBtn = ImageView(context).apply {
+      setImageDrawable(lightCloseIcon)
+      background = glossyDarkCircleBg(true)
+      scaleType = ImageView.ScaleType.CENTER
+      elevation = 10f * density
+      isClickable = true
+      contentDescription = "Exit live voice"
+      layoutParams = LinearLayout.LayoutParams(dpToPx(46f), dpToPx(46f)).apply {
+        leftMargin = dpToPx(12f)
+      }
+      setOnClickListener {
+        exitNativeVoiceUi(notifyJs = true)
+      }
+    }
+
+    voiceDock.addView(voicePlusBtn)
+    voiceDock.addView(voiceScreenBtn)
+    voiceDock.addView(orbView)
+    voiceDock.addView(voiceCloseBtn)
+    voiceBottomColumn.addView(voiceDock)
+    voiceOverlay.addView(voiceBottomColumn)
+    voiceOverlay.addView(voiceAddSheetOverlay)
+    root.addView(voiceOverlay)
+    nativeVoiceOverlayView = voiceOverlay
+
     configureOverlayWindow()
 
     return root
@@ -1451,6 +2052,11 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     super.onShow(args, showFlags)
     configureOverlayWindow()
     currentPlainText = ""
+    lastRenderedCardJson = null
+    structuredCardContainer?.removeAllViews()
+    structuredCardContainer?.visibility = View.GONE
+    txProposalBanner?.visibility = View.GONE
+    exitNativeVoiceUi(notifyJs = false)
     restoreIdleState()
     Log.i(TAG, "OtakuVoiceInteractionSession shown.")
     NativeAssistantModule.setActiveSession(this)
@@ -1467,6 +2073,9 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     super.onHide()
     cancelNativeDummyReply()
     stopGlowAnimation()
+    if (isNativeVoiceActive) {
+      exitNativeVoiceUi(notifyJs = true)
+    }
     Log.i(TAG, "OtakuVoiceInteractionSession hidden.")
     NativeAssistantModule.clearActiveSession(this)
     NativeAssistantModule.notifyDismissed()

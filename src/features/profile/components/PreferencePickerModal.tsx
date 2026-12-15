@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
@@ -178,7 +179,13 @@ export const PreferencePickerModal = memo(function PreferencePickerModal({
       onRequestClose={animateClose}
     >
       <GestureHandlerRootView style={styles.modalRoot}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropAnimatedStyle]}>
+        <Animated.View style={[StyleSheet.absoluteFill, backdropAnimatedStyle]}>
+          <BlurView
+            intensity={45}
+            tint="default"
+            experimentalBlurMethod="dimezisBlurView"
+            style={StyleSheet.absoluteFill}
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Dismiss ${title}`}
@@ -261,9 +268,6 @@ const styles = StyleSheet.create({
   modalRoot: {
     flex: 1,
     justifyContent: 'flex-end',
-  },
-  backdrop: {
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
   },
   backdropPressable: {
     flex: 1,

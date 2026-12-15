@@ -1,10 +1,11 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import type { ProfileTab } from '../domain/profileTypes';
 
 type ProfileTabsProps = {
@@ -12,18 +13,25 @@ type ProfileTabsProps = {
   onSelectTab: (tab: ProfileTab) => void;
 };
 
-const TABS: Array<{ id: ProfileTab; label: string }> = [
-  { id: 'general', label: 'General' },
-  { id: 'notifications', label: 'Notifications' },
-  { id: 'display', label: 'Display' },
+const TABS: Array<{ id: ProfileTab; labelKey: string }> = [
+  { id: 'general', labelKey: 'profileSettings.tabs.general' },
+  { id: 'notifications', labelKey: 'profileSettings.tabs.notifications' },
+  { id: 'display', labelKey: 'profileSettings.tabs.display' },
 ];
 
 export const ProfileTabs = memo(function ProfileTabs({
   activeTab,
   onSelectTab,
 }: ProfileTabsProps) {
+  const { t } = useTranslation();
+
   return (
-    <View style={styles.container}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.scroll}
+      contentContainerStyle={styles.container}
+    >
       {TABS.map((tab) => {
         const isActive = activeTab === tab.id;
 
@@ -43,27 +51,31 @@ export const ProfileTabs = memo(function ProfileTabs({
               style={styles.tabPill}
             >
               <AppText
+                numberOfLines={1}
                 style={[
                   styles.tabText,
                   isActive ? styles.activeTabText : styles.inactiveTabText,
                 ]}
               >
-                {tab.label}
+                {t(tab.labelKey)}
               </AppText>
             </AppSquircle>
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 });
 
 const styles = StyleSheet.create({
+  scroll: {
+    flexGrow: 0,
+    marginBottom: 20,
+  },
   container: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 20,
     paddingHorizontal: 20,
   },
   tabPill: {

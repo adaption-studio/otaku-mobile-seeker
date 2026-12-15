@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { AppSkeleton } from './AppSkeleton';
+import { SKELETON_BONE_COLOR, SkeletonWaveGroup, useSkeletonClock } from './useSkeletonPulse';
 
 type AppListSkeletonProps = {
   /** Number of skeleton rows to render. */
@@ -12,21 +12,28 @@ type AppListSkeletonProps = {
   borderRadius?: number;
 };
 
-/** Generic vertical list loading skeleton (full-width rows). */
+/** Generic vertical list loading skeleton with a single synchronized wave rhythm. */
 export const AppListSkeleton = memo(function AppListSkeleton({
   rows = 6,
   rowHeight = 56,
   borderRadius = 16,
 }: AppListSkeletonProps) {
+  const clock = useSkeletonClock();
+
   return (
     <View style={styles.container}>
       {Array.from({ length: rows }).map((_, index) => (
-        <AppSkeleton
-          key={index}
-          isLoading
-          containerStyle={styles.row}
-          layout={[{ key: `row-${index}`, width: '100%', height: rowHeight, borderRadius }]}
-        />
+        <SkeletonWaveGroup key={index} progress={clock} index={index} style={styles.row}>
+          <View
+            style={[
+              styles.bone,
+              {
+                height: rowHeight,
+                borderRadius,
+              },
+            ]}
+          />
+        </SkeletonWaveGroup>
       ))}
     </View>
   );
@@ -38,5 +45,9 @@ const styles = StyleSheet.create({
   },
   row: {
     width: '100%',
+  },
+  bone: {
+    width: '100%',
+    backgroundColor: SKELETON_BONE_COLOR,
   },
 });

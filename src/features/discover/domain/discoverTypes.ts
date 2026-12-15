@@ -4,6 +4,7 @@ export type DiscoverSection = 'tokens' | 'predict' | 'perps' | 'dapps';
 
 export type DiscoverTab =
   | 'trending'
+  | 'bookmarked'
   | 'volume'
   | 'stocks'
   | 'market_cap'
@@ -86,6 +87,7 @@ export type DiscoverPerpMarket = {
   symbol: string;
   baseAsset: string;
   underlyingName: string;
+  iconUrl?: string;
   markPriceUsd: number;
   priceChangePercent: number;
   fundingRatePercent: number;

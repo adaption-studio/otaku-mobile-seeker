@@ -1,0 +1,271 @@
+import { describe, expect, it, mock } from 'bun:test';
+import {
+  getCompiledTransactionMessageEncoder,
+  getTransactionEncoder,
+  type Address,
+  type Blockhash,
+  type SignatureBytes,
+} from '@solana/kit';
+
+mock.module('@/services/solana/rpcClient', () => ({
+  rpcClient: {
+    getMultipleAccounts: async () => [],
+  },
+}));
+
+import { bytesToBase64 } from '@/services/solana/codec';
+
+const { decodeAltAddressesFromBytes } = await import('../altResolver');
+
+const {
+  auditTransactionInstructions,
+  SPL_TOKEN_PROGRAM_ID,
+  SYSTEM_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
+} = await import('../instructionFirewall');
+
+const SIGNER = '11111111111111111111111111111112';
+
+const ATTACKER = '11111111111111111111111111111113';
+
+const MALICIOUS_PROGRAM = '11111111111111111111111111111119';
+
+// SAFETY: Valid 32-byte Base58 dummy blockhash fixture for unit tests.
+const DUMMY_BLOCKHASH = '11111111111111111111111111111111' as Blockhash;
+
+function buildTestTxBase64(params: {
+  accounts: readonly string[];
+  programIndex: number;
+  accountIndices: readonly number[];
+  data: Uint8Array;
+}): string {
+  const messageBytes = new Uint8Array(
+    getCompiledTransactionMessageEncoder().encode({
+      version: 'legacy',
+      header: {
+        numSignerAccounts: 1,
+        numReadonlySignerAccounts: 0,
+        numReadonlyNonSignerAccounts: 1,
+      },
+      // SAFETY: All fixture account strings are valid Base58 Solana addresses.
+      staticAccounts: params.accounts.map((a) => a as Address),
+      lifetimeToken: DUMMY_BLOCKHASH,
+      instructions: [
+        {
+          programAddressIndex: params.programIndex,
+          accountIndices: [...params.accountIndices],
+          data: params.data,
+        },
+      ],
+    }),
+  );
+
+  // SAFETY: Encoded `messageBytes` and null signature map match `@solana/kit` test fixture encoding.
+  const txBytes = new Uint8Array(
+    getTransactionEncoder().encode({
+      messageBytes: messageBytes as never,
+      signatures: { [params.accounts[0] as Address]: null as SignatureBytes | null },
+    }),
+  );
+
+  return bytesToBase64(txBytes);
+}
+
+function u32le(value: number): Uint8Array {
+  const out = new Uint8Array(4);
+  out[0] = value & 0xff;
+  out[1] = (value >> 8) & 0xff;
+  out[2] = (value >> 16) & 0xff;
+  out[3] = (value >> 24) & 0xff;
+
+  return out;
+}
+
+describe('instructionFirewall & altResolver', () => {
+  it('allows legitimate SystemProgram::Transfer', () => {
+    const accounts = [SIGNER, ATTACKER, SYSTEM_PROGRAM_ID];
+    const data = new Uint8Array(12);
+    data.set(u32le(2), 0); // SystemProgram::Transfer = 2
+
+    const txBase64 = buildTestTxBase64({
+      accounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data,
+    });
+
+    const verdict = auditTransactionInstructions({
+      transactionBase64: txBase64,
+      resolvedAccountKeys: accounts,
+      signerAddress: SIGNER,
+    });
+
+    expect(verdict.allowed).toBe(true);
+    expect(verdict.findings).toHaveLength(0);
+  });
+
+  it('hard-blocks SystemProgram::Assign and durable nonce AdvanceNonceAccount', () => {
+    const accounts = [SIGNER, ATTACKER, SYSTEM_PROGRAM_ID];
+
+    const assignTx = buildTestTxBase64({
+      accounts,
+      programIndex: 2,
+      accountIndices: [0],
+      data: u32le(1),
+    });
+
+    const assignVerdict = auditTransactionInstructions({
+      transactionBase64: assignTx,
+      resolvedAccountKeys: accounts,
+      signerAddress: SIGNER,
+    });
+
+    expect(assignVerdict.allowed).toBe(false);
+    expect(assignVerdict.findings[0]?.code).toBe('blocked_assign');
+
+    const nonceTx = buildTestTxBase64({
+      accounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data: u32le(4),
+    });
+
+    const nonceVerdict = auditTransactionInstructions({
+      transactionBase64: nonceTx,
+      resolvedAccountKeys: accounts,
+      signerAddress: SIGNER,
+    });
+
+    expect(nonceVerdict.allowed).toBe(false);
+    expect(nonceVerdict.findings[0]?.code).toBe('blocked_durable_nonce');
+  });
+
+  it('hard-blocks SPL Token & Token-2022 SetAuthority, Approve, and external CloseAccount', () => {
+    for (const tokenProgram of [SPL_TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]) {
+      const accounts = [SIGNER, ATTACKER, tokenProgram];
+
+      const setAuthTx = buildTestTxBase64({
+        accounts,
+        programIndex: 2,
+        accountIndices: [0, 1],
+        data: new Uint8Array([6, 0, 1]),
+      });
+
+      expect(
+        auditTransactionInstructions({
+          transactionBase64: setAuthTx,
+          resolvedAccountKeys: accounts,
+          signerAddress: SIGNER,
+        }).findings[0]?.code,
+      ).toBe('blocked_set_authority');
+
+      const approveTx = buildTestTxBase64({
+        accounts,
+        programIndex: 2,
+        accountIndices: [0, 1],
+        data: new Uint8Array([4, 255, 255, 255, 255, 255, 255, 255, 255]),
+      });
+
+      expect(
+        auditTransactionInstructions({
+          transactionBase64: approveTx,
+          resolvedAccountKeys: accounts,
+          signerAddress: SIGNER,
+        }).findings[0]?.code,
+      ).toBe('blocked_delegate_approve');
+
+      const closeExternalTx = buildTestTxBase64({
+        accounts,
+        programIndex: 2,
+        accountIndices: [0, 1, 0],
+        data: new Uint8Array([9]),
+      });
+
+      expect(
+        auditTransactionInstructions({
+          transactionBase64: closeExternalTx,
+          resolvedAccountKeys: accounts,
+          signerAddress: SIGNER,
+        }).findings[0]?.code,
+      ).toBe('blocked_close_account_external');
+
+      // Self CloseAccount (rent returned to SIGNER) is allowed
+      const closeSelfTx = buildTestTxBase64({
+        accounts,
+        programIndex: 2,
+        accountIndices: [1, 0, 0],
+        data: new Uint8Array([9]),
+      });
+
+      expect(
+        auditTransactionInstructions({
+          transactionBase64: closeSelfTx,
+          resolvedAccountKeys: accounts,
+          signerAddress: SIGNER,
+        }).allowed,
+      ).toBe(true);
+    }
+  });
+
+  it('blocks unverified top-level programs and hidden inner-CPI SetAuthority drains', () => {
+    const accounts = [SIGNER, ATTACKER, MALICIOUS_PROGRAM];
+
+    const unknownProgramTx = buildTestTxBase64({
+      accounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data: new Uint8Array([1]),
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: unknownProgramTx,
+        resolvedAccountKeys: accounts,
+        signerAddress: SIGNER,
+      }).findings[0]?.code,
+    ).toBe('disallowed_program');
+
+    // Benign top-level transfer, but simulated inner CPI performs SetAuthority
+    const cpiAccounts = [SIGNER, ATTACKER, SYSTEM_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID];
+
+    const benignTransfer = buildTestTxBase64({
+      accounts: cpiAccounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data: u32le(2),
+    });
+
+    const cpiVerdict = auditTransactionInstructions({
+      transactionBase64: benignTransfer,
+      resolvedAccountKeys: cpiAccounts,
+      signerAddress: SIGNER,
+      innerInstructions: [
+        {
+          index: 0,
+          instructions: [
+            {
+              programIdIndex: 3,
+              accounts: [0, 1],
+              data: bytesToBase64(new Uint8Array([6, 0, 1])),
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(cpiVerdict.allowed).toBe(false);
+    expect(cpiVerdict.findings[0]?.code).toBe('blocked_set_authority');
+  });
+
+  it('decodes valid ALT bytes and rejects truncated/misaligned ALT buffers fail-closed', () => {
+    const validAlt = new Uint8Array(56 + 64);
+    validAlt[56 + 31] = 1;
+    validAlt[56 + 63] = 2;
+
+    const decoded = decodeAltAddressesFromBytes(validAlt);
+    expect(decoded).toHaveLength(2);
+
+    expect(() => decodeAltAddressesFromBytes(new Uint8Array(20))).toThrow();
+    expect(() => decodeAltAddressesFromBytes(new Uint8Array(56 + 17))).toThrow();
+  });
+});

@@ -9,6 +9,13 @@ import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import {
+  WIDGET_SOURCE_OPTIONS,
+  WIDGET_THEME_OPTIONS,
+  type WidgetMarketSource,
+  type WidgetThemePreference,
+} from '@/services/widgets/widgetTypes';
+import { useTranslation } from '@/shared/hooks/useTranslation';
+import {
   type PickerItemOption,
   PreferencePickerModal,
 } from '../components/PreferencePickerModal';
@@ -27,7 +34,7 @@ import {
 } from '../domain/settingsFormatters';
 import { useProfileSettings } from '../hooks/useProfileSettings';
 
-type PickerKind = 'language' | 'currency' | null;
+type PickerKind = 'language' | 'currency' | 'widgetSource' | 'widgetTheme' | null;
 
 const LANGUAGE_PICKER_ITEMS: readonly PickerItemOption[] = LANGUAGE_OPTIONS.map((item) => ({
   value: item.code,
@@ -42,6 +49,18 @@ const CURRENCY_PICKER_ITEMS: readonly PickerItemOption[] = CURRENCY_OPTIONS.map(
   badge: item.symbol,
 }));
 
+const WIDGET_SOURCE_PICKER_ITEMS: readonly PickerItemOption[] = WIDGET_SOURCE_OPTIONS.map((item) => ({
+  value: item.value,
+  title: item.title,
+  subtitle: item.subtitle,
+}));
+
+const WIDGET_THEME_PICKER_ITEMS: readonly PickerItemOption[] = WIDGET_THEME_OPTIONS.map((item) => ({
+  value: item.value,
+  title: item.title,
+  subtitle: item.subtitle,
+}));
+
 function isCurrencyCode(value: string): value is CurrencyOption {
   return CURRENCY_OPTIONS.some((item) => item.code === value);
 }
@@ -50,8 +69,25 @@ function isLanguageCode(value: string): value is LanguageOption {
   return LANGUAGE_OPTIONS.some((item) => item.code === value);
 }
 
+function isWidgetSource(value: string): value is WidgetMarketSource {
+  return WIDGET_SOURCE_OPTIONS.some((item) => item.value === value);
+}
+
+function isWidgetTheme(value: string): value is WidgetThemePreference {
+  return WIDGET_THEME_OPTIONS.some((item) => item.value === value);
+}
+
+function getWidgetSourceLabel(source: WidgetMarketSource): string {
+  return WIDGET_SOURCE_OPTIONS.find((item) => item.value === source)?.title ?? 'Top Memes';
+}
+
+function getWidgetThemeLabel(theme: WidgetThemePreference): string {
+  return WIDGET_THEME_OPTIONS.find((item) => item.value === theme)?.title ?? 'Auto (System)';
+}
+
 export const ProfileScreen = memo(function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const [activePicker, setActivePicker] = useState<PickerKind>(null);
 
   const {
@@ -70,6 +106,8 @@ export const ProfileScreen = memo(function ProfileScreen() {
     setSecurityAlerts,
     setHideSmallBalances,
     setCompactMode,
+    setWidgetSource,
+    setWidgetTheme,
   } = useProfileSettings();
 
   const handleSelectPickerValue = useCallback(
@@ -78,33 +116,60 @@ export const ProfileScreen = memo(function ProfileScreen() {
         setLanguage(value);
       } else if (activePicker === 'currency' && isCurrencyCode(value)) {
         setCurrency(value);
+      } else if (activePicker === 'widgetSource' && isWidgetSource(value)) {
+        setWidgetSource(value);
+      } else if (activePicker === 'widgetTheme' && isWidgetTheme(value)) {
+        setWidgetTheme(value);
       }
     },
-    [activePicker, setCurrency, setLanguage],
+    [activePicker, setCurrency, setLanguage, setWidgetSource, setWidgetTheme],
   );
 
   const pickerConfig = useMemo(() => {
     if (activePicker === 'currency') {
       return {
-        title: 'Currency',
+        title: t('profileSettings.currency.modalTitle'),
         options: CURRENCY_PICKER_ITEMS,
         selectedValue: settings.currency,
       };
     }
 
+    if (activePicker === 'widgetSource') {
+      return {
+        title: 'Home Widget Feed',
+        options: WIDGET_SOURCE_PICKER_ITEMS,
+        selectedValue: settings.widgetSource,
+      };
+    }
+
+    if (activePicker === 'widgetTheme') {
+      return {
+        title: 'Home Widget Theme',
+        options: WIDGET_THEME_PICKER_ITEMS,
+        selectedValue: settings.widgetTheme,
+      };
+    }
+
     return {
-      title: 'Language',
+      title: t('profileSettings.language.modalTitle'),
       options: LANGUAGE_PICKER_ITEMS,
       selectedValue: settings.language,
     };
-  }, [activePicker, settings.currency, settings.language]);
+  }, [
+    activePicker,
+    settings.currency,
+    settings.language,
+    settings.widgetSource,
+    settings.widgetTheme,
+    t,
+  ]);
 
   const renderGeneralTab = useCallback(
     () => (
       <>
         <ProfileSettingCard
-          title="Username"
-          subtitle="Your display name in the app"
+          title={t('profileSettings.username.title')}
+          subtitle={t('profileSettings.username.subtitle')}
         >
           <AppSquircle
             borderRadius={12}
@@ -118,7 +183,7 @@ export const ProfileScreen = memo(function ProfileScreen() {
               style={styles.usernameInput}
               value={settings.username}
               onChangeText={setUsername}
-              placeholder="Enter username"
+              placeholder={t('profileSettings.username.placeholder')}
               placeholderTextColor="rgba(255, 255, 255, 0.35)"
               autoCapitalize="none"
               autoCorrect={false}
@@ -128,8 +193,8 @@ export const ProfileScreen = memo(function ProfileScreen() {
         </ProfileSettingCard>
 
         <ProfileSettingCard
-          title="Language"
-          subtitle="Choose your preferred display language"
+          title={t('profileSettings.language.title')}
+          subtitle={t('profileSettings.language.subtitle')}
           onPress={() => setActivePicker('language')}
         >
           <View style={styles.selectorRow}>
@@ -147,8 +212,8 @@ export const ProfileScreen = memo(function ProfileScreen() {
         </ProfileSettingCard>
 
         <ProfileSettingCard
-          title="Default Currency"
-          subtitle="Display balances and prices in your currency"
+          title={t('profileSettings.currency.title')}
+          subtitle={t('profileSettings.currency.subtitle')}
           onPress={() => setActivePicker('currency')}
         >
           <View style={styles.selectorRow}>
@@ -166,35 +231,35 @@ export const ProfileScreen = memo(function ProfileScreen() {
         </ProfileSettingCard>
 
         <ProfileSettingCard
-          title="Auto-refresh Data"
-          subtitle="Automatically fetch latest market and portfolio data"
+          title={t('profileSettings.autoRefresh.title')}
+          subtitle={t('profileSettings.autoRefresh.subtitle')}
         >
           <ToggleSwitch
             value={settings.autoRefresh}
             onValueChange={setAutoRefresh}
-            accessibilityLabel="Toggle auto-refresh data"
+            accessibilityLabel={t('profileSettings.autoRefresh.title')}
           />
         </ProfileSettingCard>
 
         <ProfileSettingCard
-          title="Sound Effects"
-          subtitle="Play sounds for notifications and actions"
+          title={t('profileSettings.soundEffects.title')}
+          subtitle={t('profileSettings.soundEffects.subtitle')}
         >
           <ToggleSwitch
             value={settings.soundEffects}
             onValueChange={setSoundEffects}
-            accessibilityLabel="Toggle sound effects"
+            accessibilityLabel={t('profileSettings.soundEffects.title')}
           />
         </ProfileSettingCard>
 
         <ProfileSettingCard
-          title="Haptic Feedback"
-          subtitle="Tactile vibration for actions and interactions"
+          title={t('profileSettings.hapticFeedback.title')}
+          subtitle={t('profileSettings.hapticFeedback.subtitle')}
         >
           <ToggleSwitch
             value={settings.hapticFeedback}
             onValueChange={setHapticFeedback}
-            accessibilityLabel="Toggle haptic feedback"
+            accessibilityLabel={t('profileSettings.hapticFeedback.title')}
           />
         </ProfileSettingCard>
       </>
@@ -210,6 +275,7 @@ export const ProfileScreen = memo(function ProfileScreen() {
       settings.language,
       settings.soundEffects,
       settings.username,
+      t,
     ],
   );
 
@@ -217,46 +283,46 @@ export const ProfileScreen = memo(function ProfileScreen() {
     () => (
       <>
         <ProfileSettingCard
-          title="Notifications"
-          subtitle="Receive notifications for key wallet events"
+          title={t('profileSettings.pushNotifications.title')}
+          subtitle={t('profileSettings.pushNotifications.subtitle')}
         >
           <ToggleSwitch
             value={settings.pushNotifications}
             onValueChange={setPushNotifications}
-            accessibilityLabel="Toggle notifications"
+            accessibilityLabel={t('profileSettings.pushNotifications.title')}
           />
         </ProfileSettingCard>
 
         <ProfileSettingCard
-          title="Transaction Alerts"
-          subtitle="Get notified when transfers and swaps are confirmed"
+          title={t('profileSettings.transactionAlerts.title')}
+          subtitle={t('profileSettings.transactionAlerts.subtitle')}
         >
           <ToggleSwitch
             value={settings.transactionAlerts}
             onValueChange={setTransactionAlerts}
-            accessibilityLabel="Toggle transaction alerts"
+            accessibilityLabel={t('profileSettings.transactionAlerts.title')}
           />
         </ProfileSettingCard>
 
         <ProfileSettingCard
-          title="Market Alerts"
-          subtitle="Alerts for high volatility and trending tokens"
+          title={t('profileSettings.marketAlerts.title')}
+          subtitle={t('profileSettings.marketAlerts.subtitle')}
         >
           <ToggleSwitch
             value={settings.marketAlerts}
             onValueChange={setMarketAlerts}
-            accessibilityLabel="Toggle market alerts"
+            accessibilityLabel={t('profileSettings.marketAlerts.title')}
           />
         </ProfileSettingCard>
 
         <ProfileSettingCard
-          title="Security Alerts"
-          subtitle="Instant alerts for authorization and Seed Vault activity"
+          title={t('profileSettings.securityAlerts.title')}
+          subtitle={t('profileSettings.securityAlerts.subtitle')}
         >
           <ToggleSwitch
             value={settings.securityAlerts}
             onValueChange={setSecurityAlerts}
-            accessibilityLabel="Toggle security alerts"
+            accessibilityLabel={t('profileSettings.securityAlerts.title')}
           />
         </ProfileSettingCard>
       </>
@@ -270,6 +336,7 @@ export const ProfileScreen = memo(function ProfileScreen() {
       settings.pushNotifications,
       settings.securityAlerts,
       settings.transactionAlerts,
+      t,
     ],
   );
 
@@ -277,25 +344,63 @@ export const ProfileScreen = memo(function ProfileScreen() {
     () => (
       <>
         <ProfileSettingCard
-          title="Hide Small Balances"
-          subtitle="Hide tokens and dust accounts under $1.00"
+          title={t('profileSettings.hideSmallBalances.title')}
+          subtitle={t('profileSettings.hideSmallBalances.subtitle')}
         >
           <ToggleSwitch
             value={settings.hideSmallBalances}
             onValueChange={setHideSmallBalances}
-            accessibilityLabel="Toggle hide small balances"
+            accessibilityLabel={t('profileSettings.hideSmallBalances.title')}
           />
         </ProfileSettingCard>
 
         <ProfileSettingCard
-          title="Compact Mode"
-          subtitle="Reduce card heights to fit more content on screen"
+          title={t('profileSettings.compactMode.title')}
+          subtitle={t('profileSettings.compactMode.subtitle')}
         >
           <ToggleSwitch
             value={settings.compactMode}
             onValueChange={setCompactMode}
-            accessibilityLabel="Toggle compact mode"
+            accessibilityLabel={t('profileSettings.compactMode.title')}
           />
+        </ProfileSettingCard>
+
+        <ProfileSettingCard
+          title="Home Widget Feed"
+          subtitle="Choose what your home screen widget shows"
+          onPress={() => setActivePicker('widgetSource')}
+        >
+          <View style={styles.selectorRow}>
+            <View style={styles.valuePill}>
+              <AppText style={styles.valueText} numberOfLines={1}>
+                {getWidgetSourceLabel(settings.widgetSource)}
+              </AppText>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color="rgba(255, 255, 255, 0.45)"
+            />
+          </View>
+        </ProfileSettingCard>
+
+        <ProfileSettingCard
+          title="Home Widget Theme"
+          subtitle="Follow system theme or force light/dark"
+          onPress={() => setActivePicker('widgetTheme')}
+        >
+          <View style={styles.selectorRow}>
+            <View style={styles.valuePill}>
+              <AppText style={styles.valueText} numberOfLines={1}>
+                {getWidgetThemeLabel(settings.widgetTheme)}
+              </AppText>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color="rgba(255, 255, 255, 0.45)"
+            />
+          </View>
         </ProfileSettingCard>
       </>
     ),
@@ -304,6 +409,9 @@ export const ProfileScreen = memo(function ProfileScreen() {
       setHideSmallBalances,
       settings.compactMode,
       settings.hideSmallBalances,
+      settings.widgetSource,
+      settings.widgetTheme,
+      t,
     ],
   );
 

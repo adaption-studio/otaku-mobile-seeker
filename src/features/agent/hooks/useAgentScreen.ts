@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 
 import { agentRepository } from '../data/agentRepository';
 import type {
@@ -23,23 +24,25 @@ export function useAgentScreen() {
 
     try {
       const [nextAgents, nextChats] = await Promise.all([
-        agentRepository.listAgents(),
-        agentRepository.listChats().catch(() => []),
+        agentRepository.listAgents().catch(() => []),
+        agentRepository.listChats(),
       ]);
 
       setAgents(nextAgents);
       setChats(nextChats);
       setError(null);
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : 'Failed to load your agents.');
+      setError(cause instanceof Error ? cause.message : 'Failed to load your chats.');
     } finally {
       setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
 
   const cycleFilter = useCallback(() => {
     setFilter((prev) => {
@@ -67,6 +70,9 @@ export function useAgentScreen() {
 
   const deleteChat = useCallback((chatId: string) => {
     setChats((prev) => prev.filter((chat) => chat.id !== chatId));
+    void agentRepository.deleteChat(chatId).catch((cause: unknown) => {
+      console.warn('[useAgentScreen] Failed to delete chat on server:', cause);
+    });
   }, []);
 
   const filteredAgents = useMemo(() => {

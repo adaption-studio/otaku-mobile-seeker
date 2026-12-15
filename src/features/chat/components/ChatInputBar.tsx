@@ -12,6 +12,7 @@ import { Fonts } from '@/design/foundations/fonts';
 import { Spacing } from '@/design/foundations/spacing';
 import { AppText } from '@/design/components/AppText';
 import { pickChatImage } from '@/services/chat/chatAttachments';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import type { AttachedMedia, AttachedToken } from '../domain/chatTypes';
 import { ChatAttachedMediaCard } from './ChatAttachedMediaCard';
 import { ChatAttachedTokenCard } from './ChatAttachedTokenCard';
@@ -41,6 +42,7 @@ export const ChatInputBar = memo(function ChatInputBar({
   disabled = false,
   onStop,
 }: ChatInputBarProps) {
+  const { t } = useTranslation();
   const [text, setText] = useState('');
   const [attachmentError, setAttachmentError] = useState<string>();
 
@@ -55,9 +57,9 @@ export const ChatInputBar = memo(function ChatInputBar({
         '[ChatInputBar] Image picker error:',
         err instanceof Error ? err.message : String(err)
       );
-      setAttachmentError('This image could not be attached. Please try again.');
+      setAttachmentError(t('chatUi.imageAttachError'));
     }
-  }, [onAttachMedia]);
+  }, [onAttachMedia, t]);
 
   const handleSend = useCallback(() => {
     if (disabled) return;
@@ -88,7 +90,7 @@ export const ChatInputBar = memo(function ChatInputBar({
         style={styles.input}
         value={text}
         onChangeText={setText}
-        placeholder="Ask Sensei anything..."
+        placeholder={t('chatUi.placeholder')}
         placeholderTextColor="rgba(255, 255, 255, 0.4)"
         multiline={true}
         numberOfLines={2}
@@ -111,8 +113,8 @@ export const ChatInputBar = memo(function ChatInputBar({
 
         {/* Send Button */}
         {onStop ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Stop response" onPress={onStop} style={styles.stopButton}>
-            <AppText variant="label">Stop</AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('chatUi.stop')} onPress={onStop} style={styles.stopButton}>
+            <AppText variant="label">{t('chatUi.stop')}</AppText>
           </Pressable>
         ) : <Pressable
           accessibilityRole="button"

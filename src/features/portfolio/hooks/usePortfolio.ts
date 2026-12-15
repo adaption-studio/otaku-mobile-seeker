@@ -4,16 +4,21 @@ import type { ImageSourcePropType } from 'react-native';
 
 import type {
   CollectibleItem,
+  PerpPositionHoldingItem,
   PortfolioSummary,
   PortfolioTab,
+  PredictionHoldingItem,
   PromoBannerItem,
   TokenItem,
 } from '@/features/portfolio/domain/portfolioTypes';
+import { fetchPerpPositions, type PerpPositionDto } from '@/services/perps/perpsApi';
 import { fetchBalanceHistory } from '@/services/portfolio/balanceHistoryApi';
 import { fetchPortfolio, type UnifiedPortfolio } from '@/services/portfolio/portfolioApi';
+import { fetchPredictPositions, type PredictPosition } from '@/services/prediction/predictionApi';
 import { useWalletProfile } from '@/services/profile/useWalletProfile';
 import { walletRealtimeClient } from '@/services/realtime/walletRealtimeClient';
 import { normalizeTokenDisplayName } from '@/shared/tokens/displayName';
+import { useCurrency } from '@/shared/hooks/useCurrency';
 import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
 
 const DEFAULT_AVATAR: ImageSourcePropType = require('@/assets/home-screen/donkey_avatar.png');
@@ -28,6 +33,8 @@ export type UsePortfolioResult = {
   setActiveTab: (tab: PortfolioTab) => void;
   tokens: TokenItem[];
   collectibles: CollectibleItem[];
+  perpPositions: PerpPositionHoldingItem[];
+  predictions: PredictionHoldingItem[];
   promoBanner: PromoBannerItem | null;
   dismissPromoBanner: () => void;
   copyWalletAddress: () => void;
@@ -43,9 +50,12 @@ export type UsePortfolioResult = {
 export function usePortfolio(): UsePortfolioResult {
   const activeAddress = useActiveWalletAddress();
   const profile = useWalletProfile();
+  const { setSolPriceUsd } = useCurrency();
   const [activeTab, setActiveTab] = useState<PortfolioTab>('tokens');
   const [promoBanner] = useState<PromoBannerItem | null>(null);
   const [portfolio, setPortfolio] = useState<UnifiedPortfolio | null>(null);
+  const [rawPerpPositions, setRawPerpPositions] = useState<PerpPositionDto[]>([]);
+  const [rawPositions, setRawPositions] = useState<PredictPosition[]>([]);
   const [balanceHistory, setBalanceHistory] = useState<number[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +64,8 @@ export function usePortfolio(): UsePortfolioResult {
     async (options?: { noCache?: boolean }) => {
       if (activeAddress === null || activeAddress.length === 0) {
         setPortfolio(null);
+        setRawPerpPositions([]);
+        setRawPositions([]);
         setBalanceHistory([]);
 
         return;
@@ -62,13 +74,22 @@ export function usePortfolio(): UsePortfolioResult {
       setIsRefreshing(true);
 
       try {
-        const [nextPortfolio, history] = await Promise.all([
+        const [nextPortfolio, history, nextPerps, nextPositions] = await Promise.all([
           fetchPortfolio({ noCache: options?.noCache ?? false }),
           fetchBalanceHistory().catch(() => ({ points: [], solPrice: 0 })),
+          fetchPerpPositions().catch(() => []),
+          fetchPredictPositions(activeAddress).catch(() => []),
         ]);
 
         setPortfolio(nextPortfolio);
+        setRawPerpPositions(nextPerps);
+        setRawPositions(nextPositions);
         setBalanceHistory(history.points.map((point) => point.usdValue));
+
+        if (history.solPrice > 0) {
+          setSolPriceUsd(history.solPrice);
+        }
+
         setError(null);
       } catch (cause: unknown) {
         setError(cause instanceof Error ? cause.message : 'Failed to load your portfolio.');
@@ -76,7 +97,7 @@ export function usePortfolio(): UsePortfolioResult {
         setIsRefreshing(false);
       }
     },
-    [activeAddress],
+    [activeAddress, setSolPriceUsd],
   );
 
   useEffect(() => {
@@ -121,6 +142,40 @@ export function usePortfolio(): UsePortfolioResult {
     [portfolio],
   );
 
+  const perpPositions = useMemo<PerpPositionHoldingItem[]>(
+    () =>
+      rawPerpPositions.map((pos) => ({
+        id: pos.id,
+        symbol: pos.symbol,
+        perpSide: pos.side,
+        sizeBase: pos.sizeBase,
+        notionalUsd: pos.notionalUsd,
+        entryPrice: pos.entryPrice,
+        markPrice: pos.markPrice,
+        unrealizedPnlUsd: pos.unrealizedPnlUsd,
+        leverage: pos.leverage,
+      })),
+    [rawPerpPositions],
+  );
+
+  const predictions = useMemo<PredictionHoldingItem[]>(
+    () =>
+      rawPositions.map((pos, idx) => ({
+        id: `${pos.marketId}-${pos.side}-${idx}`,
+        marketId: pos.marketId,
+        eventId: pos.eventId,
+        title: pos.title ?? pos.marketId,
+        side: pos.side,
+        shares: pos.shares,
+        valueUsd: pos.valueUsd,
+        pnlUsd: pos.pnlUsd,
+        claimable: pos.claimable,
+        claimed: pos.claimed,
+        imageUrl: pos.imageUrl,
+      })),
+    [rawPositions],
+  );
+
   const summary = useMemo<PortfolioSummary>(() => {
     return {
       totalBalanceUsd: portfolio?.totalBalance ?? 0,
@@ -158,6 +213,8 @@ export function usePortfolio(): UsePortfolioResult {
     setActiveTab,
     tokens,
     collectibles,
+    perpPositions,
+    predictions,
     promoBanner,
     dismissPromoBanner,
     copyWalletAddress,

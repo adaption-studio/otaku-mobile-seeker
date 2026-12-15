@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { AppSkeleton } from './AppSkeleton';
+import { SKELETON_BONE_COLOR, SkeletonWaveGroup, useSkeletonClock } from './useSkeletonPulse';
 
 type TokenListSkeletonProps = {
   /** Number of token rows to render. */
@@ -11,51 +11,32 @@ type TokenListSkeletonProps = {
 };
 
 /**
- * Loading skeleton shaped like a token list row (icon · name/ticker · value/mcap)
- * rather than an anonymous block, so the loading state matches the final layout.
+ * Synchronized staggered-wave token list skeleton (1 UI-thread clock for all rows).
  */
 export const TokenListSkeleton = memo(function TokenListSkeleton({
   rows = 8,
   showRank = false,
 }: TokenListSkeletonProps) {
+  const clock = useSkeletonClock();
+
   return (
     <View style={styles.container}>
       {Array.from({ length: rows }).map((_, index) => (
-        <View key={index} style={styles.row}>
-          {showRank ? (
-            <AppSkeleton
-              isLoading
-              layout={[{ key: 'rank', width: 14, height: 14, borderRadius: 4 }]}
-            />
-          ) : null}
+        <SkeletonWaveGroup key={index} progress={clock} index={index} style={styles.row}>
+          {showRank ? <View style={[styles.bone, styles.rankBone]} /> : null}
 
-          <AppSkeleton
-            isLoading
-            layout={[{ key: 'icon', width: 44, height: 44, borderRadius: 14 }]}
-          />
+          <View style={[styles.bone, styles.iconBone]} />
 
           <View style={styles.middle}>
-            <AppSkeleton
-              isLoading
-              layout={[{ key: 'name', width: 130, height: 14, borderRadius: 7 }]}
-            />
-            <AppSkeleton
-              isLoading
-              layout={[{ key: 'meta', width: 78, height: 12, borderRadius: 6 }]}
-            />
+            <View style={[styles.bone, styles.nameBone]} />
+            <View style={[styles.bone, styles.metaBone]} />
           </View>
 
           <View style={styles.right}>
-            <AppSkeleton
-              isLoading
-              layout={[{ key: 'value', width: 62, height: 14, borderRadius: 7 }]}
-            />
-            <AppSkeleton
-              isLoading
-              layout={[{ key: 'mcap', width: 74, height: 12, borderRadius: 6 }]}
-            />
+            <View style={[styles.bone, styles.valueBone]} />
+            <View style={[styles.bone, styles.mcapBone]} />
           </View>
-        </View>
+        </SkeletonWaveGroup>
       ))}
     </View>
   );
@@ -71,13 +52,46 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     gap: 10,
   },
+  bone: {
+    backgroundColor: SKELETON_BONE_COLOR,
+  },
+  rankBone: {
+    width: 14,
+    height: 14,
+    borderRadius: 4,
+  },
+  iconBone: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+  },
   middle: {
     flex: 1,
     gap: 8,
     minWidth: 0,
   },
+  nameBone: {
+    width: 130,
+    height: 14,
+    borderRadius: 7,
+  },
+  metaBone: {
+    width: 78,
+    height: 12,
+    borderRadius: 6,
+  },
   right: {
     alignItems: 'flex-end',
     gap: 8,
+  },
+  valueBone: {
+    width: 62,
+    height: 14,
+    borderRadius: 7,
+  },
+  mcapBone: {
+    width: 74,
+    height: 12,
+    borderRadius: 6,
   },
 });

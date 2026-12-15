@@ -12,7 +12,12 @@ import { getPrimaryPublicKey } from '@/services/wallet/signingService';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
 import { MOCK_SWAP_TOKENS } from '../data/mockSwapTokens';
-import { calculateSwapOutput, formatDollarAmount, formatSwapAmount } from '../domain/swapHelpers';
+import {
+  calculateSwapOutput,
+  formatDollarAmount,
+  formatSwapAmount,
+  sanitizeDecimalInput,
+} from '../domain/swapHelpers';
 import type { SwapToken } from '../domain/swapTypes';
 
 const SLIPPAGE_BPS = 50;
@@ -55,7 +60,15 @@ export function useSwapScreen(initialTokenTicker?: string) {
 
   const [inputToken, setInputToken] = useState<SwapToken>(defaultInput);
   const [outputToken, setOutputToken] = useState<SwapToken>(defaultOutput);
-  const [inputAmount, setInputAmount] = useState<string>('');
+  const [inputAmount, setInputAmountState] = useState<string>('');
+
+  const setInputAmount = useCallback(
+    (nextAmount: string) => {
+      setInputAmountState(sanitizeDecimalInput(nextAmount, inputToken.decimals ?? 9));
+    },
+    [inputToken.decimals],
+  );
+
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
   const [quote, setQuote] = useState<SwapQuoteResponse | null>(null);
   const [pickerTarget, setPickerTarget] = useState<'input' | 'output' | null>(null);
@@ -104,7 +117,7 @@ export function useSwapScreen(initialTokenTicker?: string) {
           if (!cancelled) {
             setQuote(next);
           }
-        } catch (cause: unknown) {
+        } catch (cause) {
           if (!cancelled) {
             console.warn('[useSwapScreen] Quote failed:', cause);
             setQuote(null);
@@ -149,6 +162,7 @@ export function useSwapScreen(initialTokenTicker?: string) {
   const switchTokens = useCallback(() => {
     setInputToken(outputToken);
     setOutputToken(inputToken);
+    setInputAmountState((prev) => sanitizeDecimalInput(prev, outputToken.decimals ?? 9));
   }, [inputToken, outputToken]);
 
   const openPicker = useCallback((target: 'input' | 'output') => {
@@ -166,6 +180,7 @@ export function useSwapScreen(initialTokenTicker?: string) {
           switchTokens();
         } else {
           setInputToken(token);
+          setInputAmountState((prev) => sanitizeDecimalInput(prev, token.decimals ?? 9));
         }
       } else if (pickerTarget === 'output') {
         if (token.id === inputToken.id) {
@@ -247,9 +262,9 @@ export function useSwapScreen(initialTokenTicker?: string) {
         'Swap Confirmed',
         `Swapped ${inputAmount} ${inputToken.ticker} → ~${activeQuote.outAmount} ${outputToken.ticker}\n${signature.slice(0, 8)}…`,
       );
-      setInputAmount('');
+      setInputAmountState('');
       setQuote(null);
-    } catch (cause: unknown) {
+    } catch (cause) {
       console.error('[useSwapScreen] Swap failed:', cause);
       showError('Swap Failed', cause instanceof Error ? cause.message : 'Transaction could not be executed');
     } finally {

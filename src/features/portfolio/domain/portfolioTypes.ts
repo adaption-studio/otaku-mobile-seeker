@@ -29,7 +29,33 @@ export type PortfolioSummary = {
   balanceHistory?: number[];
 };
 
-export type PortfolioTab = 'tokens' | 'collectibles';
+export type PredictionHoldingItem = {
+  id: string;
+  marketId: string;
+  eventId?: string;
+  title: string;
+  side: 'yes' | 'no';
+  shares: string;
+  valueUsd?: number;
+  pnlUsd?: number;
+  claimable: boolean;
+  claimed: boolean;
+  imageUrl?: string;
+};
+
+export type PerpPositionHoldingItem = {
+  id: string;
+  symbol: string;
+  perpSide: 'long' | 'short';
+  sizeBase: number;
+  notionalUsd: number;
+  entryPrice: number;
+  markPrice: number;
+  unrealizedPnlUsd: number;
+  leverage?: number;
+};
+
+export type PortfolioTab = 'tokens' | 'collectibles' | 'perps' | 'predictions';
 
 export type PromoBannerItem = {
   id: string;

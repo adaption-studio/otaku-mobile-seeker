@@ -1,41 +1,123 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 
+import { formatPercentChange, formatPriceUsd } from '@/features/discover/domain/formatters';
+import { tokenBookmarksService } from '@/services/token/tokenBookmarksService';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 import { tokenRepository } from '../data/tokenRepository';
-import {
-  FIGMA_DEFAULT_CANDLES,
-  generateCandles,
-} from '../domain/candleHelpers';
+import { generateCandles } from '../domain/candleHelpers';
 import type { ChartMode, TimeframeOption, TokenDetails } from '../domain/tokenTypes';
 
 export function useTokenDetails(tokenId: string) {
   const router = useRouter();
   const { showSuccess, showWarning } = useNotification();
+  const resolvedMint = useMemo(
+    () => tokenRepository.resolveMint(tokenId || 'sol'),
+    [tokenId],
+  );
 
-  const token: TokenDetails = useMemo(() => {
-    return tokenRepository.getTokenDetails(tokenId || 'bonke');
-  }, [tokenId]);
-
-  const [activeTimeframe, setActiveTimeframe] = useState<TimeframeOption>('1H');
+  const [activeTimeframe, setActiveTimeframe] = useState<TimeframeOption>('24H');
   const [chartMode, setChartMode] = useState<ChartMode>('candles');
   const [scrubbedPrice, setScrubbedPrice] = useState<number | null>(null);
+  const [token, setToken] = useState<TokenDetails>(
+    () =>
+      tokenRepository.getCachedTokenDetails(resolvedMint, '24H') ??
+      tokenRepository.createPlaceholder(resolvedMint),
+  );
+  const [isLoading, setIsLoading] = useState(
+    () => tokenRepository.getCachedTokenDetails(resolvedMint, '24H') === undefined,
+  );
+  const [isChartLoading, setIsChartLoading] = useState(
+    () => tokenRepository.getCachedTokenDetails(resolvedMint, '24H') === undefined,
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [isBookmarked, setIsBookmarked] = useState<boolean>(() =>
+    tokenBookmarksService.isBookmarked(resolvedMint),
+  );
+  const requestRef = useRef(0);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+
+  const loadToken = useCallback(
+    async (mint: string, timeframe: TimeframeOption, forceRefresh = false) => {
+      const requestId = ++requestRef.current;
+      const cached = tokenRepository.getCachedTokenDetails(mint, timeframe);
+
+      if (cached !== undefined && !forceRefresh) {
+        setToken(cached);
+        setIsLoading(false);
+        setIsChartLoading(false);
+        setError(null);
+      } else {
+        setIsChartLoading(true);
+
+        if (tokenRef.current.id !== mint) {
+          setToken(tokenRepository.createPlaceholder(mint));
+          setIsLoading(true);
+        }
+      }
+
+      try {
+        const fresh = await tokenRepository.fetchTokenDetails(mint, timeframe, {
+          forceRefresh,
+          previous: tokenRef.current.id === mint ? tokenRef.current : undefined,
+        });
+
+        if (requestRef.current === requestId) {
+          setToken(fresh);
+          setError(null);
+
+          if (tokenBookmarksService.isBookmarked(fresh.id)) {
+            tokenBookmarksService.updateBookmarkPrices([
+              {
+                id: fresh.id,
+                priceUsd: fresh.priceUsd,
+                priceChangePercent: fresh.changePercent,
+              },
+            ]);
+          }
+        }
+      } catch (cause: unknown) {
+        console.warn('[useTokenDetails] Failed to load token details:', cause);
+
+        if (requestRef.current === requestId && cached === undefined) {
+          setError(cause instanceof Error ? cause.message : 'Unable to load token details.');
+        }
+      } finally {
+        if (requestRef.current === requestId) {
+          setIsLoading(false);
+          setIsChartLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    setIsBookmarked(tokenBookmarksService.isBookmarked(resolvedMint));
+    return tokenBookmarksService.subscribe(() => {
+      setIsBookmarked(tokenBookmarksService.isBookmarked(resolvedMint));
+    });
+  }, [resolvedMint]);
+
+  useEffect(() => {
+    setScrubbedPrice(null);
+    void loadToken(resolvedMint, activeTimeframe);
+  }, [resolvedMint, activeTimeframe, loadToken]);
 
   const activeHistory = useMemo(() => {
-    return token.history[activeTimeframe] ?? token.history['1H'];
+    return token.history[activeTimeframe] ?? token.history['24H'] ?? [0, 0];
   }, [token, activeTimeframe]);
 
   const activeCandles = useMemo(() => {
-    if (token.candles && token.candles[activeTimeframe]) {
-      return token.candles[activeTimeframe];
+    const serverCandles = token.candles?.[activeTimeframe];
+
+    if (serverCandles && serverCandles.length > 0) {
+      return serverCandles;
     }
 
-    if (activeTimeframe === '1H') {
-      return FIGMA_DEFAULT_CANDLES;
-    }
-
-    return generateCandles(activeHistory, 38);
+    return generateCandles(activeHistory, 24);
   }, [token, activeTimeframe, activeHistory]);
 
   const initialPrice = activeHistory[0] ?? token.priceUsd;
@@ -69,9 +151,9 @@ export function useTokenDetails(tokenId: string) {
     // SAFETY: Expo Router typegen will register swap route params
     router.push({
       pathname: '/(app)/swap',
-      params: { inputToken: token.ticker },
-    } as any);
-  }, [router, token.ticker]);
+      params: { inputToken: token.ticker, outputMint: token.id },
+    } as never);
+  }, [router, token.id, token.ticker]);
 
   const handleAskAi = useCallback(() => {
     // SAFETY: Expo Router typegen will register chat route params
@@ -79,15 +161,24 @@ export function useTokenDetails(tokenId: string) {
       pathname: '/(app)/chat',
       params: {
         tokenAddress: token.id,
-        tokenSymbol: token.ticker,
+        tokenSymbol: token.ticker.replace(/^\$/u, ''),
         tokenName: token.name,
-        tokenPrice: token.priceUsd,
-        tokenPriceChange: String(token.changePercent),
+        tokenPrice: formatPriceUsd(token.priceUsd),
+        tokenPriceChange: formatPercentChange(token.changePercent),
         tokenMarketCap: token.stats.mcap,
-        tokenIconUrl: '',
+        tokenIconUrl: token.iconUrl ?? '',
       },
-    } as any);
-  }, [router, token.changePercent, token.id, token.name, token.priceUsd, token.stats.mcap, token.ticker]);
+    } as never);
+  }, [
+    router,
+    token.changePercent,
+    token.iconUrl,
+    token.id,
+    token.name,
+    token.priceUsd,
+    token.stats.mcap,
+    token.ticker,
+  ]);
 
   const handleOpenLink = useCallback(
     async (url?: string) => {
@@ -106,7 +197,7 @@ export function useTokenDetails(tokenId: string) {
       } catch (err: unknown) {
         console.warn(
           `[useTokenDetails] Could not open URL ${url}:`,
-          err instanceof Error ? err.message : String(err)
+          err instanceof Error ? err.message : String(err),
         );
         showWarning('Link', `Could not open ${url}`);
       }
@@ -114,8 +205,33 @@ export function useTokenDetails(tokenId: string) {
     [showSuccess, showWarning],
   );
 
+  const handleToggleBookmark = useCallback(() => {
+    const ticker = token.ticker.replace(/^\$/u, '') || token.name;
+
+    const next = tokenBookmarksService.toggleBookmark({
+      id: token.id,
+      name: token.name,
+      ticker,
+      iconUri: token.iconUrl,
+      priceUsd: token.priceUsd,
+      priceChangePercent: token.changePercent,
+      marketCap: 0,
+    });
+
+    setIsBookmarked(next);
+  }, [token.changePercent, token.iconUrl, token.id, token.name, token.priceUsd, token.ticker]);
+
+  const retry = useCallback(() => {
+    void loadToken(resolvedMint, activeTimeframe, true);
+  }, [loadToken, resolvedMint, activeTimeframe]);
+
   return {
     token,
+    isBookmarked,
+    isLoading,
+    isChartLoading,
+    error,
+    retry,
     activeTimeframe,
     setActiveTimeframe,
     chartMode,
@@ -127,6 +243,7 @@ export function useTokenDetails(tokenId: string) {
     currentChangeAmount,
     setScrubbedPrice,
     handleGoBack,
+    handleToggleBookmark,
     handleTrade,
     handleAskAi,
     handleOpenLink,

@@ -83,10 +83,26 @@ export const Endpoints = {
     marketCap: '/api/v1/market/market-cap',
     /** Newly launched tokens (authenticated). */
     newTokens: '/api/v1/new-tokens',
+    /** Live token search by name, ticker, or Solana mint address (authenticated). */
+    search: '/api/v1/market/search',
+    /** Detailed token metrics + OHLCV candles (authenticated). */
+    tokenDetails: '/api/v1/market/tokens',
+  },
+  perps: {
+    /** Phoenix perpetual markets overview (authenticated). */
+    markets: '/api/v1/perps/markets',
+    /** Build unsigned Solana transaction for market perp order (authenticated). */
+    marketOrder: '/api/v1/perps/orders/market',
+    /** Build unsigned Solana transaction for limit perp order (authenticated). */
+    limitOrder: '/api/v1/perps/orders/limit',
+    /** Authenticated trader state / open positions. */
+    traderState: '/api/v1/perps/trader/state',
   },
   ai: {
     /** Streaming AI chat (authenticated). */
     chat: '/api/v1/chat',
+    /** Live speech-to-speech Zoom Voice Agent WebSocket proxy (authenticated). */
+    voice: '/api/v1/ai/voice',
     /** Chat session collection: list (GET) / create (POST). */
     chats: '/api/v1/chats',
     /** AI memory: read (GET) / clear (DELETE). */
@@ -104,5 +120,9 @@ export const Endpoints = {
     rank: '/api/v1/gamification/rank',
     /** Global leaderboard (public). */
     leaderboard: '/api/v1/gamification/leaderboard',
+  },
+  rates: {
+    /** Latest USD-to-fiat exchange rates (authenticated). */
+    latest: '/api/v1/rates',
   },
 } as const;

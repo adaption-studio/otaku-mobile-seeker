@@ -13,9 +13,10 @@ import { AppScreen } from '@/design/components/AppScreen';
 import { validateReferralCode } from '@/services/referral/referralApi';
 import { ClipboardButton, RedButton, styles } from '../components/onboardingUi';
 import { onboardingRepository } from '../data/onboardingRepository';
-import { OnboardingCopy } from '../domain/onboardingCopy';
+import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
 
 export function ReferralScreen() {
+  const copy = useOnboardingCopy();
   const [code, setCode] = useState('');
   const [isValidating, setIsValidating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,16 +55,16 @@ export function ReferralScreen() {
         onboardingRepository.setReferralCode(trimmed);
         router.push('/(auth)/notifications');
       } else {
-        setError(result.message ?? OnboardingCopy.referral.invalid);
+        setError(result.message ?? copy.referral.invalid);
         shake();
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : OnboardingCopy.referral.invalid);
+      setError(cause instanceof Error ? cause.message : copy.referral.invalid);
       shake();
     } finally {
       setIsValidating(false);
     }
-  }, [code, shake]);
+  }, [code, copy.referral.invalid, shake]);
 
   const onPaste = useCallback(async () => {
     const text = await Clipboard.getStringAsync();
@@ -78,7 +79,7 @@ export function ReferralScreen() {
       <KeyboardAvoidingView behavior="height" style={styles.container}>
         <View style={[styles.content, styles.contentTop]}>
           <View style={styles.headerContainer}>
-            <Text style={styles.title}>{OnboardingCopy.referral.title}</Text>
+            <Text style={styles.title}>{copy.referral.title}</Text>
           </View>
 
           <View style={styles.bottomSection}>
@@ -88,7 +89,7 @@ export function ReferralScreen() {
               <Animated.View style={[styles.inputContainer, animatedInput]}>
                 <TextInput
                   style={styles.input}
-                  placeholder={OnboardingCopy.referral.placeholder}
+                  placeholder={copy.referral.placeholder}
                   placeholderTextColor="#888888"
                   value={code}
                   onChangeText={(text) => {
@@ -104,14 +105,14 @@ export function ReferralScreen() {
               </Animated.View>
 
               <ClipboardButton
-                label={OnboardingCopy.referral.paste}
+                label={copy.referral.paste}
                 onPress={() => {
                   void onPaste();
                 }}
               />
 
               <RedButton
-                label={OnboardingCopy.referral.action}
+                label={copy.referral.action}
                 onPress={() => {
                   void onContinue();
                 }}

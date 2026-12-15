@@ -31,6 +31,66 @@ export interface PredictMarketDetail {
   disclaimer?: string;
 }
 
+export interface JupiterPredictPricingDto {
+  buyYesPriceUsd?: number | null;
+  sellYesPriceUsd?: number | null;
+  buyNoPriceUsd?: number | null;
+  sellNoPriceUsd?: number | null;
+  volume?: number | null;
+}
+
+export interface JupiterPredictChildMarketDto {
+  provider?: string;
+  marketId: string;
+  eventId?: string;
+  status?: string;
+  result?: string | null;
+  title: string;
+  openTime?: number | null;
+  closeTime?: number | null;
+  rulesPrimary?: string;
+  rulesSecondary?: string;
+  pricing?: JupiterPredictPricingDto | null;
+  imageUrl?: string | null;
+  image?: string | null;
+  icon?: string | null;
+  metadata?: {
+    imageUrl?: string | null;
+    title?: string;
+  } | null;
+  outcomes?: string[];
+}
+
+export interface JupiterPredictEventDto {
+  eventId: string;
+  isActive?: boolean;
+  isLive?: boolean;
+  category?: string;
+  subcategory?: string;
+  imageUrl?: string | null;
+  image?: string | null;
+  icon?: string | null;
+  metadata?: {
+    slug?: string;
+    title?: string;
+    isLive?: boolean;
+    series?: string;
+    eventId?: string;
+    imageUrl?: string | null;
+    subtitle?: string;
+    closeTime?: string | null;
+  };
+  volumeUsd?: string | number | null;
+  volume24hr?: string | number | null;
+  closeCondition?: string;
+  markets?: JupiterPredictChildMarketDto[];
+}
+
+export type PredictMarketApiPayload =
+  | PredictMarketDetail
+  | JupiterPredictEventDto
+  | JupiterPredictChildMarketDto;
+
 export interface PredictQuote {
   quoteId: string;
   marketId: string;
@@ -67,9 +127,14 @@ export interface PredictOrder {
 
 export interface PredictPosition {
   marketId: string;
+  eventId?: string;
+  title?: string;
+  imageUrl?: string;
   category: string | null;
   side: PredictSide;
   shares: string;
+  valueUsd?: number;
+  pnlUsd?: number;
   phase: PredictPhase;
   claimable: boolean;
   claimed: boolean;
@@ -78,7 +143,7 @@ export interface PredictPosition {
 
 interface MarketEnvelope {
   success?: boolean;
-  data?: PredictMarketDetail;
+  data?: PredictMarketApiPayload;
 }
 
 interface QuoteEnvelope {
@@ -96,12 +161,84 @@ interface SubmitEnvelope {
   data?: { orderId: string; status: string; signature: string };
 }
 
-interface PositionsEnvelope {
-  success?: boolean;
-  data?: { wallet: string; positions: PredictPosition[] };
+interface JupiterPositionItemDto {
+  pubkey?: string;
+  marketId?: string;
+  eventId?: string;
+  marketTitle?: string;
+  eventTitle?: string;
+  title?: string;
+  imageUrl?: string | null;
+  category?: string | null;
+  isYes?: boolean;
+  side?: PredictSide;
+  contracts?: string | number;
+  shares?: string | number;
+  valueUsd?: string | number;
+  pnlUsd?: string | number;
+  phase?: PredictPhase;
+  claimable?: boolean;
+  claimed?: boolean;
+  outcome?: PredictSide | null;
 }
 
-export async function fetchPredictMarket(marketId: string): Promise<PredictMarketDetail> {
+interface PositionsEnvelope {
+  success?: boolean;
+  data?: {
+    wallet?: string;
+    positions?:
+      | PredictPosition[]
+      | {
+          data?: JupiterPositionItemDto[];
+        };
+  };
+}
+
+function normalizePositionDto(dto: JupiterPositionItemDto): PredictPosition {
+  const rawShares = dto.shares ?? dto.contracts ?? '0';
+  const numShares = Number(rawShares);
+
+  const formattedShares =
+    Number.isFinite(numShares) && numShares >= 100_000
+      ? (numShares / 1_000_000).toFixed(2)
+      : String(rawShares);
+
+  const rawValue = dto.valueUsd !== undefined ? Number(dto.valueUsd) : undefined;
+
+  const valueUsd =
+    rawValue !== undefined && Number.isFinite(rawValue)
+      ? rawValue >= 10_000
+        ? rawValue / 1_000_000
+        : rawValue
+      : undefined;
+
+  const rawPnl = dto.pnlUsd !== undefined ? Number(dto.pnlUsd) : undefined;
+
+  const pnlUsd =
+    rawPnl !== undefined && Number.isFinite(rawPnl)
+      ? Math.abs(rawPnl) >= 10_000
+        ? rawPnl / 1_000_000
+        : rawPnl
+      : undefined;
+
+  return {
+    marketId: dto.marketId ?? dto.pubkey ?? '',
+    eventId: dto.eventId,
+    title: dto.marketTitle ?? dto.eventTitle ?? dto.title,
+    imageUrl: dto.imageUrl ?? undefined,
+    category: dto.category ?? null,
+    side: dto.side ?? (dto.isYes === false ? 'no' : 'yes'),
+    shares: formattedShares,
+    valueUsd,
+    pnlUsd,
+    phase: dto.phase ?? 'primary',
+    claimable: dto.claimable === true,
+    claimed: dto.claimed === true,
+    outcome: dto.outcome ?? null,
+  };
+}
+
+export async function fetchPredictMarket(marketId: string): Promise<PredictMarketApiPayload> {
   const envelope = await apiClient.request<MarketEnvelope, undefined>({
     method: 'GET',
     path: `${Endpoints.prediction.markets}/${encodeURIComponent(marketId)}`,
@@ -125,7 +262,17 @@ export async function fetchPredictPositions(wallet: string): Promise<PredictPosi
     parse: parseJsonBody<PositionsEnvelope>,
   });
 
-  return envelope.data?.positions ?? [];
+  const rawPositions = envelope.data?.positions;
+
+  if (Array.isArray(rawPositions)) {
+    return rawPositions;
+  }
+
+  if (rawPositions && Array.isArray(rawPositions.data)) {
+    return rawPositions.data.map(normalizePositionDto);
+  }
+
+  return [];
 }
 
 export async function quotePredictOrder(input: {

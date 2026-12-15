@@ -5,6 +5,7 @@ import { LiquidGlassView } from 'react-native-liquid-glassmorphism';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 type TokenActionButtonsProps = {
   onAskAi: () => void;
@@ -15,6 +16,8 @@ export const TokenActionButtons = memo(function TokenActionButtons({
   onAskAi,
   onTrade,
 }: TokenActionButtonsProps) {
+  const { t } = useTranslation();
+
   return (
     <View style={styles.container}>
       <Pressable
@@ -36,7 +39,14 @@ export const TokenActionButtons = memo(function TokenActionButtons({
           tintColor="rgba(255, 255, 255, 0.10)"
           style={styles.askAiGlass}
         >
-          <AppText style={styles.buttonText}>Ask AI</AppText>
+          <AppText
+            style={styles.buttonText}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.65}
+          >
+            {t('tokenDetailsUi.askAi')}
+          </AppText>
         </LiquidGlassView>
       </Pressable>
 
@@ -46,7 +56,14 @@ export const TokenActionButtons = memo(function TokenActionButtons({
         onPress={onTrade}
         style={({ pressed }) => [styles.tradeButton, pressed && styles.buttonPressed]}
       >
-        <AppText style={styles.buttonText}>Trade</AppText>
+        <AppText
+          style={styles.buttonText}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.65}
+        >
+          {t('tokenDetailsUi.trade')}
+        </AppText>
       </Pressable>
     </View>
   );
@@ -67,6 +84,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 66,
     borderRadius: 33,
+    paddingHorizontal: 14,
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
@@ -78,6 +96,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 66,
     borderRadius: 33,
+    paddingHorizontal: 14,
     backgroundColor: '#FF4245',
     justifyContent: 'center',
     alignItems: 'center',

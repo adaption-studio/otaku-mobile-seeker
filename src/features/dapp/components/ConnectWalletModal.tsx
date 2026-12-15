@@ -12,10 +12,12 @@ import { dappPermissionsService } from '@/services/dapp';
 import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
 import { dappRequestStore } from '@/shared/dapp/dappRequestStore';
 import { useSecureScreen } from '@/shared/hooks/useSecureScreen';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 export const ConnectWalletModal = memo(function ConnectWalletModal() {
   useSecureScreen();
 
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const activeAddress = useActiveWalletAddress();
 
@@ -58,7 +60,7 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
     }
 
     if (!activeAddress) {
-      Alert.alert('Wallet locked', 'Unlock your wallet before connecting to a dApp.');
+      Alert.alert(t('dappUi.walletLockedTitle'), t('dappUi.walletLockedBody'));
 
       return;
     }
@@ -69,7 +71,7 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
           await dappPermissionsService.grantPermission(storedRequest.originUrl, activeAddress);
         } catch (err: unknown) {
           Alert.alert(
-            'Insecure Origin Blocked',
+            t('dappUi.insecureOriginTitle'),
             err instanceof Error ? err.message : 'Cannot grant permission to this origin.'
           );
 
@@ -82,7 +84,7 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
     };
 
     void completeConnect();
-  }, [activeAddress, isBlocked, numericId, storedRequest?.originUrl, transport]);
+  }, [activeAddress, isBlocked, numericId, storedRequest?.originUrl, t, transport]);
 
   const handleDecline = useCallback(() => {
     dappRequestStore.reject(numericId, 'connect', 'The user rejected the connection.');
@@ -90,7 +92,7 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
   }, [numericId]);
 
   return (
-    <AppScreen style={[styles.container, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 20 }]}>
+    <AppScreen edges={[]} style={[styles.container, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 20 }]}>
       <View style={styles.content}>
         <View style={styles.header}>
           <View style={styles.iconCircle}>
@@ -119,7 +121,7 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
             </AppText>
           </View>
 
-          <AppText style={styles.title}>Connect Wallet</AppText>
+          <AppText style={styles.title}>{t('dappUi.connectWallet')}</AppText>
           <AppText style={[styles.domainText, isBlocked && styles.domainBlockedText]}>
             {displayDomain}
           </AppText>
@@ -157,14 +159,14 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
               ]}
             >
               {isBlocked
-                ? 'Phishing / Domain Mismatch Blocked'
+                ? t('dappUi.phishingBlocked')
                 : isVerifiedOrigin
                   ? isMwa && verifyInfo?.callingPackage
                     ? `Verified Android App (${verifyInfo.callingPackage})`
-                    : 'Verified Domain'
+                    : t('dappUi.verifiedDomain')
                   : isMwa && verifyInfo?.associationSource === 'local-browser'
                     ? 'Local Browser (MWA 2.0)'
-                    : 'Unverified Remote Metadata'}
+                    : t('dappUi.unverifiedOrigin')}
             </AppText>
           </View>
 
@@ -190,17 +192,17 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
             </View>
           ) : null}
 
-          <AppText style={styles.cardHeader}>REQUESTED PERMISSIONS</AppText>
+          <AppText style={styles.cardHeader}>{t('dappUi.requestedPermissions')}</AppText>
 
           <View style={styles.permItem}>
             <Ionicons name="checkmark-circle" size={18} color="#4ADE80" />
-            <AppText style={styles.permText}>View your Solana public key and balances</AppText>
+            <AppText style={styles.permText}>{t('dappUi.permViewBalance')}</AppText>
           </View>
 
           <View style={styles.permItem}>
             <Ionicons name="checkmark-circle" size={18} color="#4ADE80" />
             <AppText style={styles.permText}>
-              Request explicit approval for Sign-In (SIWS) and transactions
+              {t('dappUi.permRequestApproval')}
             </AppText>
           </View>
 
@@ -209,7 +211,7 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
           <View style={styles.permItem}>
             <Ionicons name="shield-checkmark" size={18} color={palette.sand} />
             <AppText style={styles.securityText}>
-              Your private keys and recovery phrase never leave Otaku&apos;s hardware-sealed vault.
+              {t('dappUi.keysStayInVault')}
             </AppText>
           </View>
         </View>
@@ -217,21 +219,23 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
         <View style={styles.actions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Decline connection"
+            accessibilityLabel={t('dappUi.decline')}
             style={styles.declineBtn}
             onPress={handleDecline}
           >
-            <AppText style={styles.declineText}>Decline</AppText>
+            <AppText style={styles.declineText}>{t('dappUi.decline')}</AppText>
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Connect wallet"
+            accessibilityLabel={t('dappUi.connect')}
             style={[styles.connectBtn, isBlocked && styles.connectBtnDisabled]}
             onPress={handleConnect}
             disabled={isBlocked}
           >
-            <AppText style={styles.connectText}>{isBlocked ? 'Blocked' : 'Connect'}</AppText>
+            <AppText style={styles.connectText}>
+              {isBlocked ? t('dappUi.blocked') : t('dappUi.connect')}
+            </AppText>
           </Pressable>
         </View>
       </View>
@@ -242,7 +246,7 @@ export const ConnectWalletModal = memo(function ConnectWalletModal() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#161616',
+    backgroundColor: '#1A1A1A',
   },
   content: {
     flex: 1,

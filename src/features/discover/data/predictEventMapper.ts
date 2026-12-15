@@ -425,8 +425,14 @@ export function mapJupiterEventToPredict(event: JupiterEventDto): PredictMarket 
 
   const volumeSource = event.volumeUsd ?? sumMarketsVolume(markets);
   const { formatted: volumeUsd, numericUsd: volumeRawUsd } = formatCompactUsd(volumeSource);
-  const targetId = primaryMarket?.marketId ?? event.eventId;
+  // Always navigate with eventId so the detail screen opens the full event with all outcomes & header image.
+  const targetId = event.eventId || primaryMarket?.marketId || '';
   const isLive = Boolean(event.isLive ?? event.metadata?.isLive);
+
+  const resolvedImageUrl = [
+    event.metadata?.imageUrl,
+    primaryMarket?.metadata?.imageUrl,
+  ].find((url): url is string => url !== undefined && url.trim().length > 0);
 
   return {
     id: targetId,
@@ -439,7 +445,7 @@ export function mapJupiterEventToPredict(event: JupiterEventDto): PredictMarket 
     outcomes: resolved.outcomes,
     volumeUsd,
     volumeRawUsd,
-    imageUrl: event.metadata?.imageUrl ?? primaryMarket?.metadata?.imageUrl,
+    imageUrl: resolvedImageUrl,
     provider: event.provider ?? event.source ?? 'Jupiter',
     isLive,
     isTeamMarket: resolved.isTeamMarket,

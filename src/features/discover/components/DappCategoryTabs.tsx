@@ -3,9 +3,16 @@ import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import type { DappCategory } from '../domain/discoverTypes';
 
-const DAPP_CATEGORIES: DappCategory[] = ['All', 'DeFi', 'Tools', 'Marketplace', 'Trading'];
+const DAPP_CATEGORIES: readonly { id: DappCategory; labelKey: string }[] = [
+  { id: 'All', labelKey: 'discoverUi.dappCategories.all' },
+  { id: 'DeFi', labelKey: 'discoverUi.dappCategories.defi' },
+  { id: 'Tools', labelKey: 'discoverUi.dappCategories.tools' },
+  { id: 'Marketplace', labelKey: 'discoverUi.dappCategories.marketplace' },
+  { id: 'Trading', labelKey: 'discoverUi.dappCategories.trading' },
+];
 
 type DappCategoryTabsProps = {
   activeCategory: DappCategory;
@@ -17,6 +24,8 @@ export const DappCategoryTabs = memo(function DappCategoryTabs({
   activeCategory,
   onSelectCategory,
 }: DappCategoryTabsProps) {
+  const { t } = useTranslation();
+
   return (
     <ScrollView
       horizontal
@@ -25,20 +34,21 @@ export const DappCategoryTabs = memo(function DappCategoryTabs({
       contentContainerStyle={styles.container}
     >
       {DAPP_CATEGORIES.map((category) => {
-        const isActive = activeCategory === category;
+        const isActive = activeCategory === category.id;
+        const label = t(category.labelKey);
 
         return (
           <Pressable
-            key={category}
+            key={category.id}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            accessibilityLabel={`${category} category`}
-            onPress={() => onSelectCategory(category)}
+            accessibilityLabel={label}
+            onPress={() => onSelectCategory(category.id)}
             hitSlop={8}
             style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}
           >
             <AppText style={[styles.tabText, isActive ? styles.activeText : styles.inactiveText]}>
-              {category}
+              {label}
             </AppText>
           </Pressable>
         );

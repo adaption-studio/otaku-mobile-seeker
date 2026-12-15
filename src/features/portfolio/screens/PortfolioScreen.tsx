@@ -9,17 +9,22 @@ import { AppText } from "@/design/components/AppText";
 import { palette } from "@/design/foundations/colors";
 import { Fonts } from "@/design/foundations/fonts";
 import { CollectibleGridItem } from "@/features/portfolio/components/CollectibleGridItem";
+import { PerpPositionHoldingRow } from "@/features/portfolio/components/PerpPositionHoldingRow";
 import { PortfolioActions } from "@/features/portfolio/components/PortfolioActions";
 import { PortfolioBalanceCard } from "@/features/portfolio/components/PortfolioBalanceCard";
 import { PortfolioHeader } from "@/features/portfolio/components/PortfolioHeader";
 import { PortfolioPromoBanner } from "@/features/portfolio/components/PortfolioPromoBanner";
 import { PortfolioSubTabs } from "@/features/portfolio/components/PortfolioSubTabs";
+import { PredictionHoldingItemRow } from "@/features/portfolio/components/PredictionHoldingItemRow";
 import { TokenListItem } from "@/features/portfolio/components/TokenListItem";
 import type {
   CollectibleItem,
+  PerpPositionHoldingItem,
+  PredictionHoldingItem,
   TokenItem,
 } from "@/features/portfolio/domain/portfolioTypes";
 import { usePortfolio } from "@/features/portfolio/hooks/usePortfolio";
+import { useTranslation } from "@/shared/hooks/useTranslation";
 import { useNotification } from "@/shared/providers/NotificationProvider";
 
 type CollectibleRow = {
@@ -30,6 +35,7 @@ type CollectibleRow = {
 
 export function PortfolioScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { showError } = useNotification();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -41,6 +47,8 @@ export function PortfolioScreen() {
     setActiveTab,
     tokens,
     collectibles,
+    perpPositions,
+    predictions,
     promoBanner,
     dismissPromoBanner,
     copyWalletAddress,
@@ -49,8 +57,8 @@ export function PortfolioScreen() {
   const handleReceive = useCallback(() => {
     if (!summary.walletAddress) {
       showError(
-        'Wallet Unavailable',
-        'No active wallet address found. Please initialize or unlock your wallet.'
+        t('portfolioUi.walletUnavailableTitle'),
+        t('portfolioUi.walletUnavailableMessage'),
       );
 
       return;
@@ -83,6 +91,24 @@ export function PortfolioScreen() {
   const handlePressCollectible = useCallback(
     (_collectible: CollectibleItem) => {},
     [],
+  );
+
+  const handlePressPerpPosition = useCallback(
+    (holding: PerpPositionHoldingItem) => {
+      // SAFETY: Expo Router typegen will register the perp route
+      router.push({ pathname: '/perp/[id]', params: { id: holding.symbol } } as never);
+    },
+    [router],
+  );
+
+  const handlePressPrediction = useCallback(
+    (holding: PredictionHoldingItem) => {
+      const targetId = holding.eventId ?? holding.marketId;
+
+      // SAFETY: Expo Router typegen will register the predict route
+      router.push({ pathname: '/predict/[id]', params: { id: targetId } } as never);
+    },
+    [router],
   );
 
   const handlePressHistory = useCallback(() => {
@@ -160,11 +186,17 @@ export function PortfolioScreen() {
     ],
   );
 
-  const listData: (TokenItem | CollectibleRow)[] =
-    activeTab === "tokens" ? tokens : collectibleRows;
+  const listData: (TokenItem | CollectibleRow | PerpPositionHoldingItem | PredictionHoldingItem)[] =
+    activeTab === "tokens"
+      ? tokens
+      : activeTab === "collectibles"
+        ? collectibleRows
+        : activeTab === "perps"
+          ? perpPositions
+          : predictions;
 
   const renderItem = useCallback(
-    ({ item }: { item: TokenItem | CollectibleRow }) => {
+    ({ item }: { item: TokenItem | CollectibleRow | PerpPositionHoldingItem | PredictionHoldingItem }) => {
       if ("left" in item) {
         return (
           <View style={styles.columnWrapper}>
@@ -189,13 +221,31 @@ export function PortfolioScreen() {
         );
       }
 
+      if ("perpSide" in item) {
+        return (
+          <PerpPositionHoldingRow
+            item={item}
+            onPress={handlePressPerpPosition}
+          />
+        );
+      }
+
+      if ("side" in item) {
+        return (
+          <PredictionHoldingItemRow
+            item={item}
+            onPress={handlePressPrediction}
+          />
+        );
+      }
+
       return <TokenListItem token={item} onPress={handlePressToken} />;
     },
-    [cardSize, handlePressCollectible, handlePressToken],
+    [cardSize, handlePressCollectible, handlePressPerpPosition, handlePressPrediction, handlePressToken],
   );
 
   const keyExtractor = useCallback(
-    (item: TokenItem | CollectibleRow) => item.id,
+    (item: TokenItem | CollectibleRow | PerpPositionHoldingItem | PredictionHoldingItem) => item.id,
     [],
   );
 
@@ -203,16 +253,26 @@ export function PortfolioScreen() {
     () => (
       <View style={styles.emptyState}>
         <AppText style={styles.emptyTitle}>
-          {activeTab === "collectibles" ? "No collectibles found" : "No tokens found"}
+          {activeTab === "collectibles"
+            ? t('portfolioUi.noCollectiblesTitle')
+            : activeTab === "perps"
+              ? "No open perp positions"
+              : activeTab === "predictions"
+                ? t('portfolioUi.noPredictionsTitle')
+                : t('portfolioUi.noTokensTitle')}
         </AppText>
         <AppText style={styles.emptySubtitle}>
           {activeTab === "collectibles"
-            ? "NFTs and collectibles you own will appear here."
-            : "Tokens you own will appear here."}
+            ? t('portfolioUi.noCollectiblesSubtitle')
+            : activeTab === "perps"
+              ? "Your open Phoenix perpetual positions will appear here."
+              : activeTab === "predictions"
+                ? t('portfolioUi.noPredictionsSubtitle')
+                : t('portfolioUi.noTokensSubtitle')}
         </AppText>
       </View>
     ),
-    [activeTab],
+    [activeTab, t],
   );
 
   return (

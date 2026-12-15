@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { MOCK_SWAP_TOKENS } from '@/features/swap/data/mockSwapTokens';
-import { formatDollarAmount } from '@/features/swap/domain/swapHelpers';
+import { formatDollarAmount, sanitizeDecimalInput } from '@/features/swap/domain/swapHelpers';
 import type { SwapToken } from '@/features/swap/domain/swapTypes';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 import { resolveSolanaDomain } from '@/services/solana/resolveDomain';
@@ -49,8 +49,21 @@ export function useSendScreen(
     return availableTokens.find((t) => t.id === 'sol') ?? availableTokens[0] ?? MOCK_SWAP_TOKENS[1]!;
   }, [initialTokenTicker, availableTokens]);
 
-  const [token, setToken] = useState<SwapToken>(defaultToken);
-  const [amount, setAmount] = useState<string>('');
+  const [token, setTokenState] = useState<SwapToken>(defaultToken);
+  const [amount, setAmountState] = useState<string>('');
+
+  const setAmount = useCallback(
+    (nextAmount: string) => {
+      setAmountState(sanitizeDecimalInput(nextAmount, token.decimals ?? 9));
+    },
+    [token.decimals],
+  );
+
+  const setToken = useCallback((nextToken: SwapToken) => {
+    setTokenState(nextToken);
+    setAmountState((prev) => sanitizeDecimalInput(prev, nextToken.decimals ?? 9));
+  }, []);
+
   const [recipient, setRecipient] = useState<string>('');
   const [isPrivate, setIsPrivate] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
@@ -163,15 +176,15 @@ export function useSendScreen(
         result.confirmed ? 'Transaction Confirmed' : 'Transaction Sent',
         `Sent ${amount} ${token.ticker} · ${formatShortAddress(result.signature)}`,
       );
-      setAmount('');
+      setAmountState('');
       setRecipient('');
-    } catch (err: unknown) {
+    } catch (err) {
       console.error('[useSendScreen] Send transaction error:', err instanceof Error ? err.message : String(err));
       showError('Send Failed', err instanceof Error ? err.message : 'Transaction could not be submitted');
     } finally {
       setIsSending(false);
     }
-  }, [parsedAmount, token.balance, token.ticker, token.id, recipient, amount, showError, showSuccess]);
+  }, [parsedAmount, token.balance, token.ticker, token.id, token.mint, token.decimals, recipient, amount, showError, showSuccess]);
 
   return {
     token,

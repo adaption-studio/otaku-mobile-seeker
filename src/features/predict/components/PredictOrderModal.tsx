@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,7 +15,9 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { sanitizeDecimalInput } from '@/features/swap/domain/swapHelpers';
 import type { PredictQuote, PredictSide } from '@/services/prediction/predictionApi';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import { predictRepository } from '../data/predictRepository';
 import type { PredictOutcomeItem } from '../domain/predictTypes';
 
@@ -30,7 +32,7 @@ type PredictOrderModalProps = {
   onConfirm: (outcome: PredictOutcomeItem, amountUsdc: string) => Promise<boolean | void>;
 };
 
-const QUICK_AMOUNTS = ['5', '10', '25', '50', '100'];
+const QUICK_AMOUNTS = ['20', '50', '100', '250'];
 
 export const PredictOrderModal = memo(function PredictOrderModal({
   visible,
@@ -42,8 +44,14 @@ export const PredictOrderModal = memo(function PredictOrderModal({
   onClose,
   onConfirm,
 }: PredictOrderModalProps) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const [amount, setAmount] = useState('10');
+  const [amount, setAmountState] = useState('20');
+
+  const setAmount = useCallback((nextAmount: string) => {
+    setAmountState(sanitizeDecimalInput(nextAmount, 6));
+  }, []);
+
   const [liveQuote, setLiveQuote] = useState<PredictQuote | null>(null);
   const [isQuoting, setIsQuoting] = useState(false);
 
@@ -62,14 +70,17 @@ export const PredictOrderModal = memo(function PredictOrderModal({
     }
 
     let isCancelled = false;
-    const side: PredictSide = outcome.id === 'no' || outcome.id === 'down' ? 'no' : 'yes';
+    const targetMarketId = outcome.marketId ?? marketId;
+
+    const side: PredictSide =
+      outcome.side ?? (outcome.id === 'no' || outcome.id === 'down' ? 'no' : 'yes');
 
     const timer = setTimeout(() => {
       setIsQuoting(true);
 
       void predictRepository
         .quoteOrder({
-          marketId,
+          marketId: targetMarketId,
           side,
           amountUsdc: amount.trim(),
         })
@@ -154,9 +165,17 @@ export const PredictOrderModal = memo(function PredictOrderModal({
     return null;
   }
 
+  const isNoSide = (outcome.side ?? 'yes') === 'no';
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
+        <BlurView
+          intensity={35}
+          tint="dark"
+          experimentalBlurMethod="dimezisBlurView"
+          style={StyleSheet.absoluteFill}
+        />
         <Pressable style={styles.backdrop} onPress={onClose} />
 
         <View style={[styles.sheetContainer, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
@@ -168,37 +187,46 @@ export const PredictOrderModal = memo(function PredictOrderModal({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerTitleGroup}>
-              <AppText style={styles.title}>Place Prediction</AppText>
+              <AppText style={styles.title}>{t('predictUi.placePrediction')}</AppText>
               <AppText style={styles.marketTitleText} numberOfLines={1}>
                 {marketTitle}
               </AppText>
             </View>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close sheet"
-              onPress={onClose}
-              style={styles.closeBtn}
-            >
-              <Ionicons name="close" size={20} color="rgba(255, 255, 255, 0.7)" />
-            </Pressable>
           </View>
 
           {/* Selected Outcome Card */}
           <AppSquircle
-            borderRadius={16}
+            borderRadius={18}
             borderSmoothing={1}
-            backgroundColor="#222226"
+            backgroundColor="#252528"
             style={styles.outcomeCard}
           >
             <View style={styles.outcomeCardLeft}>
-              <AppText style={styles.outcomeName}>{outcome.name}</AppText>
+              <AppText style={styles.outcomeName} numberOfLines={1}>
+                {isNoSide ? 'No' : 'Yes'} • {outcome.name}
+              </AppText>
               <AppText style={styles.outcomeMeta}>
-                {outcome.probabilityPercent}% probability • {outcome.multiplier} payout
+                Odds {outcome.probabilityPercent}¢ • {outcome.multiplier} payout
               </AppText>
             </View>
-            <View style={[styles.indicatorPill, { backgroundColor: outcome.color }]}>
-              <AppText style={styles.indicatorText}>{outcome.probabilityPercent}%</AppText>
+            <View
+              style={[
+                styles.indicatorPill,
+                {
+                  backgroundColor: isNoSide
+                    ? 'rgba(255, 69, 58, 0.16)'
+                    : 'rgba(48, 209, 88, 0.16)',
+                },
+              ]}
+            >
+              <AppText
+                style={[
+                  styles.indicatorText,
+                  { color: isNoSide ? '#FF453A' : '#30D158' },
+                ]}
+              >
+                {outcome.probabilityPercent}%
+              </AppText>
             </View>
           </AppSquircle>
 
@@ -211,6 +239,11 @@ export const PredictOrderModal = memo(function PredictOrderModal({
                 value={amount}
                 onChangeText={setAmount}
                 keyboardType="decimal-pad"
+                inputMode="decimal"
+                autoCorrect={false}
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={16}
                 placeholder="0"
                 placeholderTextColor="rgba(255, 255, 255, 0.3)"
                 style={styles.amountInput}
@@ -274,13 +307,17 @@ export const PredictOrderModal = memo(function PredictOrderModal({
             ]}
           >
             {isSubmitting ? (
-              <ActivityIndicator color="#000000" />
+              <ActivityIndicator color="#FFFFFF" />
             ) : (
               <AppText style={styles.confirmText}>
-                Confirm Prediction (${parsedAmount > 0 ? parsedAmount : '0'} USDC)
+                Confirm (${parsedAmount > 0 ? parsedAmount : '0'} USDC)
               </AppText>
             )}
           </Pressable>
+
+          <AppText style={styles.footerDisclaimer}>
+            Trades sign on-device and execute via Jupiter Prediction Markets.
+          </AppText>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -298,16 +335,15 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
   },
   sheetContainer: {
-    backgroundColor: '#161618',
+    backgroundColor: '#1C1C1E',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 20,
     paddingTop: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.07)',
   },
   handleRow: {
     alignItems: 'center',
@@ -320,13 +356,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
     marginBottom: 16,
   },
   headerTitleGroup: {
-    flex: 1,
     gap: 2,
   },
   title: {
@@ -338,14 +370,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: 13,
     color: 'rgba(255, 255, 255, 0.6)',
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#262626',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   outcomeCard: {
     flexDirection: 'row',
@@ -376,7 +400,6 @@ const styles = StyleSheet.create({
   indicatorText: {
     fontFamily: Fonts.displayBold,
     fontSize: 13,
-    color: '#000000',
   },
   amountSection: {
     marginBottom: 16,
@@ -390,12 +413,12 @@ const styles = StyleSheet.create({
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#222226',
+    backgroundColor: '#252528',
     borderRadius: 16,
     paddingHorizontal: 16,
     height: 56,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.05)',
   },
   currencyPrefix: {
     fontFamily: Fonts.displayBold,
@@ -423,14 +446,15 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#222226',
+    backgroundColor: '#252528',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.05)',
   },
   quickChipActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 66, 69, 0.18)',
+    borderColor: '#FF4245',
   },
   quickChipText: {
     fontFamily: Fonts.displayMedium,
@@ -438,14 +462,16 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.8)',
   },
   quickChipTextActive: {
-    color: '#000000',
+    color: '#FF4245',
   },
   breakdownCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    backgroundColor: '#252528',
     borderRadius: 16,
     padding: 14,
     gap: 10,
     marginBottom: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
   },
   breakdownRow: {
     flexDirection: 'row',
@@ -480,9 +506,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   confirmButton: {
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#FFFFFF',
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: '#FF4245',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
@@ -496,6 +522,14 @@ const styles = StyleSheet.create({
   confirmText: {
     fontFamily: Fonts.bold,
     fontSize: 16,
-    color: '#000000',
+    color: '#FFFFFF',
+  },
+  footerDisclaimer: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: 'rgba(255, 255, 255, 0.45)',
+    textAlign: 'center',
+    marginTop: 12,
   },
 });

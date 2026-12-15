@@ -1,25 +1,26 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
-import { useSkeletonPulse } from '@/design/components/useSkeletonPulse';
+import {
+  SKELETON_BONE_COLOR,
+  SkeletonWaveGroup,
+  useSkeletonClock,
+} from '@/design/components/useSkeletonPulse';
 
 type DappListSkeletonProps = {
   rows?: number;
 };
 
-const BONE_COLOR = 'rgba(255, 255, 255, 0.10)';
-
-/** Ranked dApp row loading skeleton matching DappListItem geometry. */
+/** Ranked dApp row loading skeleton matching DappListItem geometry with a cascading wave rhythm. */
 export const DappListSkeleton = memo(function DappListSkeleton({
   rows = 8,
 }: DappListSkeletonProps) {
-  const pulseStyle = useSkeletonPulse();
+  const clock = useSkeletonClock();
 
   return (
-    <Animated.View style={[styles.container, pulseStyle]}>
+    <View style={styles.container}>
       {Array.from({ length: rows }).map((_, index) => (
-        <View key={index} style={styles.row}>
+        <SkeletonWaveGroup key={index} progress={clock} index={index} style={styles.row}>
           <View style={styles.rankWrapper}>
             <View style={[styles.bone, styles.rankBone]} />
           </View>
@@ -32,9 +33,9 @@ export const DappListSkeleton = memo(function DappListSkeleton({
           </View>
 
           <View style={[styles.bone, styles.actionBone]} />
-        </View>
+        </SkeletonWaveGroup>
       ))}
-    </Animated.View>
+    </View>
   );
 });
 
@@ -43,7 +44,7 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   bone: {
-    backgroundColor: BONE_COLOR,
+    backgroundColor: SKELETON_BONE_COLOR,
   },
   row: {
     flexDirection: 'row',

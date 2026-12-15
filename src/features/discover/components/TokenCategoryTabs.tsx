@@ -3,19 +3,21 @@ import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import type { DiscoverTab } from '../domain/discoverTypes';
 
 type TokenTabOption = {
   id: DiscoverTab;
-  label: string;
+  labelKey: string;
 };
 
 const TOKEN_TABS: readonly TokenTabOption[] = [
-  { id: 'trending', label: 'Trending' },
-  { id: 'volume', label: 'Volume' },
-  { id: 'stocks', label: 'Stocks' },
-  { id: 'market_cap', label: 'Market Cap' },
-  { id: 'new', label: 'New' },
+  { id: 'trending', labelKey: 'discoverUi.tokenTabs.trending' },
+  { id: 'volume', labelKey: 'discoverUi.tokenTabs.volume' },
+  { id: 'stocks', labelKey: 'discoverUi.tokenTabs.stocks' },
+  { id: 'market_cap', labelKey: 'discoverUi.tokenTabs.marketCap' },
+  { id: 'new', labelKey: 'discoverUi.tokenTabs.new' },
+  { id: 'bookmarked', labelKey: 'discoverUi.tokenTabs.bookmarked' },
 ];
 
 type TokenCategoryTabsProps = {
@@ -28,6 +30,8 @@ export const TokenCategoryTabs = memo(function TokenCategoryTabs({
   activeTab,
   onSelectTab,
 }: TokenCategoryTabsProps) {
+  const { t } = useTranslation();
+
   return (
     <ScrollView
       horizontal
@@ -37,13 +41,14 @@ export const TokenCategoryTabs = memo(function TokenCategoryTabs({
     >
       {TOKEN_TABS.map((tab) => {
         const isActive = activeTab === tab.id;
+        const label = t(tab.labelKey);
 
         return (
           <Pressable
             key={tab.id}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            accessibilityLabel={`${tab.label} tokens`}
+            accessibilityLabel={label}
             hitSlop={8}
             onPress={() => onSelectTab(tab.id)}
             style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}
@@ -54,7 +59,7 @@ export const TokenCategoryTabs = memo(function TokenCategoryTabs({
                 isActive ? styles.activeText : styles.inactiveText,
               ]}
             >
-              {tab.label}
+              {label}
             </AppText>
           </Pressable>
         );

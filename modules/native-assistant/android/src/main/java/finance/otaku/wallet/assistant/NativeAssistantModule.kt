@@ -25,6 +25,7 @@ class NativeAssistantModule : Module() {
     private const val EVENT_QUERY = "onAssistantQuery"
     private const val EVENT_CANCELLED = "onAssistantCancelled"
     private const val EVENT_ATTACHMENT = "onAssistantAttachment"
+    private const val EVENT_VOICE_AUDIO_CHUNK = "onVoiceAudioChunk"
 
     @Volatile
     private var instance: NativeAssistantModule? = null
@@ -116,6 +117,21 @@ class NativeAssistantModule : Module() {
       onResult?.invoke(null)
       return false
     }
+  }
+
+  private var pcmAudioEngine: OtakuPcmAudioEngine? = null
+
+  private fun getOrCreatePcmAudioEngine(): OtakuPcmAudioEngine {
+    val existing = pcmAudioEngine
+    if (existing != null) return existing
+    val created = OtakuPcmAudioEngine { audioBase64, level ->
+      sendEvent(
+        EVENT_VOICE_AUDIO_CHUNK,
+        mapOf("audioBase64" to audioBase64, "level" to level)
+      )
+    }
+    pcmAudioEngine = created
+    return created
   }
 
   private fun captureCurrentActivityWindow(onResult: ((Map<String, Any>?) -> Unit)?): Boolean {
@@ -216,7 +232,8 @@ class NativeAssistantModule : Module() {
       EVENT_DISMISSED,
       EVENT_QUERY,
       EVENT_CANCELLED,
-      EVENT_ATTACHMENT
+      EVENT_ATTACHMENT,
+      EVENT_VOICE_AUDIO_CHUNK
     )
 
     OnCreate {
@@ -224,6 +241,8 @@ class NativeAssistantModule : Module() {
     }
 
     OnDestroy {
+      pcmAudioEngine?.dispose()
+      pcmAudioEngine = null
       if (instance === this@NativeAssistantModule) {
         instance = null
       }
@@ -306,9 +325,28 @@ class NativeAssistantModule : Module() {
       promise.resolve(null)
     }
 
-    /** Streamed assistant text pushed from JS into the native overlay. */
-    AsyncFunction("updateAssistantResponse") { text: String, isFinal: Boolean, promise: Promise ->
-      activeSession?.updateResponse(text, isFinal)
+    /** Streamed assistant text + optional structured card JSON pushed from JS into the native overlay. */
+    AsyncFunction("updateAssistantResponse") { text: String, isFinal: Boolean, cardJson: String?, promise: Promise ->
+      activeSession?.updateResponse(text, isFinal, cardJson)
+      promise.resolve(null)
+    }
+
+    /** Updates the in-overlay native Live Voice UI without launching MainActivity. */
+    AsyncFunction("updateNativeVoiceState") {
+      status: String,
+      energy: Double,
+      transcript: String,
+      toolLabel: String?,
+      error: String?,
+      cardJson: String?,
+      promise: Promise ->
+      activeSession?.updateNativeVoiceState(status, energy.toFloat(), transcript, toolLabel, error, cardJson)
+      promise.resolve(null)
+    }
+
+    /** Displays a native Review & Approve CTA when a prepared unsigned Solana transaction is ready. */
+    AsyncFunction("showNativeTxProposal") { title: String?, promise: Promise ->
+      activeSession?.showTxProposal(title)
       promise.resolve(null)
     }
 
@@ -380,6 +418,36 @@ class NativeAssistantModule : Module() {
       } catch (e: Exception) {
         Log.e(TAG, "Failed to open accessibility settings", e)
       }
+      promise.resolve(null)
+    }
+
+    /** Starts 16 kHz mono PCM16 microphone capture with hardware AEC + NS. */
+    AsyncFunction("startVoiceCapture") { promise: Promise ->
+      val started = getOrCreatePcmAudioEngine().startCapture()
+      promise.resolve(started)
+    }
+
+    /** Stops live PCM16 microphone capture. */
+    AsyncFunction("stopVoiceCapture") { promise: Promise ->
+      pcmAudioEngine?.stopCapture()
+      promise.resolve(null)
+    }
+
+    /** Enqueues a base64-encoded 16 kHz PCM16 audio chunk for gapless playback. */
+    AsyncFunction("enqueueVoiceAudio") { audioBase64: String, promise: Promise ->
+      getOrCreatePcmAudioEngine().enqueuePlayback(audioBase64)
+      promise.resolve(null)
+    }
+
+    /** Stops playback immediately for barge-in and returns played milliseconds. */
+    AsyncFunction("stopVoicePlayback") { promise: Promise ->
+      val playedMs = pcmAudioEngine?.stopPlaybackAndGetPlayedMs() ?: 0
+      promise.resolve(playedMs)
+    }
+
+    /** Mutes or unmutes the voice speaker output. */
+    AsyncFunction("setVoiceMuted") { muted: Boolean, promise: Promise ->
+      getOrCreatePcmAudioEngine().setMuted(muted)
       promise.resolve(null)
     }
   }

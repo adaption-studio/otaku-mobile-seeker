@@ -13,7 +13,15 @@ import { UnlockScreen } from '../screens/UnlockScreen';
  * opaque privacy shield + `FLAG_SECURE` so sensitive wallet state never leaks
  * into Android Recents thumbnails.
  */
-export function AppLockGate({ children, onReady }: { children: ReactNode; onReady?: () => void }) {
+export function AppLockGate({
+  children,
+  onReady,
+  onUnlocked,
+}: {
+  children: ReactNode;
+  onReady?: () => void;
+  onUnlocked?: () => void;
+}) {
   const [locked, setLocked] = useState(() => onboardingRepository.isLockEnabled());
 
   const [hasUnlockedOnce, setHasUnlockedOnce] = useState(
@@ -65,6 +73,7 @@ export function AppLockGate({ children, onReady }: { children: ReactNode; onRead
   const handleUnlocked = () => {
     setLocked(false);
     setHasUnlockedOnce(true);
+    onUnlocked?.();
   };
 
   if (locked && !hasUnlockedOnce) {

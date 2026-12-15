@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
@@ -9,94 +10,136 @@ import { Fonts } from '@/design/foundations/fonts';
 type PredictAboutMarketProps = {
   description: string;
   volume24hUsd: string;
+  resolutionDateStr?: string;
+  providerLabel?: string;
   disclaimer?: string;
 };
 
 export const PredictAboutMarket = memo(function PredictAboutMarket({
   description,
   volume24hUsd,
+  resolutionDateStr,
+  providerLabel = 'Polymarket',
   disclaimer,
 }: PredictAboutMarketProps) {
   return (
     <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <AppText style={styles.titleText}>About this Market</AppText>
-        <Ionicons name="chevron-forward" size={16} color="rgba(255, 255, 255, 0.6)" />
-      </View>
+      <AppSquircle
+        borderRadius={24}
+        borderSmoothing={1}
+        backgroundColor="#202020"
+        borderWidth={1}
+        borderColor="rgba(255, 255, 255, 0.06)"
+        style={styles.card}
+      >
+        <View style={styles.metaTable}>
+          <View style={styles.metaRow}>
+            <View style={styles.metaLeft}>
+              <Ionicons name="bar-chart-outline" size={16} color="rgba(255, 255, 255, 0.55)" />
+              <AppText style={styles.metaLabel}>Volume</AppText>
+            </View>
+            <AppText style={styles.metaValue}>{volume24hUsd}</AppText>
+          </View>
 
-      <AppText style={styles.descriptionText}>{description}</AppText>
+          {resolutionDateStr ? (
+            <View style={styles.metaRow}>
+              <View style={styles.metaLeft}>
+                <Ionicons name="time-outline" size={16} color="rgba(255, 255, 255, 0.55)" />
+                <AppText style={styles.metaLabel}>End date</AppText>
+              </View>
+              <AppText style={styles.metaValue}>{resolutionDateStr}</AppText>
+            </View>
+          ) : null}
 
-      <View style={styles.volumeRow}>
-        <AppText style={styles.volumeLabel}>24h Volume</AppText>
-        <AppText style={styles.volumeValue}>{volume24hUsd}</AppText>
-      </View>
-
-      {disclaimer ? (
-        <View style={styles.disclaimerBox}>
-          <Ionicons name="information-circle-outline" size={15} color="rgba(255, 255, 255, 0.5)" />
-          <AppText style={styles.disclaimerText}>{disclaimer}</AppText>
+          <View style={styles.metaRow}>
+            <View style={styles.metaLeft}>
+              <Ionicons name="business-outline" size={16} color="rgba(255, 255, 255, 0.55)" />
+              <AppText style={styles.metaLabel}>Resolution source</AppText>
+            </View>
+            <AppText style={styles.providerValue}>{providerLabel}</AppText>
+          </View>
         </View>
-      ) : null}
+      </AppSquircle>
+
+      <AppSquircle
+        borderRadius={24}
+        borderSmoothing={1}
+        backgroundColor="#202020"
+        borderWidth={1}
+        borderColor="rgba(255, 255, 255, 0.06)"
+        style={styles.card}
+      >
+        <View style={styles.rulesWrap}>
+          <AppText style={styles.rulesTitle}>Resolution Rules</AppText>
+          <AppText style={styles.rulesText}>{description}</AppText>
+          {disclaimer && disclaimer.trim().length > 0 && disclaimer.trim() !== description.trim() ? (
+            <AppText style={styles.disclaimerText}>{disclaimer}</AppText>
+          ) : null}
+        </View>
+      </AppSquircle>
     </View>
   );
 });
 
 const styles = StyleSheet.create({
   container: {
+    paddingHorizontal: 19,
+    gap: 14,
+  },
+  card: {
+    backgroundColor: '#202020',
+    borderRadius: 24,
+  },
+  metaTable: {
     paddingHorizontal: 20,
-    marginTop: 14,
-    marginBottom: 100, // padding for sticky bottom bar
+    paddingVertical: 18,
+    gap: 14,
   },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 10,
-  },
-  titleText: {
-    fontFamily: Fonts.bold,
-    fontSize: 20,
-    color: palette.white,
-  },
-  descriptionText: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    lineHeight: 21,
-    color: 'rgba(255, 255, 255, 0.75)',
-    marginBottom: 16,
-  },
-  volumeRow: {
+  metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.08)',
   },
-  volumeLabel: {
-    fontFamily: Fonts.medium,
-    fontSize: 15,
-    color: 'rgba(255, 255, 255, 0.7)',
-  },
-  volumeValue: {
-    fontFamily: Fonts.displayMedium,
-    fontSize: 16,
-    color: palette.white,
-  },
-  disclaimerBox: {
+  metaLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
+  },
+  metaLabel: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.6)',
+  },
+  metaValue: {
+    fontFamily: Fonts.displayMedium,
+    fontSize: 14.5,
+    color: palette.white,
+  },
+  providerValue: {
+    fontFamily: Fonts.displayMedium,
+    fontSize: 14.5,
+    color: 'rgba(255, 255, 255, 0.9)',
+  },
+  rulesWrap: {
+    paddingHorizontal: 20,
+    paddingVertical: 18,
     gap: 8,
-    marginTop: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderRadius: 12,
+  },
+  rulesTitle: {
+    fontFamily: Fonts.displayMedium,
+    fontSize: 15,
+    color: palette.white,
+  },
+  rulesText: {
+    fontFamily: Fonts.regular,
+    fontSize: 14.5,
+    lineHeight: 21,
+    color: 'rgba(255, 255, 255, 0.82)',
   },
   disclaimerText: {
     fontFamily: Fonts.regular,
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.55)',
-    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    color: 'rgba(255, 255, 255, 0.5)',
   },
 });

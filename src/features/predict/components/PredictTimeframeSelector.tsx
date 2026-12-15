@@ -82,28 +82,28 @@ const styles = StyleSheet.create({
   pillsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     flex: 1,
-    gap: 8,
+    gap: 4,
   },
   pill: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 13,
     paddingVertical: 7,
-    borderRadius: 20,
+    borderRadius: 16,
   },
   pillActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#2A2A2A',
   },
   pillPressed: {
     opacity: 0.7,
   },
   pillText: {
-    fontFamily: Fonts.medium,
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.65)',
+    fontFamily: Fonts.displayMedium,
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.45)',
   },
   pillTextActive: {
-    color: '#000000',
-    fontFamily: Fonts.bold,
+    color: '#FFFFFF',
+    fontFamily: Fonts.displayMedium,
   },
 });

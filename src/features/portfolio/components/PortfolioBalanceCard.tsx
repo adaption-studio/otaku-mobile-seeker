@@ -6,11 +6,9 @@ import { AppText } from "@/design/components/AppText";
 import { palette } from "@/design/foundations/colors";
 import { Fonts } from "@/design/foundations/fonts";
 import { PortfolioBalanceChart } from "@/features/portfolio/components/PortfolioBalanceChart";
-import {
-  formatPercentChange,
-  formatUsd,
-} from "@/features/portfolio/domain/formatters";
+import { formatPercentChange } from "@/features/portfolio/domain/formatters";
 import type { PortfolioSummary } from "@/features/portfolio/domain/portfolioTypes";
+import { useCurrency } from "@/shared/hooks/useCurrency";
 
 type PortfolioBalanceCardProps = {
   summary: PortfolioSummary;
@@ -24,6 +22,7 @@ const DEFAULT_CHART_DATA = [
 export const PortfolioBalanceCard = memo(function PortfolioBalanceCard({
   summary,
 }: PortfolioBalanceCardProps) {
+  const { formatAmount } = useCurrency();
   const [scrubbedBalance, setScrubbedBalance] = useState<number | null>(null);
 
   const chartData = summary.balanceHistory ?? DEFAULT_CHART_DATA;
@@ -59,7 +58,7 @@ export const PortfolioBalanceCard = memo(function PortfolioBalanceCard({
       {/* Top row: Balance and Percent Change */}
       <View style={styles.topRow}>
         <AppText style={styles.balanceText} numberOfLines={1}>
-          {formatUsd(displayedBalance)}
+          {formatAmount(displayedBalance)}
         </AppText>
         <AppText style={[styles.changeBadge, { color: changeColor }]}>
           {formatPercentChange(displayedPercent)}

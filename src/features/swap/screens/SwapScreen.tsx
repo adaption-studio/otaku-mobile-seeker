@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
 import { SwapHeader } from '../components/SwapHeader';
 import { SwapSwitchButton } from '../components/SwapSwitchButton';
@@ -29,6 +30,7 @@ export const SwapScreen = memo(function SwapScreen({
 }: SwapScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
 
   const {
     inputToken,
@@ -96,7 +98,7 @@ export const SwapScreen = memo(function SwapScreen({
               onPressTokenSelect={() => openPicker('output')}
               isEditable={false}
               showFeeInfo={true}
-              feeText="fees 0.1%"
+              feeText={t('swapUi.fees')}
             />
           </View>
 
@@ -115,7 +117,7 @@ export const SwapScreen = memo(function SwapScreen({
             {isSwapping ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <AppText style={styles.swapButtonText}>Make swap</AppText>
+              <AppText style={styles.swapButtonText}>{t('swapUi.makeSwap')}</AppText>
             )}
           </Pressable>
         </ScrollView>

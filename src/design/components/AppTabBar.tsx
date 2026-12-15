@@ -29,7 +29,13 @@ const ITEM_CIRCLE = 54;
 
 const AVATAR_ACTIVE_SIZE = 42;
 
-/** Exact active pill widths for each tab variant. */
+const MIN_PILL_WIDTH = 104;
+
+const MAX_PILL_WIDTH = 148;
+
+const CHAR_WIDTH_ESTIMATE = 10.5;
+
+/** Exact active pill widths for English Figma variants; localized labels scale dynamically. */
 const WIDE_WIDTHS = {
   Home: 115,
   Agent: 118,
@@ -43,6 +49,17 @@ type ActivePillLabel = keyof typeof WIDE_WIDTHS;
 
 function isActivePillLabel(value: string): value is ActivePillLabel {
   return value in WIDE_WIDTHS;
+}
+
+function resolveActivePillWidth(label: string, avatar: boolean): number {
+  if (isActivePillLabel(label)) {
+    return WIDE_WIDTHS[label];
+  }
+
+  const baseChrome = avatar ? 76 : 64;
+  const estimated = baseChrome + Math.ceil(label.trim().length * CHAR_WIDTH_ESTIMATE);
+
+  return Math.min(MAX_PILL_WIDTH, Math.max(MIN_PILL_WIDTH, estimated));
 }
 
 /**
@@ -85,8 +102,13 @@ export const AppTabButton = memo(function AppTabButton({
   isFocused = false,
   ...rest
 }: AppTabButtonProps) {
-  const wideWidth = isActivePillLabel(label) ? WIDE_WIDTHS[label] : ITEM_CIRCLE;
+  const wideWidth = resolveActivePillWidth(label, avatar);
   const progress = useSharedValue(isFocused ? 1 : 0);
+  const targetWidth = useSharedValue(wideWidth);
+
+  useEffect(() => {
+    targetWidth.value = wideWidth;
+  }, [targetWidth, wideWidth]);
 
   useEffect(() => {
     progress.value = withSpring(isFocused ? 1 : 0, {
@@ -97,7 +119,7 @@ export const AppTabButton = memo(function AppTabButton({
   }, [isFocused, progress]);
 
   const animatedWidthStyle = useAnimatedStyle(() => {
-    const width = interpolate(progress.value, [0, 1], [ITEM_CIRCLE, wideWidth]);
+    const width = interpolate(progress.value, [0, 1], [ITEM_CIRCLE, targetWidth.value]);
 
     return {
       width,
@@ -133,7 +155,14 @@ export const AppTabButton = memo(function AppTabButton({
               style={styles.avatarActive}
               contentFit="cover"
             />
-            <AppText style={styles.label}>{label}</AppText>
+            <AppText
+              style={styles.label}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+            >
+              {label}
+            </AppText>
           </AnimatedLiquidGlass>
         </Pressable>
       );
@@ -189,7 +218,14 @@ export const AppTabButton = memo(function AppTabButton({
             contentFit="contain"
             tintColor={palette.white}
           />
-          <AppText style={styles.label}>{label}</AppText>
+          <AppText
+            style={styles.label}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.72}
+          >
+            {label}
+          </AppText>
         </AnimatedLiquidGlass>
       </Pressable>
     );
@@ -252,11 +288,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 6,
     paddingTop: 15,
     paddingBottom: 15,
-    paddingLeft: 15,
-    paddingRight: 16,
+    paddingLeft: 14,
+    paddingRight: 14,
     borderRadius: Radius.pill,
     overflow: "hidden",
     backgroundColor: "rgba(255, 255, 255, 0.08)",
@@ -278,12 +314,12 @@ const styles = StyleSheet.create({
     height: ITEM_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 2,
+    justifyContent: "center",
+    gap: 8,
     paddingTop: 6,
     paddingBottom: 6,
     paddingLeft: 6,
-    paddingRight: 17,
+    paddingRight: 14,
     borderRadius: Radius.pill,
     overflow: "hidden",
     backgroundColor: "rgba(255, 255, 255, 0.08)",
@@ -314,9 +350,10 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: Fonts.semibold,
-    fontSize: 18,
-    lineHeight: 23,
+    fontSize: 17,
+    lineHeight: 22,
     color: palette.white,
+    flexShrink: 1,
   },
   pressed: {
     opacity: 0.85,

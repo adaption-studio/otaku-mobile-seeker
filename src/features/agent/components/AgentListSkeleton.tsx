@@ -1,24 +1,25 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
 import { AppSquircle } from '@/design/components/AppSquircle';
-import { useSkeletonPulse } from '@/design/components/useSkeletonPulse';
+import {
+  SKELETON_CARD_BONE_COLOR,
+  SkeletonWaveGroup,
+  useSkeletonClock,
+} from '@/design/components/useSkeletonPulse';
 
 type AgentListSkeletonProps = {
   rows?: number;
 };
 
-const BONE_COLOR = 'rgba(255, 255, 255, 0.10)';
-
-/** Loading skeleton shaped like AgentCard (name + status, chart + balance, metadata). */
+/** Loading skeleton shaped like AgentCard with static squircle shells and a smooth inner wave. */
 export const AgentListSkeleton = memo(function AgentListSkeleton({
   rows = 4,
 }: AgentListSkeletonProps) {
-  const pulseStyle = useSkeletonPulse();
+  const clock = useSkeletonClock();
 
   return (
-    <Animated.View style={[styles.container, pulseStyle]}>
+    <View style={styles.container}>
       {Array.from({ length: rows }).map((_, index) => (
         <AppSquircle
           key={index}
@@ -27,34 +28,36 @@ export const AgentListSkeleton = memo(function AgentListSkeleton({
           backgroundColor="#252525"
           style={styles.card}
         >
-          <View style={styles.topRow}>
-            <View style={[styles.bone, styles.nameBone]} />
-            <View style={[styles.bone, styles.badgeBone]} />
-          </View>
+          <SkeletonWaveGroup progress={clock} index={index} style={styles.cardInner}>
+            <View style={styles.topRow}>
+              <View style={[styles.bone, styles.nameBone]} />
+              <View style={[styles.bone, styles.badgeBone]} />
+            </View>
 
-          <View style={styles.middleRow}>
-            <View style={[styles.bone, styles.chartBone]} />
-            <View style={[styles.bone, styles.balanceBone]} />
-          </View>
+            <View style={styles.middleRow}>
+              <View style={[styles.bone, styles.chartBone]} />
+              <View style={[styles.bone, styles.balanceBone]} />
+            </View>
 
-          <View style={styles.bottomRow}>
-            <View style={[styles.bone, styles.metaBone]} />
-            <View style={[styles.bone, styles.gainBone]} />
-          </View>
+            <View style={styles.bottomRow}>
+              <View style={[styles.bone, styles.metaBone]} />
+              <View style={[styles.bone, styles.gainBone]} />
+            </View>
+          </SkeletonWaveGroup>
         </AppSquircle>
       ))}
-    </Animated.View>
+    </View>
   );
 });
 
-/** Loading skeleton shaped like ChatRow cards. */
+/** Loading skeleton shaped like ChatRow cards with static squircle shells and a smooth inner wave. */
 export const ChatListSkeleton = memo(function ChatListSkeleton({
   rows = 6,
 }: AgentListSkeletonProps) {
-  const pulseStyle = useSkeletonPulse();
+  const clock = useSkeletonClock();
 
   return (
-    <Animated.View style={[styles.chatContainer, pulseStyle]}>
+    <View style={styles.chatContainer}>
       {Array.from({ length: rows }).map((_, index) => (
         <AppSquircle
           key={index}
@@ -63,11 +66,13 @@ export const ChatListSkeleton = memo(function ChatListSkeleton({
           backgroundColor="#252525"
           style={styles.chatCard}
         >
-          <View style={[styles.bone, styles.chatTitleBone]} />
-          <View style={[styles.bone, styles.chatTimeBone]} />
+          <SkeletonWaveGroup progress={clock} index={index} style={styles.chatCardInner}>
+            <View style={[styles.bone, styles.chatTitleBone]} />
+            <View style={[styles.bone, styles.chatTimeBone]} />
+          </SkeletonWaveGroup>
         </AppSquircle>
       ))}
-    </Animated.View>
+    </View>
   );
 });
 
@@ -77,10 +82,12 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   bone: {
-    backgroundColor: BONE_COLOR,
+    backgroundColor: SKELETON_CARD_BONE_COLOR,
   },
   card: {
     padding: 20,
+  },
+  cardInner: {
     gap: 18,
   },
   topRow: {
@@ -136,6 +143,9 @@ const styles = StyleSheet.create({
     height: 67,
     paddingHorizontal: 18,
     paddingVertical: 14,
+  },
+  chatCardInner: {
+    flex: 1,
     justifyContent: 'space-between',
   },
   chatTitleBone: {

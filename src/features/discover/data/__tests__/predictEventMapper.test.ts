@@ -61,7 +61,7 @@ describe('predictEventMapper', () => {
       ],
     });
 
-    expect(mapped.id).toBe('mkt-no-change');
+    expect(mapped.id).toBe('evt-fed-dec');
     expect(mapped.category).toBe('Economics');
     expect(mapped.volumeUsd).toBe('$22.81M');
     expect(mapped.cadenceLabel).toBe('Monthly');

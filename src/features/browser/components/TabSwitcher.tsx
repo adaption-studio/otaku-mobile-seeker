@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { memo } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import { domainOf, type BrowserTab } from '../domain/browserTabs';
 
 type TabSwitcherProps = {
@@ -27,20 +29,28 @@ export const TabSwitcher = memo(function TabSwitcher({
   onNewTab,
   onDismiss,
 }: TabSwitcherProps) {
+  const { t } = useTranslation();
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onDismiss}>
       <Pressable style={styles.backdrop} onPress={onDismiss}>
+        <BlurView
+          intensity={45}
+          tint="default"
+          experimentalBlurMethod="dimezisBlurView"
+          style={StyleSheet.absoluteFill}
+        />
         <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
           <View style={styles.headerRow}>
-            <AppText style={styles.title}>Tabs ({tabs.length})</AppText>
+            <AppText style={styles.title}>{t('browserUi.tabsTitle', { count: tabs.length })}</AppText>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="New tab"
+              accessibilityLabel={t('browserUi.newTab')}
               onPress={onNewTab}
               style={styles.newTabBtn}
             >
               <Ionicons name="add" size={20} color="#1A1A1A" />
-              <AppText style={styles.newTabText}>New Tab</AppText>
+              <AppText style={styles.newTabText}>{t('browserUi.newTab')}</AppText>
             </Pressable>
           </View>
 
@@ -87,7 +97,6 @@ export const TabSwitcher = memo(function TabSwitcher({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
     justifyContent: 'flex-end',
   },
   sheet: {

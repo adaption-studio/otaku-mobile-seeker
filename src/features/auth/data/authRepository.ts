@@ -1,4 +1,5 @@
 import { authApi, type AuthResult, type WalletProfile } from '@/services/auth/authApi';
+import { registerSessionReauthenticator } from '@/services/auth/sessionRefresh';
 import { sessionStore, type SessionTokens } from '@/services/auth/sessionStore';
 import { ApiError, isTransientApiError } from '@/services/api/apiError';
 import { Endpoints } from '@/services/api/endpoints';
@@ -126,3 +127,9 @@ export const authRepository = {
     profileRepository.clear();
   },
 };
+
+registerSessionReauthenticator(async () => {
+  const result = await authRepository.establishSession({ isNewUser: true });
+
+  return result.session.accessToken;
+});

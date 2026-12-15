@@ -15,6 +15,7 @@ import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
 import { TokenAmountCard } from '@/features/swap/components/TokenAmountCard';
 import { TokenPickerModal } from '@/features/swap/components/TokenPickerModal';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
 import { PrivateSendRow } from '../components/PrivateSendRow';
 import { RecipientInputCard } from '../components/RecipientInputCard';
@@ -30,6 +31,7 @@ export const SendScreen = memo(function SendScreen({
 }: SendScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
 
   const { tokens } = useWalletTokens();
 
@@ -84,7 +86,7 @@ export const SendScreen = memo(function SendScreen({
               onPressTokenSelect={openPicker}
               isEditable={true}
               showFeeInfo={true}
-              feeText="fees 0.1%"
+              feeText={t('swapUi.fees')}
             />
 
             {/* Recipient Address Input */}
@@ -115,7 +117,7 @@ export const SendScreen = memo(function SendScreen({
             {isSending ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <AppText style={styles.sendButtonText}>Send</AppText>
+              <AppText style={styles.sendButtonText}>{t('sendUi.title')}</AppText>
             )}
           </Pressable>
         </ScrollView>

@@ -12,9 +12,11 @@ import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { extractWalletConnectUri, walletConnectService } from '@/services/walletconnect';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 
 export const WalletConnectScanScreen = memo(function WalletConnectScanScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [isPairing, setIsPairing] = useState(false);
@@ -97,6 +99,7 @@ export const WalletConnectScanScreen = memo(function WalletConnectScanScreen() {
 
   return (
     <AppScreen
+      edges={[]}
       style={[
         styles.container,
         { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 20 },
@@ -112,13 +115,13 @@ export const WalletConnectScanScreen = memo(function WalletConnectScanScreen() {
           <Ionicons name="close" size={22} color={palette.sand} />
         </Pressable>
 
-        <AppText style={styles.headerTitle}>Sign In With Otaku</AppText>
+        <AppText style={styles.headerTitle}>{t('dappUi.signInWithOtaku')}</AppText>
         <View style={styles.closePlaceholder} />
       </View>
 
       <View style={styles.body}>
         <AppText style={styles.subtitle}>
-          Scan a WalletConnect QR code on any Solana dApp to connect or sign in securely.
+          {t('dappUi.scanSubtitle')}
         </AppText>
 
         {!isConfigured ? (
@@ -141,12 +144,12 @@ export const WalletConnectScanScreen = memo(function WalletConnectScanScreen() {
           ) : (
             <View style={styles.permissionBox}>
               <Ionicons name="camera-outline" size={40} color="rgba(255, 250, 242, 0.5)" />
-              <AppText style={styles.permissionTitle}>Camera Access Needed</AppText>
+              <AppText style={styles.permissionTitle}>{t('dappUi.cameraNeeded')}</AppText>
               <AppText style={styles.permissionCopy}>
-                Grant camera permission to scan WalletConnect QR codes, or paste a wc: link below.
+                {t('dappUi.cameraCopy')}
               </AppText>
               <AppButton
-                label="Allow Camera"
+                label={t('dappUi.allowCamera')}
                 variant="primary"
                 onPress={() => {
                   void requestPermission();
@@ -158,14 +161,14 @@ export const WalletConnectScanScreen = memo(function WalletConnectScanScreen() {
           {isPairing ? (
             <View style={styles.pairingOverlay}>
               <ActivityIndicator size="large" color={palette.brandRed} />
-              <AppText style={styles.pairingText}>Establishing encrypted pairing…</AppText>
+              <AppText style={styles.pairingText}>{t('dappUi.pairing')}</AppText>
             </View>
           ) : null}
         </View>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Paste WalletConnect URI"
+          accessibilityLabel={t('dappUi.pasteWcLink')}
           style={styles.pasteBtn}
           onPress={() => {
             void handlePasteUri();
@@ -173,7 +176,7 @@ export const WalletConnectScanScreen = memo(function WalletConnectScanScreen() {
           disabled={isPairing}
         >
           <Ionicons name="clipboard-outline" size={18} color={palette.sand} />
-          <AppText style={styles.pasteText}>Paste WalletConnect Link</AppText>
+          <AppText style={styles.pasteText}>{t('dappUi.pasteWcLink')}</AppText>
         </Pressable>
       </View>
     </AppScreen>
@@ -183,7 +186,7 @@ export const WalletConnectScanScreen = memo(function WalletConnectScanScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#161616',
+    backgroundColor: '#1A1A1A',
     paddingHorizontal: 20,
   },
   topBar: {

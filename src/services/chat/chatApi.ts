@@ -127,15 +127,24 @@ export async function getChatHistory(chatId: string, limit = 50, cursor?: string
   };
 }
 
+export interface SyncChatMessagesResult {
+  syncedCount: number;
+  title?: string;
+}
+
 export async function syncChatMessages(
   chatId: string,
   messages: UIMessage[],
-): Promise<number> {
+): Promise<SyncChatMessagesResult> {
   const body = {
     messages: messages.map(serializeChatMessage),
   };
 
-  type SyncEnvelope = { success?: boolean; synced_messages?: Array<{ local_id: string; server_id: string; created_at: string }> };
+  type SyncEnvelope = {
+    success?: boolean;
+    title?: string;
+    synced_messages?: Array<{ local_id: string; server_id: string; created_at: string }>;
+  };
 
   const envelope = await apiClient.request<SyncEnvelope, typeof body>({
     method: 'POST',
@@ -146,5 +155,20 @@ export async function syncChatMessages(
     parse: parseJsonBody<SyncEnvelope>,
   });
 
-  return envelope.synced_messages?.length ?? 0;
+  const cleanTitle = envelope.title?.trim();
+
+  return {
+    syncedCount: envelope.synced_messages?.length ?? 0,
+    title: cleanTitle && cleanTitle.length > 0 ? cleanTitle : undefined,
+  };
+}
+
+export async function deleteChatSession(chatId: string): Promise<void> {
+  await apiClient.request<{ success?: boolean }, undefined>({
+    method: 'DELETE',
+    path: `${Endpoints.ai.chats}/${encodeURIComponent(chatId)}`,
+    auth: true,
+    retry: false,
+    parse: parseJsonBody<{ success?: boolean }>,
+  });
 }

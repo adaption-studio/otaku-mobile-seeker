@@ -9,7 +9,7 @@ import {
   type AgentSummary,
   type CreateAgentInput,
 } from '@/services/agent/agentApi';
-import { listChats, type ChatSessionSummary } from '@/services/chat/chatApi';
+import { deleteChatSession, listChats, type ChatSessionSummary } from '@/services/chat/chatApi';
 import { fetchPortfolio, type PortfolioToken } from '@/services/portfolio/portfolioApi';
 import type {
   AgentActivityItem,
@@ -121,6 +121,10 @@ export const agentRepository = {
 
   async listChats(): Promise<ChatItem[]> {
     return (await listChats()).chats.map(mapChat);
+  },
+
+  async deleteChat(chatId: string): Promise<void> {
+    await deleteChatSession(chatId);
   },
 
   async getDetail(agentId: string): Promise<AgentDetailModel> {

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 const CANCEL_ICON = require('@/assets/swap-send-screen/Cancel.svg');
 
@@ -12,11 +13,13 @@ interface SwapHeaderProps {
 }
 
 export const SwapHeader = memo(function SwapHeader({ onClose }: SwapHeaderProps) {
+  const { t } = useTranslation();
+
   return (
     <View style={styles.container}>
       {/* Swap Title Pill (Figma node 447:2253) */}
       <View style={styles.titlePill}>
-        <AppText style={styles.titleText}>Swap</AppText>
+        <AppText style={styles.titleText}>{t('swapUi.title')}</AppText>
       </View>
 
       {/* Close Button (Figma node 447:2256) */}

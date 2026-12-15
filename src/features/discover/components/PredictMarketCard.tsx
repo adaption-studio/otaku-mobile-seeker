@@ -117,7 +117,7 @@ function TeamMatchupContent({ market, onPress }: TeamMatchupContentProps) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Pick ${teamA.name} at ${teamA.probabilityPercent} cents`}
-          onPress={() => onPress?.(market, teamA.marketId ?? market.id)}
+          onPress={() => onPress?.(market, market.id)}
           style={({ pressed }) => [
             styles.teamActionButton,
             styles.teamActionMuted,
@@ -132,7 +132,7 @@ function TeamMatchupContent({ market, onPress }: TeamMatchupContentProps) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Pick ${teamB.name} at ${teamB.probabilityPercent} cents`}
-          onPress={() => onPress?.(market, teamB.marketId ?? market.id)}
+          onPress={() => onPress?.(market, market.id)}
           style={({ pressed }) => [
             styles.teamActionButton,
             styles.teamActionPrimary,
@@ -158,7 +158,7 @@ export const PredictMarketCard = memo(function PredictMarketCard({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${market.title} matchup`}
-        onPress={() => onPress?.(market, market.outcomes[0]?.marketId ?? market.id)}
+        onPress={() => onPress?.(market, market.id)}
         style={({ pressed }) => [styles.pressable, pressed && styles.pressedCard]}
       >
         <AppSquircle
@@ -184,7 +184,7 @@ export const PredictMarketCard = memo(function PredictMarketCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${market.title} prediction market`}
-      onPress={() => onPress?.(market, rows[0]?.targetMarketId ?? market.id)}
+      onPress={() => onPress?.(market, market.id)}
       style={({ pressed }) => [styles.pressable, pressed && styles.pressedCard]}
     >
       <AppSquircle
@@ -221,7 +221,7 @@ export const PredictMarketCard = memo(function PredictMarketCard({
                   accessibilityRole="button"
                   accessibilityLabel={`Yes on ${row.label}`}
                   hitSlop={6}
-                  onPress={() => onPress?.(market, row.targetMarketId)}
+                  onPress={() => onPress?.(market, market.id)}
                   style={({ pressed }) => [styles.votePill, styles.yesPill, pressed && styles.pressed]}
                 >
                   <AppText style={styles.yesText}>Yes</AppText>
@@ -231,7 +231,7 @@ export const PredictMarketCard = memo(function PredictMarketCard({
                   accessibilityRole="button"
                   accessibilityLabel={`No on ${row.label}`}
                   hitSlop={6}
-                  onPress={() => onPress?.(market, row.targetMarketId)}
+                  onPress={() => onPress?.(market, market.id)}
                   style={({ pressed }) => [styles.votePill, styles.noPill, pressed && styles.pressed]}
                 >
                   <AppText style={styles.noText}>No</AppText>

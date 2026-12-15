@@ -9,12 +9,13 @@ import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { Spacing } from '@/design/foundations/spacing';
 import { useSecureScreen } from '@/shared/hooks/useSecureScreen';
-import { OnboardingCopy } from '../domain/onboardingCopy';
+import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
 import { usePinSetup } from '../hooks/usePinSetup';
 
 export function PinScreen() {
   useSecureScreen(true);
 
+  const copy = useOnboardingCopy();
   const { step, value, appendDigit, removeDigit, error, isWorking } = usePinSetup();
 
   if (isWorking) {
@@ -22,7 +23,7 @@ export function PinScreen() {
       <AppScreen style={styles.screen}>
         <View style={styles.loading}>
           <ActivityIndicator size="large" color={palette.brandRedAlt} />
-          <Text style={styles.loadingText}>{OnboardingCopy.pin.settingUp}</Text>
+          <Text style={styles.loadingText}>{copy.pin.settingUp}</Text>
         </View>
       </AppScreen>
     );
@@ -38,10 +39,10 @@ export function PinScreen() {
 
           <View style={styles.header}>
             <Text style={styles.title}>
-              {step === 'set' ? OnboardingCopy.pin.setTitle : OnboardingCopy.pin.confirmTitle}
+              {step === 'set' ? copy.pin.setTitle : copy.pin.confirmTitle}
             </Text>
             <Text style={styles.subtitle}>
-              {step === 'set' ? OnboardingCopy.pin.setSubtitle : OnboardingCopy.pin.confirmSubtitle}
+              {step === 'set' ? copy.pin.setSubtitle : copy.pin.confirmSubtitle}
             </Text>
           </View>
 

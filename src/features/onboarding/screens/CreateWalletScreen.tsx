@@ -18,7 +18,7 @@ import { Fonts } from '@/design/foundations/fonts';
 import { generateBip39Mnemonic } from '@/services/wallet/solanaKeyDerivation';
 import { useSecureScreen } from '@/shared/hooks/useSecureScreen';
 import { onboardingSession } from '../data/onboardingSession';
-import { OnboardingCopy } from '../domain/onboardingCopy';
+import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
 
 const CLIPBOARD_CLEAR_DELAY_MS = 45_000;
 
@@ -48,6 +48,7 @@ function SkeletonPill() {
 export const CreateWalletScreen = memo(function CreateWalletScreen() {
   useSecureScreen(true);
 
+  const copy = useOnboardingCopy();
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [seedPhrase, setSeedPhrase] = useState<string[]>([]);
@@ -214,12 +215,12 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
         {/* Header Section */}
         <Animated.View layout={Layout.duration(300)} style={styles.headerContainer}>
           <View style={styles.titleContainer}>
-            <Text style={styles.title}>{OnboardingCopy.create.title}</Text>
+            <Text style={styles.title}>{copy.create.title}</Text>
           </View>
 
           <View style={styles.featuresList}>
             <View style={styles.featureContainer}>
-              {OnboardingCopy.create.features.map((text) => (
+              {copy.create.features.map((text) => (
                 <FeatureItem key={text} text={text} />
               ))}
             </View>
@@ -270,7 +271,7 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
                         color={isCopied ? '#4ADE80' : palette.sand}
                       />
                       <Animated.Text style={[styles.copyText, copyTextStyle]}>
-                        {isCopied ? OnboardingCopy.create.copied : OnboardingCopy.create.copy}
+                        {isCopied ? copy.create.copied : copy.create.copy}
                       </Animated.Text>
                     </Pressable>
                   </Animated.View>
@@ -285,7 +286,7 @@ export const CreateWalletScreen = memo(function CreateWalletScreen() {
               disabled={!canContinue}
               onPress={handleContinue}
             >
-              <Text style={styles.redButtonText}>{OnboardingCopy.create.continueButton}</Text>
+              <Text style={styles.redButtonText}>{copy.create.continueButton}</Text>
             </Pressable>
           </View>
         </Animated.View>

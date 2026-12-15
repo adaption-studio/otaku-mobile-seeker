@@ -1,0 +1,507 @@
+import { z } from 'zod';
+
+import { chatDisplayText } from '@/services/chat/chatProtocol';
+
+export const chartPointSchema = z.object({
+  value: z.number(),
+  time: z.number(),
+});
+
+export const securityLevelSchema = z.enum([
+  'verified',
+  'healthy',
+  'fair',
+  'low',
+  'whale',
+  'rug',
+]);
+
+export const conversationCardSchema = z.object({
+  type: z.literal('conversation'),
+});
+
+export const tokenOverviewCardSchema = z.object({
+  type: z.literal('token_overview'),
+  name: z.string(),
+  ticker: z.string(),
+  mintAddress: z.string(),
+  logoUrl: z.string().nullable(),
+  priceUsd: z.number().nullable(),
+  priceChange24h: z.number().nullable(),
+  isVerified: z.boolean().nullable(),
+  securityLevel: securityLevelSchema.nullable(),
+  securityLabel: z.string().nullable(),
+  alert: z.string().nullable(),
+  description: z.string().nullable(),
+  aiReview: z.string().nullable(),
+  marketCapUsd: z.number().nullable(),
+  liquidityUsd: z.number().nullable(),
+  volume24hUsd: z.number().nullable(),
+  dexPaid: z.string().nullable(),
+  insidersPct: z.string().nullable(),
+  devHoldingsPct: z.string().nullable(),
+  top10HoldersPct: z.string().nullable(),
+  holderCount: z.string().nullable(),
+  audit: z.enum(['pass', 'warn', 'fail']).nullable(),
+  websiteUrl: z.string().nullable(),
+  twitterUrl: z.string().nullable(),
+  telegramUrl: z.string().nullable(),
+  chartData: z.array(chartPointSchema).nullable(),
+});
+
+export const tokenListItemSchema = z.object({
+  name: z.string(),
+  ticker: z.string(),
+  mintAddress: z.string(),
+  logoUrl: z.string().nullable(),
+  priceUsd: z.number().nullable(),
+  priceChange24h: z.number().nullable(),
+  marketCapUsd: z.number().nullable(),
+  volume24hUsd: z.number().nullable(),
+  isVerified: z.boolean().nullable(),
+});
+
+export const tokenListCardSchema = z.object({
+  type: z.literal('token_list'),
+  title: z.string(),
+  category: z.string().nullable(),
+  tokens: z.array(tokenListItemSchema),
+});
+
+export const comparedTokenSchema = z.object({
+  name: z.string(),
+  ticker: z.string(),
+  mintAddress: z.string(),
+  logoUrl: z.string().nullable(),
+  priceUsd: z.number().nullable(),
+  priceChange24h: z.number().nullable(),
+  marketCapUsd: z.number().nullable(),
+  volume24hUsd: z.number().nullable(),
+  liquidityUsd: z.number().nullable(),
+  holderCount: z.string().nullable(),
+  audit: z.enum(['pass', 'warn', 'fail']).nullable(),
+});
+
+export const tokenComparisonCardSchema = z.object({
+  type: z.literal('token_comparison'),
+  tokenA: comparedTokenSchema,
+  tokenB: comparedTokenSchema,
+  winnerTicker: z.string().nullable(),
+  verdict: z.string(),
+});
+
+export const portfolioSnapshotCardSchema = z.object({
+  type: z.literal('portfolio_snapshot'),
+  totalValueUsd: z.number(),
+  change24hPct: z.number().nullable(),
+  allocations: z.array(
+    z.object({
+      symbol: z.string(),
+      mintAddress: z.string(),
+      percentage: z.number(),
+      valueUsd: z.number(),
+      color: z.string(),
+    }),
+  ),
+  topMovers: z.array(
+    z.object({
+      symbol: z.string(),
+      mintAddress: z.string(),
+      change24hPct: z.number(),
+    }),
+  ),
+});
+
+export const walletPreviewCardSchema = z.object({
+  type: z.literal('wallet_preview'),
+  address: z.string(),
+  domainName: z.string().nullable(),
+  totalValueUsd: z.number(),
+  solBalance: z.number(),
+  holdings: z.array(
+    z.object({
+      symbol: z.string(),
+      mintAddress: z.string(),
+      logoUrl: z.string().nullable(),
+      amount: z.string(),
+      valueUsd: z.number(),
+    }),
+  ),
+  recentActivity: z.array(
+    z.object({
+      activityType: z.enum(['buy', 'sell', 'transfer', 'swap', 'other']),
+      description: z.string(),
+      timeAgo: z.string(),
+      signature: z.string().nullable(),
+    }),
+  ),
+});
+
+export const walletTxHistoryCardSchema = z.object({
+  type: z.literal('wallet_tx_history'),
+  walletAddress: z.string(),
+  transactions: z.array(
+    z.object({
+      signature: z.string(),
+      txType: z.string(),
+      description: z.string(),
+      timestamp: z.number(),
+      inputSymbol: z.string().nullable(),
+      inputAmount: z.string().nullable(),
+      outputSymbol: z.string().nullable(),
+      outputAmount: z.string().nullable(),
+      status: z.enum(['confirmed', 'failed']),
+    }),
+  ),
+});
+
+export const nftCollectionCardSchema = z.object({
+  type: z.literal('nft_collection'),
+  name: z.string(),
+  collectionSlug: z.string().nullable(),
+  bannerUrl: z.string().nullable(),
+  iconUrl: z.string().nullable(),
+  floorPriceSol: z.number().nullable(),
+  floorPriceUsd: z.number().nullable(),
+  floorChange24hPct: z.number().nullable(),
+  volume24hUsd: z.number().nullable(),
+  totalSupply: z.number().nullable(),
+});
+
+export const nftItemCardSchema = z.object({
+  type: z.literal('nft_item'),
+  name: z.string(),
+  collectionName: z.string(),
+  imageUrl: z.string().nullable(),
+  collectionIconUrl: z.string().nullable(),
+  mintAddress: z.string(),
+  floorPriceSol: z.number().nullable(),
+  floorPriceUsd: z.number().nullable(),
+});
+
+export const swapPreviewCardSchema = z.object({
+  type: z.literal('swap_preview'),
+  inputMint: z.string(),
+  inputSymbol: z.string(),
+  inputLogoUrl: z.string().nullable(),
+  inputAmount: z.string(),
+  outputMint: z.string(),
+  outputSymbol: z.string(),
+  outputLogoUrl: z.string().nullable(),
+  estimatedOutputAmount: z.string(),
+  rateLabel: z.string().nullable(),
+  slippageBps: z.number(),
+  priceImpactPct: z.string().nullable(),
+  networkFeeLabel: z.string().nullable(),
+  routeLabel: z.string().nullable(),
+});
+
+export const predictionMarketCardSchema = z.object({
+  type: z.literal('prediction_market'),
+  eventId: z.string(),
+  title: z.string(),
+  imageUrl: z.string().nullable(),
+  category: z.string(),
+  volumeUsd: z.string(),
+  isLive: z.boolean(),
+  outcomes: z.array(
+    z.object({
+      marketId: z.string(),
+      name: z.string(),
+      probabilityPct: z.number(),
+      yesCents: z.number(),
+      noCents: z.number(),
+    }),
+  ),
+});
+
+export const perpMarketCardSchema = z.object({
+  type: z.literal('perp_market'),
+  marketSymbol: z.string(),
+  baseSymbol: z.string(),
+  logoUrl: z.string().nullable(),
+  markPriceUsd: z.number(),
+  change24hPct: z.number().nullable(),
+  fundingRatePct: z.number().nullable(),
+  openInterestUsd: z.number().nullable(),
+  maxLeverage: z.number().nullable(),
+});
+
+export const otakuCardSchema = z.discriminatedUnion('type', [
+  conversationCardSchema,
+  tokenOverviewCardSchema,
+  tokenListCardSchema,
+  tokenComparisonCardSchema,
+  portfolioSnapshotCardSchema,
+  walletPreviewCardSchema,
+  walletTxHistoryCardSchema,
+  nftCollectionCardSchema,
+  nftItemCardSchema,
+  swapPreviewCardSchema,
+  predictionMarketCardSchema,
+  perpMarketCardSchema,
+]);
+
+export const otakuAgentResponseSchema = z.object({
+  content: z.string(),
+  card: otakuCardSchema,
+});
+
+export type OtakuCard = z.infer<typeof otakuCardSchema>;
+
+export type OtakuAgentResponse = z.infer<typeof otakuAgentResponseSchema>;
+
+export type ParsedOtakuStructuredMessage = {
+  readonly content: string;
+  readonly card: OtakuCard;
+};
+
+/** Legacy v1 structured envelope support so persisted historical chats still render rich cards. */
+const legacyTokenSchema = z.object({
+  name: z.string(),
+  symbol: z.string(),
+  address: z.string(),
+  iconUrl: z.string().optional().default(''),
+  price: z.number().nullable().optional().default(null),
+  priceChange: z.number().nullable().optional().default(null),
+  marketCap: z.number().nullable().optional().default(null),
+  liquidity: z.number().nullable().optional().default(null),
+  volume: z.number().nullable().optional().default(null),
+  description: z.string().nullable().optional().default(null),
+  websiteUrl: z.string().nullable().optional().default(null),
+  twitterUrl: z.string().nullable().optional().default(null),
+  telegramUrl: z.string().nullable().optional().default(null),
+  dexPaid: z.string().nullable().optional().default(null),
+  alert: z.string().nullable().optional().default(null),
+  devHoldings: z.string().nullable().optional().default(null),
+  topHolders: z.string().nullable().optional().default(null),
+  holderCount: z.string().nullable().optional().default(null),
+  audit: z.enum(['pass', 'warn']).nullable().optional().default(null),
+  insiders: z.string().nullable().optional().default(null),
+  chartData: z.array(chartPointSchema).nullable().optional().default(null),
+});
+
+const legacyEnvelopeSchema = z.object({
+  type: z.enum(['chat', 'token_info', 'token_list']),
+  content: z.string(),
+  token: legacyTokenSchema.nullable().optional(),
+  tokens: z
+    .array(
+      z.object({
+        name: z.string(),
+        symbol: z.string(),
+        address: z.string(),
+        iconUrl: z.string().optional().default(''),
+        price: z.number().nullable().optional().default(null),
+        priceChange: z.number().nullable().optional().default(null),
+        marketCap: z.number().nullable().optional().default(null),
+        volume: z.number().nullable().optional().default(null),
+      }),
+    )
+    .nullable()
+    .optional(),
+});
+
+/** OWASP A05/A08: strictly accept only HTTPS URLs for external links and card media. */
+export function safeHttpsUrl(raw: string | null | undefined): string | undefined {
+  if (raw === null || raw === undefined) {
+    return undefined;
+  }
+
+  const trimmed = raw.trim();
+
+  if (!trimmed.startsWith('https://')) {
+    return undefined;
+  }
+
+  try {
+    const url = new URL(trimmed);
+
+    return url.protocol === 'https:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function stripJsonFence(rawText: string): string {
+  return rawText
+    .trim()
+    .replace(/^```json\s*/iu, '')
+    .replace(/\s*```$/u, '')
+    .trim();
+}
+
+function extractLastBalancedJsonObject(raw: string): string | null {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let startIndex = -1;
+  let lastValid: string | null = null;
+
+  for (let idx = 0; idx < raw.length; idx += 1) {
+    const ch = raw[idx];
+
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      if (depth === 0) {
+        startIndex = idx;
+      }
+
+      depth += 1;
+    } else if (ch === '}') {
+      if (depth > 0) {
+        depth -= 1;
+
+        if (depth === 0 && startIndex !== -1) {
+          lastValid = raw.slice(startIndex, idx + 1);
+          startIndex = -1;
+        }
+      }
+    }
+  }
+
+  return lastValid;
+}
+
+function parseRawJsonCandidate(cleaned: string): string {
+  try {
+    JSON.parse(cleaned);
+
+    return cleaned;
+  } catch {
+    const extracted = extractLastBalancedJsonObject(cleaned);
+
+    if (extracted !== null && extracted !== cleaned) {
+      return extracted;
+    }
+
+    return cleaned;
+  }
+}
+
+/**
+ * Decodes completed or streaming Otaku AI `Output.object()` text into `{ content, card }`.
+ * - While streaming incomplete JSON, hides raw JSON syntax and streams `content` smoothly.
+ * - On completion, validates against the 12-card union schema (and legacy v1 history schema).
+ */
+export function parseOtakuStructuredMessage(
+  rawText: string,
+  isStreaming: boolean,
+): ParsedOtakuStructuredMessage {
+  const cleaned = stripJsonFence(rawText);
+
+  if (!cleaned.startsWith('{')) {
+    return {
+      content: rawText,
+      card: { type: 'conversation' },
+    };
+  }
+
+  if (isStreaming) {
+    return {
+      content: chatDisplayText(rawText),
+      card: { type: 'conversation' },
+    };
+  }
+
+  try {
+    const rawObject: unknown = JSON.parse(parseRawJsonCandidate(cleaned));
+    const unified = otakuAgentResponseSchema.safeParse(rawObject);
+
+    if (unified.success) {
+      return {
+        content: unified.data.content,
+        card: unified.data.card,
+      };
+    }
+
+    const legacy = legacyEnvelopeSchema.safeParse(rawObject);
+
+    if (legacy.success) {
+      if (legacy.data.type === 'token_info' && legacy.data.token !== null && legacy.data.token !== undefined) {
+        const t = legacy.data.token;
+
+        return {
+          content: legacy.data.content,
+          card: {
+            type: 'token_overview',
+            name: t.name,
+            ticker: t.symbol,
+            mintAddress: t.address,
+            logoUrl: t.iconUrl || null,
+            priceUsd: t.price,
+            priceChange24h: t.priceChange,
+            isVerified: t.audit === 'pass',
+            securityLevel: t.audit === 'warn' ? 'low' : t.audit === 'pass' ? 'healthy' : null,
+            securityLabel: t.audit === 'pass' ? 'Verified Audit' : t.audit === 'warn' ? 'Caution' : null,
+            alert: t.alert,
+            description: t.description,
+            aiReview: null,
+            marketCapUsd: t.marketCap,
+            liquidityUsd: t.liquidity,
+            volume24hUsd: t.volume,
+            dexPaid: t.dexPaid,
+            insidersPct: t.insiders,
+            devHoldingsPct: t.devHoldings,
+            top10HoldersPct: t.topHolders,
+            holderCount: t.holderCount,
+            audit: t.audit,
+            websiteUrl: t.websiteUrl,
+            twitterUrl: t.twitterUrl,
+            telegramUrl: t.telegramUrl,
+            chartData: t.chartData,
+          },
+        };
+      }
+
+      if (legacy.data.type === 'token_list' && legacy.data.tokens !== null && legacy.data.tokens !== undefined) {
+        return {
+          content: legacy.data.content,
+          card: {
+            type: 'token_list',
+            title: 'Solana Tokens',
+            category: null,
+            tokens: legacy.data.tokens.map((item) => ({
+              name: item.name,
+              ticker: item.symbol,
+              mintAddress: item.address,
+              logoUrl: item.iconUrl || null,
+              priceUsd: item.price,
+              priceChange24h: item.priceChange,
+              marketCapUsd: item.marketCap,
+              volume24hUsd: item.volume,
+              isVerified: null,
+            })),
+          },
+        };
+      }
+
+      return {
+        content: legacy.data.content,
+        card: { type: 'conversation' },
+      };
+    }
+
+    console.warn('[structuredOutputSchema] Unrecognized structured response payload.');
+  } catch (cause) {
+    console.warn('[structuredOutputSchema] Failed to parse structured JSON response:', cause);
+  }
+
+  return {
+    content: chatDisplayText(rawText) || rawText,
+    card: { type: 'conversation' },
+  };
+}

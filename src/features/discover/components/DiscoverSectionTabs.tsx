@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import type { DiscoverSection } from '../domain/discoverTypes';
 
 const CAT_TOKENS_ICON = require('@/assets/discover/cat-tokens.svg');
@@ -15,16 +16,16 @@ const CAT_PERPS_ICON = require('@/assets/discover/cat-perps.svg');
 
 type SectionOption = {
   id: DiscoverSection;
-  label: string;
+  labelKey: string;
   iconSource?: ImageSource;
   ionicon?: keyof typeof Ionicons.glyphMap;
 };
 
 const SECTIONS: readonly SectionOption[] = [
-  { id: 'tokens', label: 'Tokens', iconSource: CAT_TOKENS_ICON },
-  { id: 'predict', label: 'Prediction Markets', iconSource: CAT_PREDICTIONS_ICON },
-  { id: 'perps', label: 'Perps', iconSource: CAT_PERPS_ICON },
-  { id: 'dapps', label: 'dApps', ionicon: 'globe-outline' },
+  { id: 'tokens', labelKey: 'discoverUi.sections.tokens', iconSource: CAT_TOKENS_ICON },
+  { id: 'predict', labelKey: 'discoverUi.sections.predict', iconSource: CAT_PREDICTIONS_ICON },
+  { id: 'perps', labelKey: 'discoverUi.sections.perps', iconSource: CAT_PERPS_ICON },
+  { id: 'dapps', labelKey: 'discoverUi.sections.dapps', ionicon: 'globe-outline' },
 ];
 
 type DiscoverSectionTabsProps = {
@@ -37,6 +38,8 @@ export const DiscoverSectionTabs = memo(function DiscoverSectionTabs({
   activeSection,
   onSelectSection,
 }: DiscoverSectionTabsProps) {
+  const { t } = useTranslation();
+
   return (
     <ScrollView
       horizontal
@@ -48,12 +51,14 @@ export const DiscoverSectionTabs = memo(function DiscoverSectionTabs({
         const isActive = activeSection === section.id;
         const iconTint = isActive ? '#FFFFFF' : 'rgba(255, 255, 255, 0.65)';
 
+        const label = t(section.labelKey);
+
         return (
           <Pressable
             key={section.id}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            accessibilityLabel={`${section.label} section`}
+            accessibilityLabel={label}
             onPress={() => onSelectSection(section.id)}
             style={({ pressed }) => [
               styles.pill,
@@ -73,7 +78,7 @@ export const DiscoverSectionTabs = memo(function DiscoverSectionTabs({
             ) : null}
 
             <AppText style={[styles.tabText, isActive ? styles.activeText : styles.inactiveText]}>
-              {section.label}
+              {label}
             </AppText>
           </Pressable>
         );

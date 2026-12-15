@@ -14,6 +14,7 @@ import { AppButton } from '@/design/components/AppButton';
 import { AppListSkeleton } from '@/design/components/AppListSkeleton';
 import { Spacing } from '@/design/foundations/spacing';
 import { useTheme } from '@/design/hooks/useTheme';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import { ChatAssistantMessage } from '../components/ChatAssistantMessage';
 import { ChatHeader } from '../components/ChatHeader';
 import { ChatInputBar } from '../components/ChatInputBar';
@@ -35,6 +36,7 @@ export const ChatScreen = memo(function ChatScreen({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const { t } = useTranslation();
   const listRef = useRef<LegendListRef>(null);
 
   const {
@@ -51,7 +53,9 @@ export const ChatScreen = memo(function ChatScreen({
     stopResponse,
     sendMessage,
     resetChat,
+    chatTitle: sessionTitle,
     attachedToken,
+    setAttachedToken,
     removeAttachedToken,
     attachedMedia,
     setAttachedMedia,
@@ -79,6 +83,10 @@ export const ChatScreen = memo(function ChatScreen({
   );
 
   const chatTitle = useMemo(() => {
+    if (sessionTitle) {
+      return sessionTitle;
+    }
+
     if (initialTitle) {
       return initialTitle;
     }
@@ -89,22 +97,24 @@ export const ChatScreen = memo(function ChatScreen({
         : `$${attachedToken.symbol}`;
     }
 
-    return 'Untitled Chat';
-  }, [initialTitle, attachedToken]);
+    return t('chatScreen.untitledChat');
+  }, [sessionTitle, initialTitle, attachedToken, t]);
 
   const renderMessage = useCallback(({ item: message }: { item: ChatMessage }) => {
     if (message.role === 'system') return null;
 
-    if (message.role === 'user') return <ChatUserBubble text={message.content} media={message.attachedMedia} />;
+    if (message.role === 'user') return <ChatUserBubble text={message.content} media={message.attachedMedia} token={message.attachedToken} />;
 
     return <ChatAssistantMessage
       content={message.content}
+      card={message.card}
       tools={message.tools}
       tasksCount={message.tasksCount}
       duration={message.duration}
       isStreaming={message.isStreaming}
+      onSelectToken={setAttachedToken}
     />;
-  }, []);
+  }, [setAttachedToken]);
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top, backgroundColor: theme.background }]}>
@@ -136,18 +146,18 @@ export const ChatScreen = memo(function ChatScreen({
           ListFooterComponent={
             <View style={styles.status}>
               {isGenerating && messages[messages.length - 1]?.role !== 'assistant'
-                ? <AppText color="textSecondary">Thinking...</AppText> : null}
+                ? <AppText color="textSecondary">{t('chatScreen.thinking')}</AppText> : null}
               {historyError ? <>
                 <AppText color="textSecondary">{historyError}</AppText>
-                <AppButton label="Retry loading" variant="secondary" onPress={() => { void retryHistory(); }} />
+                <AppButton label={t('chatScreen.retryLoading')} variant="secondary" onPress={() => { void retryHistory(); }} />
               </> : null}
               {error ? <>
                 <AppText color="danger">{error}</AppText>
-                {canRetryResponse ? <AppButton label="Retry response" variant="secondary" onPress={() => { void retryResponse(); }} /> : null}
+                {canRetryResponse ? <AppButton label={t('chatScreen.retryResponse')} variant="secondary" onPress={() => { void retryResponse(); }} /> : null}
               </> : null}
               {saveError ? <>
                 <AppText color="textSecondary">{saveError}</AppText>
-                <AppButton label="Retry saving" variant="secondary" onPress={() => { void retrySave(); }} />
+                <AppButton label={t('chatScreen.retrySaving')} variant="secondary" onPress={() => { void retrySave(); }} />
               </> : null}
             </View>
           }

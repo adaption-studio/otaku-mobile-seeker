@@ -2,6 +2,9 @@ import { useCallback, useState } from 'react';
 import { Vibration } from 'react-native';
 
 import { profileRepository as walletProfileRepository } from '@/services/profile/profileRepository';
+import { widgetSyncService } from '@/services/widgets/widgetSyncService';
+import type { WidgetMarketSource, WidgetThemePreference } from '@/services/widgets/widgetTypes';
+import { usePreferencesContext } from '@/shared/providers/PreferencesProvider';
 import { profileRepository } from '../data/profileRepository';
 import type {
   CurrencyOption,
@@ -12,6 +15,13 @@ import type {
 
 export function useProfileSettings() {
   const [activeTab, setActiveTab] = useState<ProfileTab>('general');
+
+  const {
+    language,
+    setLanguage: setGlobalLanguage,
+    currency,
+    setCurrency: setGlobalCurrency,
+  } = usePreferencesContext();
 
   const [settings, setSettings] = useState<ProfileSettings>(() => {
     const loaded = profileRepository.loadSettings();
@@ -29,15 +39,23 @@ export function useProfileSettings() {
     walletProfileRepository.setUsername(val);
   }, []);
 
-  const setLanguage = useCallback((val: LanguageOption) => {
-    setSettings((prev) => ({ ...prev, language: val }));
-    profileRepository.setLanguage(val);
-  }, []);
+  const setLanguage = useCallback(
+    (val: LanguageOption) => {
+      setSettings((prev) => ({ ...prev, language: val }));
+      setGlobalLanguage(val);
+      profileRepository.setLanguage(val);
+    },
+    [setGlobalLanguage],
+  );
 
-  const setCurrency = useCallback((val: CurrencyOption) => {
-    setSettings((prev) => ({ ...prev, currency: val }));
-    profileRepository.setCurrency(val);
-  }, []);
+  const setCurrency = useCallback(
+    (val: CurrencyOption) => {
+      setSettings((prev) => ({ ...prev, currency: val }));
+      setGlobalCurrency(val);
+      profileRepository.setCurrency(val);
+    },
+    [setGlobalCurrency],
+  );
 
   const setAutoRefresh = useCallback((val: boolean) => {
     setSettings((prev) => ({ ...prev, autoRefresh: val }));
@@ -93,10 +111,26 @@ export function useProfileSettings() {
     profileRepository.setCompactMode(val);
   }, []);
 
+  const setWidgetSource = useCallback((val: WidgetMarketSource) => {
+    setSettings((prev) => ({ ...prev, widgetSource: val }));
+    profileRepository.setWidgetSource(val);
+    void widgetSyncService.syncWidget();
+  }, []);
+
+  const setWidgetTheme = useCallback((val: WidgetThemePreference) => {
+    setSettings((prev) => ({ ...prev, widgetTheme: val }));
+    profileRepository.setWidgetTheme(val);
+    void widgetSyncService.syncWidget();
+  }, []);
+
   return {
     activeTab,
     setActiveTab,
-    settings,
+    settings: {
+      ...settings,
+      language,
+      currency,
+    },
     setUsername,
     setLanguage,
     setCurrency,
@@ -110,5 +144,7 @@ export function useProfileSettings() {
     setHideSmallBalances,
     setShowMarketCap,
     setCompactMode,
+    setWidgetSource,
+    setWidgetTheme,
   };
 }

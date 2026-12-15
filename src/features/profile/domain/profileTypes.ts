@@ -1,3 +1,5 @@
+import type { WidgetMarketSource, WidgetThemePreference } from '@/services/widgets/widgetTypes';
+
 export type ProfileTab = 'general' | 'notifications' | 'display';
 
 export type CurrencyOption =
@@ -85,6 +87,8 @@ export type ProfileSettings = {
   hideSmallBalances: boolean;
   showMarketCap: boolean;
   compactMode: boolean;
+  widgetSource: WidgetMarketSource;
+  widgetTheme: WidgetThemePreference;
 };
 
 export const DEFAULT_PROFILE_SETTINGS: ProfileSettings = {
@@ -101,4 +105,6 @@ export const DEFAULT_PROFILE_SETTINGS: ProfileSettings = {
   hideSmallBalances: false,
   showMarketCap: true,
   compactMode: false,
+  widgetSource: 'memes',
+  widgetTheme: 'auto',
 };

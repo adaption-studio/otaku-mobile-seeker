@@ -60,7 +60,6 @@ const withVoiceAssistantManifest = (config) => {
         $: {
           "android:name": VOICE_SERVICE,
           "android:permission": "android.permission.BIND_VOICE_INTERACTION",
-          "android:process": ":assistant",
           "android:exported": "true",
         },
         "meta-data": [
@@ -95,7 +94,6 @@ const withVoiceAssistantManifest = (config) => {
         $: {
           "android:name": SESSION_SERVICE,
           "android:permission": "android.permission.BIND_VOICE_INTERACTION",
-          "android:process": ":assistant",
           "android:exported": "true",
         },
       });
@@ -155,7 +153,8 @@ const withVoiceAssistantManifest = (config) => {
           "android:name": PICKER_ACTIVITY,
           "android:exported": "false",
           "android:excludeFromRecents": "true",
-          "android:launchMode": "singleTask",
+          "android:launchMode": "singleInstance",
+          "android:taskAffinity": "",
           "android:theme": "@android:style/Theme.Translucent.NoTitleBar",
         },
       });

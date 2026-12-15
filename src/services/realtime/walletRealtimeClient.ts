@@ -1,20 +1,23 @@
+import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
+import { Buffer } from 'buffer';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { Env } from '@/config/environment';
 import { parseJsonBody } from '@/services/api/json';
+import { refreshSessionWithQueue } from '@/services/auth/sessionRefresh';
 import { sessionStore } from '@/services/auth/sessionStore';
 import { requestQueue } from '@/services/queue/requestQueue';
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
 
 /**
- * Wallet realtime WebSocket client.
+ * Scalable, network-aware wallet realtime WebSocket client.
  *
- * Replaces backend polling: authenticates with the wallet access token via the
- * `otaku.<jwt>` WebSocket subprotocol, subscribes to the user's watched
- * wallets, and reconnects with exponential backoff + jitter. The last event id
- * is persisted so missed events replay after an app restart. Emits typed wallet
- * events (`wallet.portfolio.invalidate`) to subscribers.
+ * - Proactively refreshes expiring/expired JWTs before opening (eliminates 401 on attempt 0).
+ * - Pauses cleanly on background (`AppState`) and offline (`NetInfo`), resuming immediately online.
+ * - Uses full-jitter exponential backoff (1s..30s) to prevent thundering-herd reconnect storms.
+ * - Detects half-open cellular sockets with a heartbeat + pong watchdog.
+ * - Persists `lastEventId` for lossless event replay across reconnects and app restarts.
  */
 export type WalletRealtimeEvent = {
   id?: string;
@@ -37,11 +40,10 @@ const RECONNECT_MAX_MS = 30_000;
 
 const HEARTBEAT_INTERVAL_MS = 25_000;
 
-/**
- * Auth is carried as a `otaku.<jwt>` WebSocket subprotocol rather than an
- * `Authorization` header: React Native's WebSocket does not reliably forward
- * the third-argument `headers` option (the backend accepts either).
- */
+const PONG_TIMEOUT_MS = 10_000;
+
+const JWT_EXPIRY_SAFETY_WINDOW_MS = 60_000;
+
 const AUTH_PROTOCOL_PREFIX = 'otaku.';
 
 function realtimeUrl(lastEventId: string | null): string {
@@ -49,6 +51,31 @@ function realtimeUrl(lastEventId: string | null): string {
   const url = `${base}/api/v1/realtime/wallet`;
 
   return lastEventId === null ? url : `${url}?lastEventId=${encodeURIComponent(lastEventId)}`;
+}
+
+function isJwtExpiringSoon(token: string, windowMs = JWT_EXPIRY_SAFETY_WINDOW_MS): boolean {
+  const parts = token.split('.');
+
+  if (parts.length !== 3) {
+    return true;
+  }
+
+  try {
+    const base64 = parts[1].replace(/-/gu, '+').replace(/_/gu, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const decoded = Buffer.from(padded, 'base64').toString('utf8');
+    const payload = parseJsonBody<{ exp?: number }>(decoded);
+
+    const exp = payload.exp;
+
+    if (exp === undefined || !Number.isFinite(exp)) {
+      return false;
+    }
+
+    return exp * 1_000 <= Date.now() + windowMs;
+  } catch {
+    return false;
+  }
 }
 
 class WalletRealtimeClient {
@@ -59,13 +86,14 @@ class WalletRealtimeClient {
   #statusListeners = new Set<WalletRealtimeStatusListener>();
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   #heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  #pongWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
   #attempt = 0;
   #stopped = true;
   #paused = false;
+  #isOnline = true;
+  #opening = false;
 
   constructor() {
-    // Lifecycle: disconnect the backend socket on background and
-    // reconnect on foreground to save battery/network.
     AppState.addEventListener('change', (state: AppStateStatus) => {
       if (state === 'background') {
         this.#pause();
@@ -73,9 +101,25 @@ class WalletRealtimeClient {
         this.#resume();
       }
     });
+
+    NetInfo.addEventListener((state: NetInfoState) => {
+      const online = state.isConnected !== false;
+      const wasOffline = !this.#isOnline;
+
+      this.#isOnline = online;
+
+      if (!online) {
+        this.#clearTimers();
+        this.#closeActiveSocket();
+        this.#emitStatus(false);
+      } else if (wasOffline && !this.#stopped && !this.#paused && this.#socket === null) {
+        this.#attempt = 0;
+        void this.#openWithFreshToken();
+      }
+    });
   }
 
-  /** Connects (or reconnects) with a wallet access token. Idempotent per token. */
+  /** Connects (or reconnects) with a wallet access token. Idempotent when already connected. */
   connect(token: string): void {
     this.#token = token;
     this.#stopped = false;
@@ -85,29 +129,19 @@ class WalletRealtimeClient {
       this.#lastEventId = nonSecretStorage.getString(StorageKeys.realtimeLastEventId) ?? null;
     }
 
-    if (this.#socket !== null) {
+    if (this.#socket !== null || this.#opening) {
       return;
     }
 
-    this.#open();
+    void this.#openWithFreshToken();
   }
 
   disconnect(): void {
     this.#stopped = true;
+    this.#opening = false;
     this.#token = null;
     this.#clearTimers();
-
-    if (this.#socket !== null) {
-      const socket = this.#socket;
-      this.#socket = null;
-
-      try {
-        socket.close();
-      } catch (cause: unknown) {
-        console.warn('[WalletRealtime] Failed to close socket:', cause);
-      }
-    }
-
+    this.#closeActiveSocket();
     this.#emitStatus(false);
   }
 
@@ -136,21 +170,70 @@ class WalletRealtimeClient {
       try {
         listener(connected);
       } catch (cause: unknown) {
-        console.error('[WalletRealtime] Status listener error:', cause);
+        console.warn('[WalletRealtime] Status listener error:', cause);
       }
     }
   }
 
-  #open(): void {
-    // Always fetch a fresh bearer token on every connection attempt
-    // (the access token rotates on 401). Prefer the current session
-    // token over the one captured at `connect()` time.
-    const token = sessionStore.getAccessToken() ?? this.#token;
-
-    if (this.#stopped || this.#paused || token === null) {
+  #closeActiveSocket(): void {
+    if (this.#socket === null) {
       return;
     }
 
+    const socket = this.#socket;
+    this.#socket = null;
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onerror = null;
+    socket.onclose = null;
+
+    try {
+      socket.close();
+    } catch (cause: unknown) {
+      console.warn('[WalletRealtime] Failed to close socket:', cause);
+    }
+  }
+
+  async #openWithFreshToken(forceRefresh = false): Promise<void> {
+    if (this.#stopped || this.#paused || !this.#isOnline || this.#opening || this.#socket !== null) {
+      return;
+    }
+
+    this.#opening = true;
+
+    try {
+      let token = sessionStore.getAccessToken() ?? this.#token;
+
+      if (token === null) {
+        return;
+      }
+
+      if ((forceRefresh || isJwtExpiringSoon(token)) && sessionStore.getRefreshToken() !== null) {
+        try {
+          token = await refreshSessionWithQueue();
+          this.#token = token;
+        } catch (cause: unknown) {
+          console.warn('[WalletRealtime] Token refresh failed:', cause);
+
+          if (sessionStore.getAccessToken() === null) {
+            this.disconnect();
+
+            return;
+          }
+        }
+      }
+
+      if (this.#stopped || this.#paused || !this.#isOnline) {
+        return;
+      }
+
+      this.#openSocket(token);
+    } finally {
+      this.#opening = false;
+    }
+  }
+
+  #openSocket(token: string): void {
     try {
       const socket = new WebSocket(realtimeUrl(this.#lastEventId), [
         `${AUTH_PROTOCOL_PREFIX}${token}`,
@@ -159,11 +242,14 @@ class WalletRealtimeClient {
       this.#socket = socket;
 
       socket.onopen = () => {
+        if (this.#socket !== socket) {
+          return;
+        }
+
         this.#attempt = 0;
         this.#startHeartbeat();
         this.#emitStatus(true);
 
-        // A fresh connection is the ideal moment to flush queued offline mutations.
         void requestQueue.processPendingRequests().catch((cause: unknown) => {
           console.warn('[WalletRealtime] Offline queue flush failed:', cause);
         });
@@ -174,12 +260,24 @@ class WalletRealtimeClient {
       };
 
       socket.onerror = (event) => {
-        // Never swallow transport errors in a financial app: surface them.
-        console.error('[WalletRealtime] Socket error:', event.type, 'attempt', this.#attempt);
+        if (this.#socket !== socket) {
+          return;
+        }
+
+        if (this.#attempt >= 3) {
+          console.error('[WalletRealtime] Socket error after retries:', event.type, 'attempt', this.#attempt);
+        } else {
+          console.warn('[WalletRealtime] Transient socket error (retrying):', event.type, 'attempt', this.#attempt);
+        }
+
         this.#emitStatus(false);
       };
 
       socket.onclose = () => {
+        if (this.#socket !== socket) {
+          return;
+        }
+
         this.#socket = null;
         this.#clearHeartbeat();
         this.#emitStatus(false);
@@ -192,8 +290,9 @@ class WalletRealtimeClient {
   }
 
   #handleMessage(raw: string): void {
-    // The server replies to heartbeats with a raw "pong" frame.
     if (raw === 'pong') {
+      this.#clearPongWatchdog();
+
       return;
     }
 
@@ -216,27 +315,29 @@ class WalletRealtimeClient {
       try {
         listener(message);
       } catch (cause: unknown) {
-        console.error('[WalletRealtime] Listener error:', cause);
+        console.warn('[WalletRealtime] Listener error:', cause);
       }
     }
   }
 
   #scheduleReconnect(): void {
-    if (this.#stopped || this.#paused || this.#reconnectTimer !== null) {
+    if (this.#stopped || this.#paused || !this.#isOnline || this.#reconnectTimer !== null) {
       return;
     }
 
-    const base = Math.min(RECONNECT_BASE_MS * Math.pow(2, this.#attempt), RECONNECT_MAX_MS);
-    const delay = base + Math.random() * 500;
-    this.#attempt++;
+    // Full jitter exponential backoff (prevents thundering-herd reconnect storms at scale).
+    const ceiling = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** Math.min(this.#attempt, 6));
+    const delay = Math.max(500, Math.round(Math.random() * ceiling));
+    const shouldForceRefresh = this.#attempt >= 1;
+
+    this.#attempt += 1;
 
     this.#reconnectTimer = setTimeout(() => {
       this.#reconnectTimer = null;
-      this.#open();
+      void this.#openWithFreshToken(shouldForceRefresh);
     }, delay);
   }
 
-  /** Background: pause (close the socket, no reconnection) to save battery/network. */
   #pause(): void {
     if (this.#stopped || this.#paused) {
       return;
@@ -244,29 +345,21 @@ class WalletRealtimeClient {
 
     this.#paused = true;
     this.#clearTimers();
-
-    if (this.#socket !== null) {
-      const socket = this.#socket;
-      this.#socket = null;
-
-      try {
-        socket.close();
-      } catch (cause: unknown) {
-        console.warn('[WalletRealtime] Failed to close socket on background:', cause);
-      }
-    }
-
+    this.#closeActiveSocket();
     this.#emitStatus(false);
   }
 
-  /** Foreground: resume the connection if a session token is still available. */
   #resume(): void {
     if (this.#stopped || !this.#paused) {
       return;
     }
 
     this.#paused = false;
-    this.#open();
+    this.#attempt = 0;
+
+    if (this.#isOnline) {
+      void this.#openWithFreshToken();
+    }
   }
 
   #startHeartbeat(): void {
@@ -274,11 +367,31 @@ class WalletRealtimeClient {
     this.#heartbeatTimer = setInterval(() => {
       if (this.#socket !== null && this.#socket.readyState === WebSocket.OPEN) {
         this.#socket.send('ping');
+        this.#armPongWatchdog();
       }
     }, HEARTBEAT_INTERVAL_MS);
   }
 
+  #armPongWatchdog(): void {
+    this.#clearPongWatchdog();
+    this.#pongWatchdogTimer = setTimeout(() => {
+      console.warn('[WalletRealtime] Heartbeat pong timeout; recycling half-open socket.');
+      this.#closeActiveSocket();
+      this.#emitStatus(false);
+      this.#scheduleReconnect();
+    }, PONG_TIMEOUT_MS);
+  }
+
+  #clearPongWatchdog(): void {
+    if (this.#pongWatchdogTimer !== null) {
+      clearTimeout(this.#pongWatchdogTimer);
+      this.#pongWatchdogTimer = null;
+    }
+  }
+
   #clearHeartbeat(): void {
+    this.#clearPongWatchdog();
+
     if (this.#heartbeatTimer !== null) {
       clearInterval(this.#heartbeatTimer);
       this.#heartbeatTimer = null;

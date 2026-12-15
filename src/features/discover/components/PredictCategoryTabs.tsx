@@ -3,16 +3,17 @@ import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import type { PredictCategory } from '../domain/discoverTypes';
 
-const PREDICT_CATEGORIES: readonly PredictCategory[] = [
-  'All',
-  'Politics',
-  'Crypto',
-  'Sports',
-  'Culture',
-  'Esports',
-  'Economics',
+const PREDICT_CATEGORIES: readonly { id: PredictCategory; labelKey: string }[] = [
+  { id: 'All', labelKey: 'discoverUi.predictCategories.all' },
+  { id: 'Politics', labelKey: 'discoverUi.predictCategories.politics' },
+  { id: 'Crypto', labelKey: 'discoverUi.predictCategories.crypto' },
+  { id: 'Sports', labelKey: 'discoverUi.predictCategories.sports' },
+  { id: 'Culture', labelKey: 'discoverUi.predictCategories.culture' },
+  { id: 'Esports', labelKey: 'discoverUi.predictCategories.esports' },
+  { id: 'Economics', labelKey: 'discoverUi.predictCategories.economics' },
 ];
 
 type PredictCategoryTabsProps = {
@@ -25,6 +26,8 @@ export const PredictCategoryTabs = memo(function PredictCategoryTabs({
   activeCategory,
   onSelectCategory,
 }: PredictCategoryTabsProps) {
+  const { t } = useTranslation();
+
   return (
     <ScrollView
       horizontal
@@ -33,16 +36,17 @@ export const PredictCategoryTabs = memo(function PredictCategoryTabs({
       contentContainerStyle={styles.container}
     >
       {PREDICT_CATEGORIES.map((category) => {
-        const isActive = activeCategory === category;
+        const isActive = activeCategory === category.id;
+        const label = t(category.labelKey);
 
         return (
           <Pressable
-            key={category}
+            key={category.id}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            accessibilityLabel={`${category} prediction markets`}
+            accessibilityLabel={label}
             hitSlop={8}
-            onPress={() => onSelectCategory(category)}
+            onPress={() => onSelectCategory(category.id)}
             style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}
           >
             <AppText
@@ -51,7 +55,7 @@ export const PredictCategoryTabs = memo(function PredictCategoryTabs({
                 isActive ? styles.activeText : styles.inactiveText,
               ]}
             >
-              {category}
+              {label}
             </AppText>
           </Pressable>
         );

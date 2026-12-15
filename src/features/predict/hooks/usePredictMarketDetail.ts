@@ -118,12 +118,13 @@ export function usePredictMarketDetail(marketId: string): UsePredictMarketDetail
       setOrderError(null);
 
       try {
-        // Map outcome ID to Panta side ('yes' | 'no')
+        const targetMarketId = outcome.marketId ?? market.id;
+
         const side: PredictSide =
-          outcome.id === 'no' || outcome.id === 'down' ? 'no' : 'yes';
+          outcome.side ?? (outcome.id === 'no' || outcome.id === 'down' ? 'no' : 'yes');
 
         await predictRepository.buy({
-          marketId: market.id,
+          marketId: targetMarketId,
           side,
           amountUsdc,
         });

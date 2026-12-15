@@ -30,10 +30,10 @@ export const ProfileSettingCard = memo(function ProfileSettingCard({
       style={styles.card}
     >
       <View style={styles.textColumn}>
-        <AppText style={styles.title} numberOfLines={1}>
+        <AppText style={styles.title} numberOfLines={2}>
           {title}
         </AppText>
-        <AppText style={styles.subtitle} numberOfLines={2}>
+        <AppText style={styles.subtitle} numberOfLines={3}>
           {subtitle}
         </AppText>
       </View>
@@ -69,6 +69,7 @@ const styles = StyleSheet.create({
   },
   textColumn: {
     flex: 1,
+    minWidth: 0,
     paddingRight: 12,
   },
   title: {

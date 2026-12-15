@@ -8,6 +8,7 @@ import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { useSafeRouter } from '@/shared/hooks/useSafeRouter';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import { AgentCard } from '../components/AgentCard';
 import { AgentFloaters } from '../components/AgentFloaters';
 import { AgentHeader } from '../components/AgentHeader';
@@ -18,6 +19,7 @@ import { useAgentScreen } from '../hooks/useAgentScreen';
 
 export function AgentScreen() {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
 
   const {
     activeTab,
@@ -101,15 +103,15 @@ export function AgentScreen() {
       return (
         <View style={styles.emptyState}>
           <AppText style={styles.emptyTitle}>
-            {error !== null ? 'Could not load agents' : 'No agents yet'}
+            {error !== null ? t('agentUi.couldNotLoad') : t('agentUi.noAgentsYet')}
           </AppText>
           <AppText style={styles.emptySubtitle}>
-            {error ?? 'Tap + to create your first trading agent.'}
+            {error ?? t('agentUi.tapToCreate')}
           </AppText>
         </View>
       );
     },
-    [isLoading, error],
+    [isLoading, error, t],
   );
 
   const renderChatsEmpty = useCallback(
@@ -120,12 +122,12 @@ export function AgentScreen() {
 
       return (
         <View style={styles.emptyState}>
-          <AppText style={styles.emptyTitle}>No chats yet</AppText>
-          <AppText style={styles.emptySubtitle}>Start a new chat with Otaku AI.</AppText>
+          <AppText style={styles.emptyTitle}>{t('agentUi.noChatsYet')}</AppText>
+          <AppText style={styles.emptySubtitle}>{t('agentUi.startNewChat')}</AppText>
         </View>
       );
     },
-    [isLoading],
+    [isLoading, t],
   );
 
   return (

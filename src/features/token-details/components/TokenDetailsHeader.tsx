@@ -6,20 +6,27 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { normalizeTokenDisplayName } from '@/shared/tokens/displayName';
 
 type TokenDetailsHeaderProps = {
   name: string;
   ticker: string;
   icon: ImageProps['source'];
+  isBookmarked?: boolean;
   onBack: () => void;
+  onToggleBookmark?: () => void;
 };
 
 export const TokenDetailsHeader = memo(function TokenDetailsHeader({
   name,
   ticker,
   icon,
+  isBookmarked = false,
   onBack,
+  onToggleBookmark,
 }: TokenDetailsHeaderProps) {
+  const displayName = normalizeTokenDisplayName(name);
+
   return (
     <View style={styles.container}>
       {/* Back button */}
@@ -37,14 +44,31 @@ export const TokenDetailsHeader = memo(function TokenDetailsHeader({
         <Image source={icon} style={styles.tokenIcon} contentFit="cover" />
 
         <View style={styles.nameTickerRow}>
-          <AppText style={styles.nameText} numberOfLines={1}>
-            {name}
+          <AppText style={styles.nameText} numberOfLines={1} ellipsizeMode="tail">
+            {displayName}
           </AppText>
-          <AppText style={styles.tickerText} numberOfLines={1}>
+          <AppText style={styles.tickerText} numberOfLines={1} ellipsizeMode="tail">
             {ticker}
           </AppText>
         </View>
       </View>
+
+      {/* Bookmark star button */}
+      {onToggleBookmark ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isBookmarked ? 'Remove bookmark' : 'Bookmark token'}
+          accessibilityState={{ selected: isBookmarked }}
+          onPress={onToggleBookmark}
+          style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
+        >
+          <Ionicons
+            name={isBookmarked ? 'star' : 'star-outline'}
+            size={20}
+            color={isBookmarked ? palette.warning : palette.white}
+          />
+        </Pressable>
+      ) : null}
     </View>
   );
 });
@@ -54,6 +78,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
     paddingHorizontal: 19,
     paddingVertical: 12,
   },
@@ -64,6 +89,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#252525',
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   backButtonPressed: {
     opacity: 0.75,
@@ -78,27 +104,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     gap: 10,
+    flexShrink: 1,
+    overflow: 'hidden',
   },
   tokenIcon: {
     width: 24,
     height: 24,
     borderRadius: 12,
+    flexShrink: 0,
   },
   nameTickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    flexShrink: 1,
+    minWidth: 0,
   },
   nameText: {
     fontFamily: Fonts.displayMedium,
-    fontSize: 17,
-    lineHeight: 21,
+    fontSize: 16,
+    lineHeight: 20,
     color: palette.white,
+    flexShrink: 1,
   },
   tickerText: {
     fontFamily: Fonts.displayMedium,
-    fontSize: 17,
-    lineHeight: 21,
+    fontSize: 15,
+    lineHeight: 20,
     color: 'rgba(255, 255, 255, 0.65)',
+    flexShrink: 0,
+    maxWidth: 96,
   },
 });

@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import { agentRepository } from '../data/agentRepository';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 
@@ -24,6 +25,7 @@ const BACK_ICON = require('@/assets/chatbot-screen/Icon Container.svg');
 export const DeployAgentScreen = memo(function DeployAgentScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { showSuccess, showError } = useNotification();
 
   const [agentName, setAgentName] = useState('');
@@ -70,13 +72,13 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
 
   const handleDeploy = useCallback(async () => {
     if (!agentName.trim()) {
-      showError('Validation', 'Please enter a name for your agent');
+      showError(t('agentDeployUi.validationTitle'), t('agentDeployUi.validationName'));
 
       return;
     }
 
     if (!instruction.trim()) {
-      showError('Validation', 'Please provide instructions for your agent');
+      showError(t('agentDeployUi.validationTitle'), t('agentDeployUi.validationInstruction'));
 
       return;
     }
@@ -99,11 +101,14 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
         '[DeployAgent] Agent deployment error:',
         err instanceof Error ? err.message : String(err)
       );
-      showError('Deployment Failed', err instanceof Error ? err.message : 'Could not deploy agent.');
+      showError(
+        t('agentDeployUi.deployFailed'),
+        err instanceof Error ? err.message : 'Could not deploy agent.'
+      );
     } finally {
       setIsDeploying(false);
     }
-  }, [agentName, instruction, xAccounts, walletAddresses, showError, showSuccess, router]);
+  }, [agentName, instruction, xAccounts, walletAddresses, showError, showSuccess, router, t]);
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top }]}>
@@ -117,7 +122,7 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
         >
           <Image source={BACK_ICON} style={styles.backImage} contentFit="contain" />
         </Pressable>
-        <AppText style={styles.headerTitle}>Deploy Agent</AppText>
+        <AppText style={styles.headerTitle}>{t('agentDeployUi.title')}</AppText>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Agent settings"
@@ -140,12 +145,12 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
           <View style={styles.formContainer}>
             {/* Agent Name */}
             <View style={styles.fieldGroup}>
-              <AppText style={styles.fieldLabel}>Name of Agent</AppText>
+              <AppText style={styles.fieldLabel}>{t('agentDeployUi.nameLabel')}</AppText>
               <View style={styles.inputContainer}>
                 <TextInput
                   value={agentName}
                   onChangeText={setAgentName}
-                  placeholder="e.g. Alpha Hunter"
+                  placeholder={t('agentDeployUi.namePlaceholder')}
                   placeholderTextColor="#666"
                   style={styles.textInput}
                 />
@@ -154,12 +159,12 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
 
             {/* Instruction */}
             <View style={styles.fieldGroup}>
-              <AppText style={styles.fieldLabel}>Instruction</AppText>
+              <AppText style={styles.fieldLabel}>{t('agentDeployUi.instructionLabel')}</AppText>
               <View style={[styles.inputContainer, styles.multilineContainer]}>
                 <TextInput
                   value={instruction}
                   onChangeText={setInstruction}
-                  placeholder="Describe how your agent behaves and what signals it should act on..."
+                  placeholder={t('agentDeployUi.instructionPlaceholder')}
                   placeholderTextColor="#666"
                   multiline={true}
                   numberOfLines={4}
@@ -176,7 +181,7 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
                 onPress={() => setIsXExpanded((prev) => !prev)}
                 style={({ pressed }) => [styles.collapsibleHeader, pressed && styles.pressed]}
               >
-                <AppText style={styles.fieldLabel}>X account to monitor</AppText>
+                <AppText style={styles.fieldLabel}>{t('agentDeployUi.xAccountsLabel')}</AppText>
                 <Ionicons
                   name={isXExpanded ? 'chevron-up' : 'chevron-down'}
                   size={18}
@@ -198,7 +203,7 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
                     </View>
                   ))}
                   <Pressable onPress={handleAddXAccount} style={styles.addButton}>
-                    <AppText style={styles.addButtonText}>+ Add another</AppText>
+                    <AppText style={styles.addButtonText}>{t('agentDeployUi.addAnother')}</AppText>
                   </Pressable>
                 </View>
               ) : null}
@@ -212,7 +217,7 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
                 onPress={() => setIsWalletsExpanded((prev) => !prev)}
                 style={({ pressed }) => [styles.collapsibleHeader, pressed && styles.pressed]}
               >
-                <AppText style={styles.fieldLabel}>Wallet address to follow</AppText>
+                <AppText style={styles.fieldLabel}>{t('agentDeployUi.walletLabel')}</AppText>
                 <Ionicons
                   name={isWalletsExpanded ? 'chevron-up' : 'chevron-down'}
                   size={18}
@@ -227,14 +232,14 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
                       <TextInput
                         value={addr}
                         onChangeText={(val) => handleUpdateWallet(idx, val)}
-                        placeholder="Solana address..."
+                        placeholder={t('agentDeployUi.walletPlaceholder')}
                         placeholderTextColor="#666"
                         style={styles.textInput}
                       />
                     </View>
                   ))}
                   <Pressable onPress={handleAddWallet} style={styles.addButton}>
-                    <AppText style={styles.addButtonText}>+ Add another</AppText>
+                    <AppText style={styles.addButtonText}>{t('agentDeployUi.addAnother')}</AppText>
                   </Pressable>
                 </View>
               ) : null}
@@ -251,7 +256,7 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Deploy agent"
+            accessibilityLabel={t('agentDeployUi.deployButton')}
             onPress={handleDeploy}
             disabled={isDeploying}
             style={({ pressed }) => [
@@ -263,7 +268,7 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
             {isDeploying ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <AppText style={styles.deployButtonText}>Deploy Agent</AppText>
+              <AppText style={styles.deployButtonText}>{t('agentDeployUi.deployButton')}</AppText>
             )}
           </Pressable>
         </View>

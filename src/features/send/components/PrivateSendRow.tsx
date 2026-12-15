@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 interface PrivateSendRowProps {
   enabled?: boolean;
@@ -12,17 +13,19 @@ interface PrivateSendRowProps {
 export const PrivateSendRow = memo(function PrivateSendRow({
   enabled = false,
 }: PrivateSendRowProps) {
+  const { t } = useTranslation();
+
   return (
     <View style={styles.container}>
       <View style={styles.leftGroup}>
         <View style={[styles.checkbox, enabled && styles.checkboxActive]}>
           {enabled ? <View style={styles.checkboxInner} /> : null}
         </View>
-        <AppText style={styles.label}>Private Send</AppText>
+        <AppText style={styles.label}>{t('sendUi.privateSend')}</AppText>
       </View>
 
       <View style={styles.soonBadge}>
-        <AppText style={styles.soonText}>Soon</AppText>
+        <AppText style={styles.soonText}>{t('sendUi.soon')}</AppText>
       </View>
     </View>
   );

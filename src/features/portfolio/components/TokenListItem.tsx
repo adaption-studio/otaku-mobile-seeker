@@ -6,12 +6,9 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
-import {
-  formatMarketCap,
-  formatPercentChange,
-  formatUsd,
-} from '@/features/portfolio/domain/formatters';
+import { formatPercentChange } from '@/features/portfolio/domain/formatters';
 import type { TokenItem } from '@/features/portfolio/domain/portfolioTypes';
+import { useCurrency } from '@/shared/hooks/useCurrency';
 
 type TokenListItemProps = {
   token: TokenItem;
@@ -22,6 +19,7 @@ export const TokenListItem = memo(function TokenListItem({
   token,
   onPress,
 }: TokenListItemProps) {
+  const { formatAmount, formatMarketCap } = useCurrency();
   const isPositive = token.priceChangePercent >= 0;
   const changeColor = isPositive ? '#27C840' : '#FF4B4B';
 
@@ -66,7 +64,7 @@ export const TokenListItem = memo(function TokenListItem({
       {/* Right Column: User Holdings & Market Cap */}
       <View style={styles.rightColumn}>
         <AppText style={styles.balanceText} numberOfLines={1}>
-          {formatUsd(token.balanceUsd)}
+          {formatAmount(token.balanceUsd)}
         </AppText>
 
         <View style={styles.mcapRow}>

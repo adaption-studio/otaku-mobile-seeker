@@ -21,7 +21,7 @@ import { Fonts } from "@/design/foundations/fonts";
 import { validateBip39Mnemonic } from "@/services/wallet/solanaKeyDerivation";
 import { useSecureScreen } from "@/shared/hooks/useSecureScreen";
 import { onboardingSession } from "../data/onboardingSession";
-import { OnboardingCopy } from "../domain/onboardingCopy";
+import { useOnboardingCopy } from "../hooks/useOnboardingCopy";
 
 function FeatureItem({ text }: { text: string }) {
   return (
@@ -34,6 +34,7 @@ function FeatureItem({ text }: { text: string }) {
 export const ImportWalletScreen = memo(function ImportWalletScreen() {
   useSecureScreen(true);
 
+  const copy = useOnboardingCopy();
   const insets = useSafeAreaInsets();
   const scrollViewRef = useRef<ScrollView>(null);
   const pastedClipboardRef = useRef(false);
@@ -179,13 +180,13 @@ export const ImportWalletScreen = memo(function ImportWalletScreen() {
             >
               <View style={styles.titleContainer}>
                 <Text style={styles.title}>
-                  {OnboardingCopy.importWallet.title}
+                  {copy.importWallet.title}
                 </Text>
               </View>
 
               <View style={styles.featuresList}>
                 <View style={styles.featureContainer}>
-                  {OnboardingCopy.importWallet.features.map((text) => (
+                  {copy.importWallet.features.map((text) => (
                     <FeatureItem key={text} text={text} />
                   ))}
                 </View>
@@ -208,7 +209,7 @@ export const ImportWalletScreen = memo(function ImportWalletScreen() {
                     multiline
                     autoCapitalize="none"
                     autoCorrect={false}
-                    placeholder={OnboardingCopy.importWallet.placeholder}
+                    placeholder={copy.importWallet.placeholder}
                     placeholderTextColor="#888888"
                     value={seedPhrase}
                     onChangeText={(text) => {
@@ -246,19 +247,19 @@ export const ImportWalletScreen = memo(function ImportWalletScreen() {
                       color="#EDDEC7"
                     />
                     <Text style={styles.pasteText}>
-                      {OnboardingCopy.importWallet.paste}
+                      {copy.importWallet.paste}
                     </Text>
                   </Pressable>
                 </View>
 
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Import Wallet"
+                  accessibilityLabel={copy.importWallet.action}
                   style={styles.redButton}
                   onPress={handleContinue}
                 >
                   <Text style={styles.redButtonText}>
-                    {OnboardingCopy.importWallet.action}
+                    {copy.importWallet.action}
                   </Text>
                 </Pressable>
               </Animated.View>

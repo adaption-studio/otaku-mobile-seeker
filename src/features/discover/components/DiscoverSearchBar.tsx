@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 type DiscoverSearchBarProps = {
   value: string;
@@ -23,6 +24,8 @@ export const DiscoverSearchBar = memo(function DiscoverSearchBar({
   onClear,
   onSubmit,
 }: DiscoverSearchBarProps) {
+  const { t } = useTranslation();
+
   const handleSearchPress = () => {
     Keyboard.dismiss();
     onSubmit?.();
@@ -41,7 +44,7 @@ export const DiscoverSearchBar = memo(function DiscoverSearchBar({
         <TextInput
           value={value}
           onChangeText={onChangeText}
-          placeholder="Search"
+          placeholder={t('discoverUi.searchPlaceholder')}
           placeholderTextColor="rgba(255, 255, 255, 0.45)"
           style={styles.input}
           returnKeyType="search"

@@ -1,6 +1,8 @@
 import { apiClient } from '@/services/api/apiClient';
 import { Endpoints } from '@/services/api/endpoints';
 import { ignoreResponse, parseJsonBody } from '@/services/api/json';
+import { fetchPerpLogoMap, normalizePerpSymbol } from '@/services/perps/perpsApi';
+import { tokenBookmarksService } from '@/services/token/tokenBookmarksService';
 import { normalizeTokenDisplayName } from '@/shared/tokens/displayName';
 import type {
   DappCategory,
@@ -29,6 +31,43 @@ const BULK_API_BASE = 'https://mainnet-api1.bulk.trade/api/v1';
 
 const PERP_ENRICH_LIMIT = 15;
 
+const TOKEN_CACHE_TTL_MS = 60_000;
+
+const TOKEN_SEARCH_CACHE_TTL_MS = 30_000;
+
+const DAPP_CACHE_TTL_MS = 300_000;
+
+const SOLANA_MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
+
+type CacheEntry<T> = {
+  readonly data: T;
+  readonly expiresAtMs: number;
+};
+
+const tokenTabCache = new Map<DiscoverTab, CacheEntry<DiscoverToken[]>>();
+
+const tokenSearchCache = new Map<string, CacheEntry<DiscoverToken[]>>();
+
+const dappCategoryCache = new Map<DappCategory, CacheEntry<DappSite[]>>();
+
+function readFreshCache<K, T>(cache: Map<K, CacheEntry<T>>, key: K): T | undefined {
+  const entry = cache.get(key);
+
+  if (entry === undefined) {
+    return undefined;
+  }
+
+  if (Date.now() > entry.expiresAtMs) {
+    return undefined;
+  }
+
+  return entry.data;
+}
+
+function readAnyCache<K, T>(cache: Map<K, CacheEntry<T>>, key: K): T | undefined {
+  return cache.get(key)?.data;
+}
+
 function loadAsset<T>(loader: () => T): T | undefined {
   try {
     return loader();
@@ -40,7 +79,20 @@ function loadAsset<T>(loader: () => T): T | undefined {
 /** Neutral placeholder icon for tokens without a backend icon URL. */
 const GENERIC_TOKEN_ICON = loadAsset(() => require('@/assets/home-screen/token/random-token.png'));
 
-function resolveMarketEndpoint(tab: DiscoverTab): string {
+function mapBookmarkedToDiscoverTokens(): DiscoverToken[] {
+  return tokenBookmarksService.getBookmarks().map((item) => ({
+    id: item.id,
+    name: normalizeTokenDisplayName(item.name),
+    ticker: item.ticker,
+    icon: item.iconUri ? { uri: item.iconUri } : GENERIC_TOKEN_ICON,
+    priceUsd: item.priceUsd,
+    priceChangePercent: item.priceChangePercent,
+    timeframe: '24H',
+    marketCap: item.marketCap,
+  }));
+}
+
+function resolveMarketEndpoint(tab: Exclude<DiscoverTab, 'bookmarked'>): string {
   switch (tab) {
     case 'top_gainers':
       return Endpoints.market.gainers;
@@ -58,8 +110,35 @@ function resolveMarketEndpoint(tab: DiscoverTab): string {
 }
 
 export const discoverRepository = {
-  /** Fetches the Discover token list for a tab from the market API. */
-  async fetchDiscoverTokens(tab: DiscoverTab = 'trending'): Promise<DiscoverToken[]> {
+  getCachedDiscoverTokens(tab: DiscoverTab = 'trending'): DiscoverToken[] | undefined {
+    if (tab === 'bookmarked') {
+      return mapBookmarkedToDiscoverTokens();
+    }
+
+    return readAnyCache(tokenTabCache, tab);
+  },
+
+  getCachedExploreDapps(category: DappCategory = 'All'): DappSite[] | undefined {
+    return readAnyCache(dappCategoryCache, category);
+  },
+
+  /** Fetches the Discover token list for a tab from the market API (with 60s client cache). */
+  async fetchDiscoverTokens(
+    tab: DiscoverTab = 'trending',
+    options?: { forceRefresh?: boolean },
+  ): Promise<DiscoverToken[]> {
+    if (tab === 'bookmarked') {
+      return mapBookmarkedToDiscoverTokens();
+    }
+
+    if (!options?.forceRefresh) {
+      const fresh = readFreshCache(tokenTabCache, tab);
+
+      if (fresh !== undefined) {
+        return fresh;
+      }
+    }
+
     const path = resolveMarketEndpoint(tab);
 
     const envelope = await apiClient.request<MarketTokensEnvelope, undefined>({
@@ -70,10 +149,68 @@ export const discoverRepository = {
       parse: parseJsonBody<MarketTokensEnvelope>,
     });
 
-    return (envelope.data ?? []).map(mapMarketTokenToDiscover);
+    const mapped = (envelope.data ?? []).map(mapMarketTokenToDiscover);
+
+    tokenTabCache.set(tab, { data: mapped, expiresAtMs: Date.now() + TOKEN_CACHE_TTL_MS });
+
+    tokenBookmarksService.updateBookmarkPrices(
+      mapped.map((token) => ({
+        id: token.id,
+        priceUsd: token.priceUsd,
+        priceChangePercent: token.priceChangePercent,
+        marketCap: token.marketCap,
+      })),
+    );
+
+    return mapped;
   },
 
-  async fetchExploreDapps(category: DappCategory = 'All'): Promise<DappSite[]> {
+  /** Searches Solana tokens by name, ticker ($SYMBOL), or mint/contract address (30s cache). */
+  async searchDiscoverTokens(rawQuery: string, limit = 30): Promise<DiscoverToken[]> {
+    const trimmed = rawQuery.trim();
+
+    if (trimmed.length === 0) {
+      return [];
+    }
+
+    const isExactMint = SOLANA_MINT_PATTERN.test(trimmed);
+    const cacheKey = isExactMint ? trimmed : trimmed.toLowerCase();
+    const fresh = readFreshCache(tokenSearchCache, cacheKey);
+
+    if (fresh !== undefined) {
+      return fresh;
+    }
+
+    const envelope = await apiClient.request<MarketTokensEnvelope, undefined>({
+      method: 'GET',
+      path: Endpoints.market.search,
+      query: { q: trimmed, limit },
+      auth: true,
+      parse: parseJsonBody<MarketTokensEnvelope>,
+    });
+
+    const mapped = (envelope.data ?? []).map(mapMarketTokenToDiscover);
+
+    tokenSearchCache.set(cacheKey, {
+      data: mapped,
+      expiresAtMs: Date.now() + TOKEN_SEARCH_CACHE_TTL_MS,
+    });
+
+    return mapped;
+  },
+
+  async fetchExploreDapps(
+    category: DappCategory = 'All',
+    options?: { forceRefresh?: boolean },
+  ): Promise<DappSite[]> {
+    if (!options?.forceRefresh) {
+      const fresh = readFreshCache(dappCategoryCache, category);
+
+      if (fresh !== undefined) {
+        return fresh;
+      }
+    }
+
     const query = category === 'All' ? undefined : { category: category.toLowerCase() };
 
     const envelope = await apiClient.request<ExploreFeedEnvelope, undefined>({
@@ -105,6 +242,8 @@ export const discoverRepository = {
         sites.push(mapExploreDappToSite(item, sites.length + 1));
       }
     }
+
+    dappCategoryCache.set(category, { data: sites, expiresAtMs: Date.now() + DAPP_CACHE_TTL_MS });
 
     return sites;
   },
@@ -211,19 +350,22 @@ export const discoverRepository = {
       .sort((a, b) => (b.quoteVolume ?? 0) - (a.quoteVolume ?? 0))
       .slice(0, PERP_ENRICH_LIMIT);
 
-    const tickerResults = await Promise.allSettled(
-      activeTop.map(async (item) => {
-        const res = await fetch(`${BULK_API_BASE}/ticker/${encodeURIComponent(item.symbol)}`, {
-          headers: { Accept: 'application/json' },
-        });
+    const [tickerResults, phoenixLogos] = await Promise.all([
+      Promise.allSettled(
+        activeTop.map(async (item) => {
+          const res = await fetch(`${BULK_API_BASE}/ticker/${encodeURIComponent(item.symbol)}`, {
+            headers: { Accept: 'application/json' },
+          });
 
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
 
-        return parseJsonBody<BulkTickerDto>(await res.text());
-      }),
-    );
+          return parseJsonBody<BulkTickerDto>(await res.text());
+        }),
+      ),
+      fetchPerpLogoMap().catch(() => new Map<string, string>()),
+    ]);
 
     const tickersBySymbol = new Map<string, BulkTickerDto>();
 
@@ -236,7 +378,10 @@ export const discoverRepository = {
       }
     });
 
-    return mapBulkStatsToPerps(activeTop, tickersBySymbol);
+    return mapBulkStatsToPerps(activeTop, tickersBySymbol).map((perp) => ({
+      ...perp,
+      iconUrl: phoenixLogos.get(normalizePerpSymbol(perp.symbol)),
+    }));
   },
 
   async recordDappVisit(dappId?: string, url?: string): Promise<void> {

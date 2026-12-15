@@ -41,33 +41,53 @@ export function formatPercentChange(percent: number): string {
   return `${sign}${formatted}%`;
 }
 
+const SUBSCRIPT_DIGITS = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
+
+function toSubscript(count: number): string {
+  return String(count)
+    .split('')
+    .map((digit) => SUBSCRIPT_DIGITS[Number(digit)] ?? digit)
+    .join('');
+}
+
 /**
- * Format token price in USD with dynamic decimals based on magnitude.
- * Examples: $152.40, $1.25, $0.045, $0.00045
+ * Format token price in USD with dynamic decimals and subscript zero counts for micro-prices.
+ * Examples: $152.40, $1.25, $0.045, $0.00045, $0.0₅412
  */
 export function formatPriceUsd(price: number): string {
-  if (price === 0) {
+  if (!Number.isFinite(price) || price === 0) {
     return '$0.00';
   }
 
-  if (price >= 1_000) {
-    return `$${price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const abs = Math.abs(price);
+  const sign = price < 0 ? '-' : '';
+
+  if (abs >= 1_000) {
+    return `${sign}$${abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
-  if (price >= 1) {
-    return `$${price.toFixed(2)}`;
+  if (abs >= 1) {
+    return `${sign}$${abs.toFixed(2)}`;
   }
 
-  if (price >= 0.01) {
-    return `$${price.toFixed(3)}`;
+  if (abs >= 0.01) {
+    return `${sign}$${abs.toFixed(3)}`;
   }
 
-  if (price >= 0.0001) {
-    return `$${price.toFixed(5)}`;
+  if (abs >= 0.0001) {
+    return `${sign}$${abs.toFixed(5)}`;
   }
 
-  const exponent = Math.floor(Math.log10(price));
-  const decimals = Math.min(10, Math.max(6, Math.abs(exponent) + 2));
+  const fixed = abs.toFixed(18);
+  const decimalPart = fixed.split('.')[1] ?? '';
+  const match = decimalPart.match(/^(0+)([1-9]\d*)/);
 
-  return `$${price.toFixed(decimals)}`;
+  if (!match) {
+    return `${sign}$${abs.toFixed(5)}`;
+  }
+
+  const leadingZeros = match[1].length;
+  const sig = match[2].slice(0, 4).replace(/0+$/u, '') || match[2].slice(0, 1);
+
+  return `${sign}$0.0${toSubscript(leadingZeros)}${sig}`;
 }

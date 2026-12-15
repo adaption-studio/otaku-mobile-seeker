@@ -5,7 +5,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
 import { palette } from '@/design/foundations/colors';
@@ -43,7 +42,6 @@ function injectRpcResponseSafely(webView: WebView | null, payload: DappResponse)
 }
 
 export const BrowserScreen = memo(function BrowserScreen() {
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ url?: string }>();
 
   const initialUrl = useMemo(() => {
@@ -440,7 +438,6 @@ export const BrowserScreen = memo(function BrowserScreen() {
           style={styles.tabsBtn}
           onPress={() => setIsSwitcherOpen(true)}
         >
-          <Ionicons name="copy-outline" size={16} color={palette.sand} />
           <Text style={styles.tabsCount}>{tabs.length}</Text>
         </Pressable>
 
@@ -515,7 +512,7 @@ export const BrowserScreen = memo(function BrowserScreen() {
         />
       </View>
 
-      <View style={[styles.toolbar, { paddingBottom: insets.bottom }]}>
+      <View style={styles.toolbar}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Go back"
@@ -571,7 +568,7 @@ export const BrowserScreen = memo(function BrowserScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#161616',
+    backgroundColor: '#1A1A1A',
   },
   headerBar: {
     height: 52,
@@ -615,11 +612,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   tabsBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
+    minWidth: 32,
     height: 32,
     paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: 'rgba(255, 250, 242, 0.16)',
@@ -628,6 +625,7 @@ const styles = StyleSheet.create({
     color: palette.sand,
     fontFamily: Fonts.medium,
     fontSize: 13,
+    textAlign: 'center',
   },
   progressTrack: {
     height: 2,
@@ -646,7 +644,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingTop: 6,
+    paddingVertical: 2,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 250, 242, 0.08)',
     backgroundColor: '#1A1A1A',

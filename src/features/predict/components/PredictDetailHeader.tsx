@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { memo, useCallback } from 'react';
+import { Image } from 'expo-image';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 
-import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
@@ -17,123 +17,68 @@ type PredictDetailHeaderProps = {
 
 export const PredictDetailHeader = memo(function PredictDetailHeader({
   market,
-  isFavorite,
-  onToggleFavorite,
   onBack,
 }: PredictDetailHeaderProps) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [market.imageUrl]);
+
   const handleShare = useCallback(() => {
     void Share.share({
       message: `Check out "${market.title}" prediction market on Otaku!`,
     });
   }, [market.title]);
 
-  const renderBadgeIcon = () => {
-    if (market.badgeType === 'bitcoin') {
-      return (
-        <View style={[styles.badgeCircle, styles.bitcoinBadge]}>
-          <AppText style={styles.bitcoinSymbol}>B</AppText>
-        </View>
-      );
-    }
-
-    if (market.badgeType === 'crypto') {
-      return (
-        <View style={[styles.badgeCircle, styles.genericBadge]}>
-          <Ionicons name="trending-up" size={18} color="#FFFFFF" />
-        </View>
-      );
-    }
-
-    return (
-      <View style={[styles.badgeCircle, styles.genericBadge]}>
-        <Ionicons name="stats-chart" size={18} color="#FFFFFF" />
-      </View>
-    );
-  };
-
   return (
     <View style={styles.container}>
-      {/* Top Drag Indicator */}
-      <View style={styles.dragHandleContainer}>
-        <View style={styles.dragHandle} />
-      </View>
-
-      {/* Navigation & Action Bar */}
       <View style={styles.navRow}>
-        <View style={styles.leftNavGroup}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={onBack}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-          >
-            <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-          </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={onBack}
+          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+        >
+          <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+        </Pressable>
 
-          {renderBadgeIcon()}
-        </View>
-
-        <View style={styles.rightNavGroup}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-            onPress={onToggleFavorite}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-          >
-            <Ionicons
-              name={isFavorite ? 'heart' : 'heart-outline'}
-              size={20}
-              color={isFavorite ? '#EF4444' : '#FFFFFF'}
+        <View style={styles.titleCluster}>
+          {market.imageUrl && !imageFailed ? (
+            <Image
+              source={{ uri: market.imageUrl }}
+              style={styles.eventThumb}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              onError={() => setImageFailed(true)}
             />
-          </Pressable>
+          ) : (
+            <View style={styles.fallbackThumb}>
+              <Ionicons name="stats-chart" size={18} color="#FFFFFF" />
+            </View>
+          )}
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share market"
-            onPress={handleShare}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-          >
-            <Ionicons name="share-outline" size={20} color="#FFFFFF" />
-          </Pressable>
+          <View style={styles.titleTextWrap}>
+            <AppText style={styles.titleText} numberOfLines={2} ellipsizeMode="tail">
+              {market.title}
+            </AppText>
+            {market.isLive ? (
+              <View style={styles.liveBadge}>
+                <View style={styles.liveDot} />
+                <AppText style={styles.liveText}>LIVE</AppText>
+              </View>
+            ) : null}
+          </View>
         </View>
-      </View>
 
-      {/* Header Info Block */}
-      <View style={styles.infoBlock}>
-        {market.isPriceMarket ? (
-          <>
-            <AppText style={styles.categoryLabel}>{market.category}</AppText>
-            <View style={styles.priceTitleRow}>
-              <AppText style={styles.cryptoTitle}>{market.title}</AppText>
-              <Ionicons name="chevron-down" size={18} color="rgba(255, 255, 255, 0.7)" />
-            </View>
-            <AppText style={styles.priceValue}>{market.currentPrice}</AppText>
-            <View style={styles.cryptoMetaRow}>
-              <AppText style={styles.priceDiff}>{market.priceChangeDiff}</AppText>
-              {market.countdownSeconds !== undefined ? (
-                <AppSquircle
-                  borderRadius={12}
-                  borderSmoothing={1}
-                  backgroundColor="#202020"
-                  style={styles.countdownPill}
-                >
-                  <Ionicons name="hourglass-outline" size={13} color="rgba(255, 255, 255, 0.7)" />
-                  <AppText style={styles.countdownText}>
-                    {Math.floor(market.countdownSeconds / 60)
-                      .toString()
-                      .padStart(2, '0')}
-                    :{(market.countdownSeconds % 60).toString().padStart(2, '0')}
-                  </AppText>
-                </AppSquircle>
-              ) : null}
-            </View>
-          </>
-        ) : (
-          <>
-            <AppText style={styles.titleText}>{market.title}</AppText>
-            <AppText style={styles.subtitleText}>{market.resolutionDateStr}</AppText>
-          </>
-        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Share market"
+          onPress={handleShare}
+          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+        >
+          <Ionicons name="share-outline" size={20} color="#FFFFFF" />
+        </Pressable>
       </View>
     </View>
   );
@@ -141,128 +86,80 @@ export const PredictDetailHeader = memo(function PredictDetailHeader({
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingHorizontal: 16,
+    paddingTop: 10,
     paddingBottom: 12,
   },
-  dragHandleContainer: {
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  dragHandle: {
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-  },
   navRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  leftNavGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  rightNavGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
   iconButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#202020',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#252525',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   pressed: {
     opacity: 0.75,
   },
-  badgeCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  titleCluster: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 0,
+  },
+  eventThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#262626',
+    flexShrink: 0,
+  },
+  fallbackThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#262626',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
-  bitcoinBadge: {
-    backgroundColor: '#F7931A',
-  },
-  bitcoinSymbol: {
-    fontFamily: Fonts.displayBold,
-    fontSize: 22,
-    color: '#FFFFFF',
-  },
-  elephantBadge: {
-    backgroundColor: '#DC2626',
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  genericBadge: {
-    backgroundColor: '#3B82F6',
-  },
-  infoBlock: {
-    gap: 4,
-  },
-  categoryLabel: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.65)',
+  titleTextWrap: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
   },
   titleText: {
     fontFamily: Fonts.bold,
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 16.5,
+    lineHeight: 21,
     color: palette.white,
   },
-  subtitleText: {
-    fontFamily: Fonts.regular,
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.6)',
-    marginTop: 2,
-  },
-  priceTitleRow: {
+  liveBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-  },
-  cryptoTitle: {
-    fontFamily: Fonts.bold,
-    fontSize: 24,
-    color: palette.white,
-  },
-  priceValue: {
-    fontFamily: Fonts.displayBold,
-    fontSize: 32,
-    lineHeight: 38,
-    color: palette.white,
-    marginTop: 2,
-  },
-  cryptoMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 4,
-  },
-  priceDiff: {
-    fontFamily: Fonts.medium,
-    fontSize: 14,
-    color: '#22C55E',
-  },
-  countdownPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    backgroundColor: 'rgba(34, 197, 94, 0.14)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
   },
-  countdownText: {
-    fontFamily: Fonts.displayMedium,
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.85)',
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#22C55E',
+  },
+  liveText: {
+    fontFamily: Fonts.displayBold,
+    fontSize: 10.5,
+    color: '#22C55E',
   },
 });

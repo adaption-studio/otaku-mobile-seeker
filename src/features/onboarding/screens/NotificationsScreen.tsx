@@ -7,9 +7,10 @@ import { AppSwitch } from '@/design/components/AppSwitch';
 import { usePushNotifications } from '@/shared/providers/PushNotificationsProvider';
 import { RedButton, styles } from '../components/onboardingUi';
 import { onboardingRepository } from '../data/onboardingRepository';
-import { OnboardingCopy } from '../domain/onboardingCopy';
+import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
 
 export function NotificationsScreen() {
+  const copy = useOnboardingCopy();
   const { requestPermission } = usePushNotifications();
 
   const [enabled, setEnabled] = useState(() =>
@@ -39,7 +40,7 @@ export function NotificationsScreen() {
     <AppScreen style={styles.container}>
       <View style={[styles.content, styles.contentTop]}>
         <View style={styles.headerContainer}>
-          <Text style={styles.title}>{OnboardingCopy.notifications.title}</Text>
+          <Text style={styles.title}>{copy.notifications.title}</Text>
         </View>
 
         <View style={styles.bottomSection}>
@@ -47,14 +48,14 @@ export function NotificationsScreen() {
             <View style={styles.switchContainer}>
               <View style={styles.switchTextGroup}>
                 <Text style={styles.switchLabel}>
-                  {OnboardingCopy.notifications.label}
+                  {copy.notifications.label}
                 </Text>
               </View>
               <AppSwitch value={enabled} onValueChange={setEnabled} />
             </View>
 
             <RedButton
-              label={OnboardingCopy.notifications.action}
+              label={copy.notifications.action}
               onPress={() => {
                 void onContinue();
               }}

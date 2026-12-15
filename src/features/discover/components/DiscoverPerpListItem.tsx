@@ -1,4 +1,5 @@
-import { memo } from 'react';
+import { Image } from 'expo-image';
+import { memo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppSquircle } from '@/design/components/AppSquircle';
@@ -12,6 +13,41 @@ import {
 import type { DiscoverPerpMarket } from '../domain/discoverTypes';
 import { formatPercentChange, formatPriceUsd } from '../domain/formatters';
 
+const PERP_ASSET_ICON_URLS = new Map<string, string>([
+  ['BTC', 'https://coin-images.coingecko.com/coins/images/1/large/bitcoin.png'],
+  ['ETH', 'https://coin-images.coingecko.com/coins/images/279/large/ethereum.png'],
+  ['SOL', 'https://coin-images.coingecko.com/coins/images/4128/large/solana.png'],
+  ['XRP', 'https://coin-images.coingecko.com/coins/images/44/large/xrp-symbol-white-128.png'],
+  ['DOGE', 'https://coin-images.coingecko.com/coins/images/5/large/dogecoin.png'],
+  ['SUI', 'https://coin-images.coingecko.com/coins/images/26375/large/sui-ocean-square.png'],
+  ['AVAX', 'https://coin-images.coingecko.com/coins/images/12559/large/Avalanche_Circle_RedWhite_Trans.png'],
+  ['LINK', 'https://coin-images.coingecko.com/coins/images/877/large/chainlink-new-logo.png'],
+  ['BNB', 'https://coin-images.coingecko.com/coins/images/825/large/bnb-icon2_2x.png'],
+  ['HYPE', 'https://coin-images.coingecko.com/coins/images/50882/large/hyperliquid.jpg'],
+  ['JUP', 'https://coin-images.coingecko.com/coins/images/34188/large/jup.png'],
+  ['WIF', 'https://coin-images.coingecko.com/coins/images/33566/large/dogwifhat.jpg'],
+  ['BONK', 'https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg'],
+  ['ZEC', 'https://coin-images.coingecko.com/coins/images/486/large/circle-zcash-color.png'],
+  ['NEAR', 'https://coin-images.coingecko.com/coins/images/10365/large/near.jpg'],
+  ['NVDA', 'https://assets.parqet.com/logos/symbol/NVDA?format=png'],
+  ['AAPL', 'https://assets.parqet.com/logos/symbol/AAPL?format=png'],
+  ['TSLA', 'https://assets.parqet.com/logos/symbol/TSLA?format=png'],
+  ['META', 'https://assets.parqet.com/logos/symbol/META?format=png'],
+  ['MSFT', 'https://assets.parqet.com/logos/symbol/MSFT?format=png'],
+  ['GOOGL', 'https://assets.parqet.com/logos/symbol/GOOGL?format=png'],
+  ['AMZN', 'https://assets.parqet.com/logos/symbol/AMZN?format=png'],
+  ['COIN', 'https://assets.parqet.com/logos/symbol/COIN?format=png'],
+  ['MU', 'https://assets.parqet.com/logos/symbol/MU?format=png'],
+  ['AMD', 'https://assets.parqet.com/logos/symbol/AMD?format=png'],
+  ['PLTR', 'https://assets.parqet.com/logos/symbol/PLTR?format=png'],
+  ['QQQ', 'https://assets.parqet.com/logos/symbol/QQQ?format=png'],
+  ['US500', 'https://assets.parqet.com/logos/symbol/SPY?format=png'],
+]);
+
+function resolvePerpBaseTicker(symbol: string): string {
+  return symbol.replace(/-PERP$/iu, '').replace(/USD$/iu, '').trim().toUpperCase();
+}
+
 type DiscoverPerpListItemProps = {
   perp: DiscoverPerpMarket;
   rank: number;
@@ -24,6 +60,9 @@ export const DiscoverPerpListItem = memo(function DiscoverPerpListItem({
   rank,
   onPress,
 }: DiscoverPerpListItemProps) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const baseTicker = resolvePerpBaseTicker(perp.symbol);
+  const iconUrl = perp.iconUrl ?? PERP_ASSET_ICON_URLS.get(baseTicker);
   const fundingPositive = perp.fundingRatePercent >= 0;
   const fundingColor = fundingPositive ? '#27C840' : '#FF4B4B';
   const changePositive = perp.priceChangePercent >= 0;
@@ -46,7 +85,19 @@ export const DiscoverPerpListItem = memo(function DiscoverPerpListItem({
         backgroundColor="#262626"
         style={styles.badgeBox}
       >
-        <AppText style={styles.badgeText}>PERP</AppText>
+        {iconUrl && !imageFailed ? (
+          <Image
+            source={{ uri: iconUrl }}
+            style={styles.assetImage}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            onError={() => setImageFailed(true)}
+          />
+        ) : (
+          <AppText style={styles.badgeText} numberOfLines={1}>
+            {baseTicker.slice(0, 5)}
+          </AppText>
+        )}
       </AppSquircle>
 
       <View style={styles.middleColumn}>
@@ -109,7 +160,13 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
     flexShrink: 0,
+  },
+  assetImage: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
   },
   badgeText: {
     fontFamily: Fonts.displayBold,

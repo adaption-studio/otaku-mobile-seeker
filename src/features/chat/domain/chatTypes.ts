@@ -1,5 +1,7 @@
 import type { UIMessage } from 'ai';
 
+import type { OtakuCard } from './structuredOutputSchema';
+
 export interface AttachedToken {
   address: string;
   symbol: string;
@@ -19,11 +21,16 @@ export interface AttachedMedia {
   size?: number;
 }
 
-export type ChatUIMessage = UIMessage<{
-  createdAt: number;
-  attachedToken?: AttachedToken;
-  attachedMedia?: AttachedMedia;
-}>;
+export type ChatUIMessage = UIMessage<
+  {
+    createdAt: number;
+    attachedToken?: AttachedToken;
+    attachedMedia?: AttachedMedia;
+  },
+  {
+    'otaku-card': OtakuCard;
+  }
+>;
 
 export interface ToolCallItem {
   id: string;
@@ -40,6 +47,7 @@ export interface ChatMessage {
   attachedToken?: AttachedToken;
   attachedMedia?: AttachedMedia;
   tools?: ToolCallItem[];
+  card?: OtakuCard;
   tasksCount?: string;
   duration?: string;
   isStreaming?: boolean;

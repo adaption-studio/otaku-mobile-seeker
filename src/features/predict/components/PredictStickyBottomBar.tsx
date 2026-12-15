@@ -26,7 +26,10 @@ export const PredictStickyBottomBar = memo(function PredictStickyBottomBar({
   const [outcomeA, outcomeB] = topTwoOutcomes;
 
   return (
-    <View style={[styles.container, { paddingBottom: Math.max(16, insets.bottom + 8) }]}>
+    <View
+      pointerEvents="box-none"
+      style={[styles.container, { paddingBottom: Math.max(16, insets.bottom + 8) }]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Predict ${outcomeA.name} at ${outcomeA.probabilityPercent} percent`}
@@ -62,20 +65,17 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 20,
     paddingTop: 12,
-    backgroundColor: 'rgba(18, 18, 18, 0.95)',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.05)',
   },
   pillButton: {
     flex: 1,
     height: 52,
     borderRadius: 26,
-    backgroundColor: '#1E1E20',
+    backgroundColor: '#222226',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   pressed: {
     opacity: 0.8,

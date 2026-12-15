@@ -6,9 +6,11 @@ import { AppScreen } from '@/design/components/AppScreen';
 import { AppSwitch } from '@/design/components/AppSwitch';
 import { RedButton, styles } from '../components/onboardingUi';
 import { onboardingRepository } from '../data/onboardingRepository';
-import { OnboardingCopy } from '../domain/onboardingCopy';
+import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
 
 export function AssistantPermissionsScreen() {
+  const copy = useOnboardingCopy();
+
   const [cameraEnabled, setCameraEnabled] = useState(() =>
     onboardingRepository.hasCameraEnabled()
   );
@@ -89,7 +91,7 @@ export function AssistantPermissionsScreen() {
     <AppScreen style={styles.container}>
       <View style={[styles.content, styles.contentTop]}>
         <View style={styles.headerContainer}>
-          <Text style={styles.title}>{OnboardingCopy.assistant.title}</Text>
+          <Text style={styles.title}>{copy.assistant.title}</Text>
         </View>
 
         <View style={styles.bottomSection}>
@@ -97,10 +99,10 @@ export function AssistantPermissionsScreen() {
             <View style={styles.switchContainer}>
               <View style={styles.switchTextGroup}>
                 <Text style={styles.switchLabel}>
-                  {OnboardingCopy.assistant.cameraLabel}
+                  {copy.assistant.cameraLabel}
                 </Text>
                 <Text style={styles.switchSubLabel}>
-                  {OnboardingCopy.assistant.cameraSubtitle}
+                  {copy.assistant.cameraSubtitle}
                 </Text>
               </View>
               <AppSwitch
@@ -112,7 +114,7 @@ export function AssistantPermissionsScreen() {
             </View>
 
             <RedButton
-              label={OnboardingCopy.assistant.action}
+              label={copy.assistant.action}
               onPress={() => {
                 void onContinue();
               }}

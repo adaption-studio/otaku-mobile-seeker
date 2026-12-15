@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { memo } from 'react';
+import { memo, useCallback } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -9,6 +9,7 @@ import {
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { sanitizeDecimalInput } from '../domain/swapHelpers';
 import type { SwapToken } from '../domain/swapTypes';
 
 const ARROWS_CLOCKWISE = require('@/assets/swap-send-screen/ArrowsClockwise.svg');
@@ -40,6 +41,15 @@ export const TokenAmountCard = memo(function TokenAmountCard({
   showFeeInfo = false,
   feeText = 'fees 0.1%',
 }: TokenAmountCardProps) {
+  const maxDecimals = token.decimals ?? 9;
+
+  const handleChangeText = useCallback(
+    (text: string) => {
+      onChangeAmount?.(sanitizeDecimalInput(text, maxDecimals));
+    },
+    [onChangeAmount, maxDecimals],
+  );
+
   return (
     <View style={styles.card}>
       {/* Top Row: Amount & Token Selector */}
@@ -48,8 +58,13 @@ export const TokenAmountCard = memo(function TokenAmountCard({
           {isEditable ? (
             <TextInput
               value={amount}
-              onChangeText={onChangeAmount}
+              onChangeText={handleChangeText}
               keyboardType="decimal-pad"
+              inputMode="decimal"
+              autoCorrect={false}
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={22}
               placeholder="0"
               placeholderTextColor="rgba(255, 255, 255, 0.3)"
               style={styles.amountInput}

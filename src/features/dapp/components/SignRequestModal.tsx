@@ -10,6 +10,7 @@ import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import type { DappRequestMethod } from '@/shared/dapp/dappRequestStore';
 import { useSecureScreen } from '@/shared/hooks/useSecureScreen';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 import { useDappSignRequest } from '../hooks/useDappSignRequest';
 
@@ -45,6 +46,7 @@ function SiwsRow({ label, value }: { label: string; value?: string }) {
 export const SignRequestModal = memo(function SignRequestModal() {
   useSecureScreen();
 
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [showRawSiws, setShowRawSiws] = useState(false);
 
@@ -113,19 +115,19 @@ export const SignRequestModal = memo(function SignRequestModal() {
   }, [reject]);
 
   const headerTitle = isSiwsRequest
-    ? 'Sign In With Otaku'
+    ? t('dappUi.signInWithOtaku')
     : isOffchainMessage
-      ? 'Sign Message'
-      : 'Approve Transaction';
+      ? t('dappUi.signMessage')
+      : t('dappUi.approveTransaction');
 
   const approveLabel = isHardBlocked
-    ? 'Blocked'
+    ? t('dappUi.blocked')
     : isSiwsRequest
-      ? 'Sign In'
-      : 'Approve';
+      ? t('dappUi.signIn')
+      : t('dappUi.approve');
 
   return (
-    <AppScreen style={[styles.container, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]}>
+    <AppScreen edges={[]} style={[styles.container, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]}>
       <View style={styles.content}>
         <View style={styles.header}>
           <View style={styles.iconCircle}>
@@ -187,14 +189,14 @@ export const SignRequestModal = memo(function SignRequestModal() {
               ]}
             >
               {isHardBlocked
-                ? 'Security Alert — Blocked'
+                ? t('dappUi.securityAlertBlocked')
                 : isOriginVerified
                   ? transport === 'mwa' && verifyInfo?.callingPackage
                     ? `Verified Android App (${verifyInfo.callingPackage})`
-                    : 'Verified Domain'
+                    : t('dappUi.verifiedDomain')
                   : transport === 'mwa' && verifyInfo?.associationSource === 'local-browser'
                     ? 'Local Browser (MWA 2.0)'
-                    : 'Unverified Remote Origin'}
+                    : t('dappUi.unverifiedOrigin')}
             </AppText>
           </View>
         </View>
@@ -203,10 +205,10 @@ export const SignRequestModal = memo(function SignRequestModal() {
           <View style={styles.cardHeaderRow}>
             <AppText style={styles.cardHeader}>
               {isSiwsRequest
-                ? 'SIGN-IN DETAILS (SIWS)'
+                ? t('dappUi.siwsDetails')
                 : isOffchainMessage
-                  ? 'MESSAGE CONTENT'
-                  : 'TRANSACTION PREVIEW'}
+                  ? t('dappUi.messageContent')
+                  : t('dappUi.transactionPreview')}
             </AppText>
 
             {isSiwsRequest && siwsParsed && messageText ? (
@@ -215,7 +217,7 @@ export const SignRequestModal = memo(function SignRequestModal() {
                 onPress={() => setShowRawSiws((prev) => !prev)}
               >
                 <AppText style={styles.toggleRawText}>
-                  {showRawSiws ? 'Structured view' : 'Raw message'}
+                  {showRawSiws ? t('dappUi.structuredView') : t('dappUi.rawMessage')}
                 </AppText>
               </Pressable>
             ) : null}
@@ -240,7 +242,7 @@ export const SignRequestModal = memo(function SignRequestModal() {
           {isLoading ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator color={palette.sand} />
-              <AppText style={styles.previewText}>Simulating transaction…</AppText>
+              <AppText style={styles.previewText}>{t('dappUi.simulatingTx')}</AppText>
             </View>
           ) : (
             <ScrollView style={styles.previewScroll} showsVerticalScrollIndicator>
@@ -262,7 +264,7 @@ export const SignRequestModal = memo(function SignRequestModal() {
               ) : (
                 <View>
                   {preview === null ? (
-                    <AppText style={styles.previewText}>No preview available.</AppText>
+                    <AppText style={styles.previewText}>{t('dappUi.noPreview')}</AppText>
                   ) : (
                     <>
                       <AppText style={styles.previewText}>
@@ -298,8 +300,8 @@ export const SignRequestModal = memo(function SignRequestModal() {
             <Ionicons name="lock-closed-outline" size={16} color="#4ADE80" />
             <AppText style={styles.securityText}>
               {isSiwsRequest
-                ? 'Zero gas fees • Never grants token-spend approval • Biometric/PIN gated'
-                : 'Requires biometric or PIN confirmation to sign'}
+                ? t('dappUi.siwsSecurityNote')
+                : t('dappUi.requiresAuthToSign')}
             </AppText>
           </View>
         </View>
@@ -307,12 +309,12 @@ export const SignRequestModal = memo(function SignRequestModal() {
         <View style={styles.actions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Reject request"
+            accessibilityLabel={t('dappUi.reject')}
             style={styles.rejectBtn}
             onPress={handleReject}
             disabled={isSigning}
           >
-            <AppText style={styles.rejectText}>Reject</AppText>
+            <AppText style={styles.rejectText}>{t('dappUi.reject')}</AppText>
           </Pressable>
 
           <Pressable
@@ -337,7 +339,7 @@ export const SignRequestModal = memo(function SignRequestModal() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#161616',
+    backgroundColor: '#1A1A1A',
   },
   content: {
     flex: 1,

@@ -2,6 +2,7 @@ import { TabList, TabSlot, TabTrigger, Tabs } from 'expo-router/ui';
 import { StyleSheet } from 'react-native';
 
 import { AppTabBar, AppTabButton } from '@/design/components/AppTabBar';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 
 const ICONS = {
   home: require('@/assets/nav-bar/home.png'),
@@ -15,6 +16,8 @@ export const unstable_settings = {
 };
 
 export default function TabsLayout() {
+  const { t } = useTranslation();
+
   return (
     <Tabs style={styles.tabs} options={{ initialRouteName: 'portfolio' }}>
       <TabSlot />
@@ -22,16 +25,16 @@ export default function TabsLayout() {
       <TabList asChild>
         <AppTabBar>
           <TabTrigger name="portfolio" href="/portfolio" asChild>
-            <AppTabButton label="Home" source={ICONS.home} />
+            <AppTabButton label={t('tabs.home')} source={ICONS.home} />
           </TabTrigger>
           <TabTrigger name="ai" href="/ai" asChild>
-            <AppTabButton label="Agent" source={ICONS.sparkles} />
+            <AppTabButton label={t('tabs.agent')} source={ICONS.sparkles} />
           </TabTrigger>
           <TabTrigger name="discover" href="/discover" asChild>
-            <AppTabButton label="Discover" source={ICONS.discover} />
+            <AppTabButton label={t('tabs.discover')} source={ICONS.discover} />
           </TabTrigger>
           <TabTrigger name="profile" href="/profile" asChild>
-            <AppTabButton label="Profile" source={ICONS.avatar} avatar />
+            <AppTabButton label={t('tabs.profile')} source={ICONS.avatar} avatar />
           </TabTrigger>
         </AppTabBar>
       </TabList>

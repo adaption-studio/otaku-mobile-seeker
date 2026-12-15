@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { memo, useCallback, useState } from "react";
 import {
@@ -21,26 +22,29 @@ import { Fonts } from "@/design/foundations/fonts";
 import { Radius } from "@/design/foundations/radius";
 import { Spacing } from "@/design/foundations/spacing";
 import { MarkdownRenderer } from "@/features/chat/components/MarkdownRenderer";
+import { ChatCardRenderer } from "@/features/chat/components/cards/ChatCardRenderer";
 import { VoiceAssistantService } from "@/services/assistant/voiceAssistant";
 import {
   captureChatCameraImage,
   pickChatImage,
 } from "@/services/chat/chatAttachments";
+import { useTranslation } from "@/shared/hooks/useTranslation";
 import { useAssistantOverlay } from "../hooks/useAssistantOverlay";
+import { AssistantTxApprovalModal } from "./AssistantTxApprovalModal";
+import { FluidOrb } from "./FluidOrb";
 
 const SEND_ICON = require("@/assets/chatbot-screen/Arrow-Cursor-2--Streamline-Flex.svg");
 
-type UploadTileKind = "screen" | "photos" | "camera" | "files";
+type UploadTileKind = "photos" | "camera" | "files";
 
 const UPLOAD_TILES: ReadonlyArray<{
   kind: UploadTileKind;
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
 }> = [
-  { kind: "screen", label: "Screen", icon: "scan-outline" },
   { kind: "photos", label: "Photos", icon: "images-outline" },
   { kind: "camera", label: "Camera", icon: "camera-outline" },
-  { kind: "files", label: "Files", icon: "document-text-outline" },
+  { kind: "files", label: "Files", icon: "attach-outline" },
 ];
 
 const CRYPTO_MENU_OPTIONS: ReadonlyArray<{
@@ -76,23 +80,41 @@ const CRYPTO_MENU_OPTIONS: ReadonlyArray<{
 ];
 
 export const AssistantOverlay = memo(function AssistantOverlay() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
 
   const {
     isOpen,
     isMinimized,
+    isVoiceMode,
+    voiceEnergy,
+    isSpeakerMuted,
+    activeToolLabel,
+    voiceError,
     userQuery,
     responseText,
+    responseCard,
     isGenerating,
     isFirstTimeUser,
     pendingAttachments,
     sentAttachments,
+    pendingTxProposal,
+    approvalSummary,
+    isPreparingApproval,
+    isApprovingTx,
+    approvalError,
     addPendingAttachment,
     removePendingAttachment,
     closeAssistant,
     cancelGeneration,
     toggleMinimize,
+    toggleSpeakerMute,
+    startVoiceMode,
+    stopVoiceMode,
     submitPrompt,
+    reviewPendingProposal,
+    approvePendingTx,
+    dismissTxApproval,
   } = useAssistantOverlay();
 
   const isLoadingBeforeResponse = isGenerating && responseText.length === 0;
@@ -100,7 +122,10 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
   const [inputVal, setInputVal] = useState("");
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
 
+  const hasTypedInput = inputVal.trim().length > 0 || pendingAttachments.length > 0;
+
   const shouldShowTopCard =
+    !isVoiceMode &&
     !isLoadingBeforeResponse &&
     !isActionMenuOpen &&
     (Boolean(responseText) || isFirstTimeUser);
@@ -125,19 +150,6 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     async (kind: UploadTileKind) => {
       setIsActionMenuOpen(false);
 
-      if (kind === "screen") {
-        const screenshot = await VoiceAssistantService.captureScreenshot();
-
-        if (screenshot) {
-          addPendingAttachment(screenshot);
-          ToastAndroid.show("Uploaded screenshot to chat", ToastAndroid.SHORT);
-        } else {
-          ToastAndroid.show("Unable to capture screen", ToastAndroid.SHORT);
-        }
-
-        return;
-      }
-
       if (kind === "photos") {
         try {
           const media = await pickChatImage();
@@ -156,7 +168,8 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
               ToastAndroid.SHORT,
             );
           }
-        } catch {
+        } catch (cause) {
+          console.warn('[AssistantOverlay] expo-image-picker failed, trying native picker:', cause);
           const fallback = await VoiceAssistantService.pickAttachment("photos");
 
           if (fallback) {
@@ -166,7 +179,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
               ToastAndroid.SHORT,
             );
           } else {
-            ToastAndroid.show("Unable to attach photo", ToastAndroid.SHORT);
+            ToastAndroid.show(t("assistantUi.unableToAttachPhoto"), ToastAndroid.SHORT);
           }
         }
 
@@ -193,8 +206,8 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
 
             return;
           }
-        } catch {
-          // Fall back to the native camera picker activity if expo-image-picker fails
+        } catch (cause) {
+          console.warn('[AssistantOverlay] Camera picker failed, trying native camera picker:', cause);
         }
 
         const nativePhoto = await VoiceAssistantService.pickAttachment("camera");
@@ -220,7 +233,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
         );
       }
     },
-    [addPendingAttachment],
+    [addPendingAttachment, t],
   );
 
   const handleCryptoOption = useCallback(
@@ -242,15 +255,20 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     }
 
     await Clipboard.setStringAsync(responseText);
-    ToastAndroid.show("Copied to clipboard", ToastAndroid.SHORT);
-  }, [responseText]);
+    ToastAndroid.show(t("assistantUi.copied"), ToastAndroid.SHORT);
+  }, [responseText, t]);
 
-  const handleFeedback = useCallback((type: "up" | "down") => {
-    ToastAndroid.show(
-      type === "up" ? "Thanks for the feedback!" : "Feedback recorded",
-      ToastAndroid.SHORT,
-    );
-  }, []);
+  const handleFeedback = useCallback(
+    (type: "up" | "down") => {
+      ToastAndroid.show(
+        type === "up"
+          ? t("assistantUi.thanksFeedback")
+          : t("assistantUi.feedbackRecorded"),
+        ToastAndroid.SHORT,
+      );
+    },
+    [t],
+  );
 
   if (!isOpen) {
     return null;
@@ -284,6 +302,38 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
       visible={isOpen}
     >
       <View style={styles.backdrop}>
+        {/* Ambient live-voice edge glow */}
+        {isVoiceMode ? (
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <LinearGradient
+              colors={["rgba(255, 66, 69, 0.34)", "rgba(255, 66, 69, 0.0)"]}
+              style={styles.topEdgeGlow}
+            />
+            <LinearGradient
+              colors={["rgba(255, 66, 69, 0.0)", "rgba(255, 66, 69, 0.42)"]}
+              style={styles.bottomEdgeGlow}
+            />
+          </View>
+        ) : null}
+
+        {/* Top-right floating speaker mute toggle during Live Speak mode (no screen share icon) */}
+        {isVoiceMode ? (
+          <View style={[styles.voiceTopControls, { top: insets.top + 12 }]}>
+            <Pressable
+              accessibilityLabel={isSpeakerMuted ? "Unmute speaker" : "Mute speaker"}
+              accessibilityRole="button"
+              onPress={toggleSpeakerMute}
+              style={styles.voiceCircleBtn}
+            >
+              <Ionicons
+                color="#FFFFFF"
+                name={isSpeakerMuted ? "volume-mute-outline" : "volume-high-outline"}
+                size={22}
+              />
+            </Pressable>
+          </View>
+        ) : null}
+
         <Pressable
           accessibilityLabel="Dismiss assistant"
           accessibilityRole="button"
@@ -292,8 +342,31 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
         />
 
         <KeyboardAvoidingView
-          style={[styles.sheetContainer, { paddingBottom: insets.bottom + 12 }]}
+          style={[styles.sheetContainer, { paddingBottom: insets.bottom + 24 }]}
         >
+          {pendingTxProposal !== null ? (
+            <Pressable
+              accessibilityLabel="Review transaction"
+              accessibilityRole="button"
+              disabled={isPreparingApproval}
+              onPress={() => {
+                void reviewPendingProposal();
+              }}
+              style={({ pressed }) => [
+                styles.txProposalBanner,
+                pressed && styles.txProposalBannerPressed,
+              ]}
+            >
+              <Ionicons color="#35E066" name="shield-checkmark" size={18} />
+              <AppText style={styles.txProposalText}>
+                {isPreparingApproval
+                  ? "Verifying transaction on-chain…"
+                  : "Review & Approve Transaction"}
+              </AppText>
+              <Ionicons color="rgba(255, 255, 255, 0.7)" name="chevron-forward" size={16} />
+            </Pressable>
+          ) : null}
+
           {/* Top Floating Card (shown for response or first-time intro only; hidden while consulting or when + action sheet is open) */}
           {shouldShowTopCard ? (
             <View style={styles.topAssistantCard}>
@@ -379,6 +452,8 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                       </ScrollView>
                     ) : null}
 
+                    <ChatCardRenderer card={responseCard} />
+
                     <MarkdownRenderer content={responseText} />
 
                     {/* Actions bar */}
@@ -436,7 +511,130 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
             </View>
           ) : null}
 
-          {/* Bottom Floating Input / Loading Capsule Card */}
+          {/* Bottom Floating Live Speak Mode OR Input Capsule Card */}
+          {isVoiceMode ? (
+            <View style={styles.voiceModeContainer}>
+              {/* Live caption / tool activity / error card */}
+              {voiceError || activeToolLabel || responseText || userQuery ? (
+                <View style={styles.voiceCaptionCard}>
+                  {voiceError ? (
+                    <AppText style={styles.voiceErrorText}>{voiceError}</AppText>
+                  ) : activeToolLabel ? (
+                    <View style={styles.voiceToolRow}>
+                      <Ionicons color="#5CA4FF" name="sparkles" size={14} />
+                      <AppText style={styles.voiceToolText}>{activeToolLabel}</AppText>
+                    </View>
+                  ) : responseText ? (
+                    <AppText numberOfLines={4} style={styles.voiceCaptionText}>
+                      {responseText}
+                    </AppText>
+                  ) : (
+                    <AppText numberOfLines={2} style={styles.voiceUserCaptionText}>
+                      “{userQuery}”
+                    </AppText>
+                  )}
+                </View>
+              ) : null}
+
+              {/* Attachment picker sheet when '+' is tapped in live voice mode */}
+              {isActionMenuOpen ? (
+                <View style={styles.voiceAttachmentSheet}>
+                  <View style={styles.handleBar} />
+                  <View style={styles.voiceAttachmentGrid}>
+                    {UPLOAD_TILES.map((tile) => (
+                      <Pressable
+                        accessibilityLabel={tile.label}
+                        accessibilityRole="button"
+                        key={tile.kind}
+                        onPress={() => {
+                          void handleUploadAction(tile.kind);
+                        }}
+                        style={styles.voiceUploadTile}
+                      >
+                        <Ionicons color="#FFFFFF" name={tile.icon} size={26} />
+                        <AppText style={styles.voiceUploadTileLabel}>{tile.label}</AppText>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Floating attached image/file preview pill above FluidOrb */}
+              {pendingAttachments.length > 0 ? (
+                <View style={styles.voiceAttachmentPreviewWrap}>
+                  {pendingAttachments.slice(-1).map((att, idx) => {
+                    const isImage =
+                      att.mediaType.startsWith("image/") &&
+                      Boolean(att.dataUrl || att.uri);
+
+                    return (
+                      <View
+                        key={`voice-att-${att.name ?? att.kind}-${idx}`}
+                        style={styles.voiceAttachmentPreviewPill}
+                      >
+                        {isImage ? (
+                          <Image
+                            contentFit="cover"
+                            source={{ uri: att.dataUrl || att.uri }}
+                            style={styles.voiceAttachmentPreviewImage}
+                          />
+                        ) : (
+                          <View style={styles.voiceAttachmentPreviewFile}>
+                            <Ionicons color="#FFFFFF" name="document-text-outline" size={20} />
+                            <AppText numberOfLines={1} style={styles.voiceAttachmentFileName}>
+                              {att.name ?? "File"}
+                            </AppText>
+                          </View>
+                        )}
+                        <Pressable
+                          accessibilityLabel="Remove attachment"
+                          accessibilityRole="button"
+                          onPress={() => removePendingAttachment(pendingAttachments.length - 1)}
+                          style={styles.voiceAttachmentRemoveBtn}
+                        >
+                          <Ionicons color="#111111" name="close" size={14} />
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {/* Clean Live Voice Dock: [ + ]  [ FluidOrb ]  [ x ] (no screen share, no mic) */}
+              <View style={styles.voiceDockRow}>
+                <Pressable
+                  accessibilityLabel="Add image or file"
+                  accessibilityRole="button"
+                  onPress={toggleActionMenu}
+                  style={styles.voiceCircleBtn}
+                >
+                  <Ionicons
+                    color="#FFFFFF"
+                    name={isActionMenuOpen ? "close" : "add"}
+                    size={24}
+                  />
+                </Pressable>
+
+                <FluidOrb
+                  active={isVoiceMode}
+                  borderRadius={29}
+                  color="#FF4245"
+                  energy={voiceEnergy}
+                  height={58}
+                  width={156}
+                />
+
+                <Pressable
+                  accessibilityLabel="End live voice"
+                  accessibilityRole="button"
+                  onPress={stopVoiceMode}
+                  style={styles.voiceCircleBtn}
+                >
+                  <Ionicons color="#FFFFFF" name="close" size={24} />
+                </Pressable>
+              </View>
+            </View>
+          ) : (
           <View
             style={[
               styles.bottomInputCard,
@@ -625,24 +823,55 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
 
               <View style={styles.spacer} />
 
-              <Pressable
-                accessibilityLabel="Send"
-                accessibilityRole="button"
-                onPress={handleSend}
-                style={styles.sendBtn}
-              >
-                <Image
-                  source={SEND_ICON}
-                  style={styles.sendIcon}
-                  contentFit="contain"
-                />
-              </Pressable>
+              {hasTypedInput ? (
+                <Pressable
+                  accessibilityLabel="Send"
+                  accessibilityRole="button"
+                  onPress={handleSend}
+                  style={styles.sendBtn}
+                >
+                  <Image
+                    source={SEND_ICON}
+                    style={styles.sendIcon}
+                    contentFit="contain"
+                  />
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityLabel="Start live voice"
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setIsActionMenuOpen(false);
+                    void startVoiceMode();
+                  }}
+                  style={styles.voiceTriggerBtn}
+                >
+                  <View style={styles.voiceBarsRow}>
+                    <View style={[styles.voiceBar, styles.voiceBarShort]} />
+                    <View style={[styles.voiceBar, styles.voiceBarTall]} />
+                    <View style={[styles.voiceBar, styles.voiceBarMid]} />
+                    <View style={[styles.voiceBar, styles.voiceBarShort]} />
+                  </View>
+                </Pressable>
+              )}
             </View>
               </>
             )}
           </View>
+          )}
         </KeyboardAvoidingView>
       </View>
+
+      <AssistantTxApprovalModal
+        visible={approvalSummary !== null}
+        summary={approvalSummary}
+        isApproving={isApprovingTx}
+        errorMessage={approvalError}
+        onApprove={(pinOverride) => {
+          void approvePendingTx(pinOverride);
+        }}
+        onDismiss={dismissTxApproval}
+      />
     </Modal>
   );
 });
@@ -660,6 +889,27 @@ const styles = StyleSheet.create({
     width: "100%",
     paddingHorizontal: 16,
     gap: 10,
+  },
+  txProposalBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#1D211F",
+    borderWidth: 1,
+    borderColor: "rgba(53, 224, 102, 0.35)",
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  txProposalBannerPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
+  },
+  txProposalText: {
+    flex: 1,
+    fontFamily: Fonts.semibold,
+    fontSize: 14,
+    color: "#FFFFFF",
   },
   topAssistantCard: {
     backgroundColor: "#1E1E1E",
@@ -973,5 +1223,195 @@ const styles = StyleSheet.create({
     backgroundColor: "#3A3A3C",
     alignItems: "center",
     justifyContent: "center",
+  },
+  voiceTriggerBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#2A2A2E",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  voiceBarsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2.5,
+  },
+  voiceBar: {
+    width: 2.5,
+    borderRadius: 2,
+    backgroundColor: "#FFFFFF",
+  },
+  voiceBarShort: {
+    height: 7,
+  },
+  voiceBarMid: {
+    height: 12,
+  },
+  voiceBarTall: {
+    height: 17,
+  },
+  topEdgeGlow: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 140,
+  },
+  bottomEdgeGlow: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 220,
+  },
+  voiceTopControls: {
+    position: "absolute",
+    right: 18,
+    zIndex: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  voiceModeContainer: {
+    width: "100%",
+    alignItems: "center",
+    gap: 14,
+    paddingBottom: 6,
+  },
+  voiceCaptionCard: {
+    width: "100%",
+    backgroundColor: "rgba(26, 26, 28, 0.88)",
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.1)",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  voiceCaptionText: {
+    color: "#FFFFFF",
+    fontFamily: Fonts.regular,
+    fontSize: 14.5,
+    lineHeight: 20,
+  },
+  voiceUserCaptionText: {
+    color: "rgba(255, 255, 255, 0.72)",
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  voiceToolRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  voiceToolText: {
+    color: "#9CC5FF",
+    fontFamily: Fonts.medium,
+    fontSize: 13.5,
+  },
+  voiceErrorText: {
+    color: "#FF6B6B",
+    fontFamily: Fonts.medium,
+    fontSize: 13.5,
+  },
+  voiceAttachmentSheet: {
+    width: "100%",
+    backgroundColor: "#1E1E20",
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.08)",
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 16,
+  },
+  voiceAttachmentGrid: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginTop: 6,
+  },
+  voiceUploadTile: {
+    flex: 1,
+    height: 86,
+    borderRadius: 22,
+    backgroundColor: "#2A2A2E",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.06)",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  voiceUploadTileLabel: {
+    color: "#FFFFFF",
+    fontFamily: Fonts.medium,
+    fontSize: 13.5,
+  },
+  voiceAttachmentPreviewWrap: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  voiceAttachmentPreviewPill: {
+    width: 144,
+    height: 68,
+    borderRadius: 34,
+    overflow: "hidden",
+    backgroundColor: "#121214",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.14)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  voiceAttachmentPreviewImage: {
+    width: "100%",
+    height: "100%",
+  },
+  voiceAttachmentPreviewFile: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+  },
+  voiceAttachmentFileName: {
+    color: "#FFFFFF",
+    fontFamily: Fonts.medium,
+    fontSize: 12,
+    maxWidth: 74,
+  },
+  voiceAttachmentRemoveBtn: {
+    position: "absolute",
+    right: 10,
+    top: 10,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  voiceDockRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 20,
+    paddingVertical: 4,
+  },
+  voiceCircleBtn: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: "rgba(30, 30, 34, 0.92)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.14)",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 10,
+    shadowColor: "#1A73F2",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
   },
 });

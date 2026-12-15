@@ -9,6 +9,7 @@ import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { TokenListSkeleton } from '@/design/components/TokenListSkeleton';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import { DappCategoryTabs } from '../components/DappCategoryTabs';
 import { DappListItem } from '../components/DappListItem';
 import { DappListSkeleton } from '../components/DappListSkeleton';
@@ -34,6 +35,7 @@ import { useDiscover } from '../hooks/useDiscover';
 export const DiscoverScreen = memo(function DiscoverScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const [showingAllLive, setShowingAllLive] = useState(false);
 
   const {
@@ -67,10 +69,11 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
 
   const handlePressPerp = useCallback(
     (perp: DiscoverPerpMarket) => {
+      // SAFETY: Expo Router typegen will register the perp route
       router.push({
-        pathname: '/browser',
-        params: { url: `https://bulk.trade/trade/${encodeURIComponent(perp.id)}` },
-      });
+        pathname: '/perp/[id]',
+        params: { id: perp.symbol.replace(/-PERP$/iu, '') },
+      } as never);
     },
     [router],
   );
@@ -156,7 +159,7 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
 
         {!showingAllLive && predictMarkets.length > 0 ? (
           <View style={styles.trendingHeaderRow}>
-            <AppText style={styles.trendingHeading}>Trending</AppText>
+            <AppText style={styles.trendingHeading}>{t('discoverUi.trending')}</AppText>
             <Ionicons name="chevron-forward" size={18} color="rgba(255, 255, 255, 0.52)" />
           </View>
         ) : null}
@@ -169,6 +172,7 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
     showingAllLive,
     navigateToPredictMarket,
     toggleShowingAllLive,
+    t,
   ]);
 
   const tokenKeyExtractor = useCallback((item: DiscoverToken) => item.id, []);
@@ -186,22 +190,34 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
         <View style={styles.emptyContainer}>
           <AppText style={styles.emptyTitle}>{emptyLabel}</AppText>
           <AppText style={styles.emptySubtitle}>
-            {searchQuery ? `No results matching "${searchQuery}".` : 'Nothing to show right now.'}
+            {searchQuery
+              ? t('discoverUi.noResultsMatching', { query: searchQuery })
+              : t('discoverUi.nothingToShow')}
           </AppText>
         </View>
       );
     },
-    [isLoading, searchQuery],
+    [isLoading, searchQuery, t],
   );
 
-  const renderTokensEmpty = useCallback(
-    () => renderRankedEmpty('No tokens found'),
-    [renderRankedEmpty],
-  );
+  const renderTokensEmpty = useCallback(() => {
+    if (tokenTab === 'bookmarked' && !searchQuery && !isLoading) {
+      return (
+        <View style={styles.emptyContainer}>
+          <AppText style={styles.emptyTitle}>No bookmarked tokens yet</AppText>
+          <AppText style={styles.emptySubtitle}>
+            Tap the star on any token to save it here and show it in your home widget.
+          </AppText>
+        </View>
+      );
+    }
+
+    return renderRankedEmpty(t('discoverUi.noTokensFound'));
+  }, [isLoading, renderRankedEmpty, searchQuery, t, tokenTab]);
 
   const renderPerpsEmpty = useCallback(
-    () => renderRankedEmpty('No perp markets found'),
-    [renderRankedEmpty],
+    () => renderRankedEmpty(t('discoverUi.noPerpsFound')),
+    [renderRankedEmpty, t],
   );
 
   const renderEmpty = useCallback(() => {
@@ -216,14 +232,18 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
     return (
       <View style={styles.emptyContainer}>
         <AppText style={styles.emptyTitle}>
-          {activeSection === 'predict' ? 'No prediction markets found' : 'No dApps found'}
+          {activeSection === 'predict'
+            ? t('discoverUi.noPredictionsFound')
+            : t('discoverUi.noDappsFound')}
         </AppText>
         <AppText style={styles.emptySubtitle}>
-          {searchQuery ? `No results matching "${searchQuery}".` : 'Nothing to show right now.'}
+          {searchQuery
+            ? t('discoverUi.noResultsMatching', { query: searchQuery })
+            : t('discoverUi.nothingToShow')}
         </AppText>
       </View>
     );
-  }, [activeSection, searchQuery, isLoading]);
+  }, [activeSection, searchQuery, isLoading, t]);
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 12 }]}>

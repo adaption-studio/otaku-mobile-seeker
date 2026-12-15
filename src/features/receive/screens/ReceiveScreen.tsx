@@ -8,6 +8,7 @@ import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { useTranslation } from '@/shared/hooks/useTranslation';
 import { ReceiveHeader } from '../components/ReceiveHeader';
 import { ReceiveOptionRow } from '../components/ReceiveOptionRow';
 import { ReceiveQrCard } from '../components/ReceiveQrCard';
@@ -22,6 +23,7 @@ export const ReceiveScreen = memo(function ReceiveScreen({
 }: ReceiveScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
 
   const { walletAddress, isCopied, copyAddress } =
     useReceiveScreen(initialWalletAddress);
@@ -60,25 +62,25 @@ export const ReceiveScreen = memo(function ReceiveScreen({
               <View style={styles.errorIconCircle}>
                 <Ionicons name="warning-outline" size={40} color={palette.brandRed} />
               </View>
-              <AppText style={styles.errorTitle}>Wallet Address Unavailable</AppText>
+              <AppText style={styles.errorTitle}>{t('receiveUi.walletUnavailableTitle')}</AppText>
               <AppText style={styles.errorSubtitle}>
-                No active Solana wallet address was found. Please unlock or create your wallet before attempting to receive funds.
+                {t('receiveUi.walletUnavailableBody')}
               </AppText>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Return to portfolio"
+                accessibilityLabel={t('receiveUi.returnToPortfolio')}
                 style={styles.errorButton}
                 onPress={handleClose}
               >
-                <AppText style={styles.errorButtonText}>Return to Portfolio</AppText>
+                <AppText style={styles.errorButtonText}>{t('receiveUi.returnToPortfolio')}</AppText>
               </Pressable>
             </View>
           )}
 
           {/* Option Rows (Figma node 447:2482) */}
           <View style={styles.optionsGroup}>
-            <ReceiveOptionRow label="Bank or Card" />
-            <ReceiveOptionRow label="Bridge" />
+            <ReceiveOptionRow label={t('receiveUi.bankOrCard')} />
+            <ReceiveOptionRow label={t('receiveUi.bridge')} />
           </View>
         </View>
       </ScrollView>

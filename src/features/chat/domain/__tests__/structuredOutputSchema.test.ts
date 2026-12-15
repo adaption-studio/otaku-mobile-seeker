@@ -1,0 +1,209 @@
+import { describe, expect, test } from 'bun:test';
+
+import { chatDisplayText } from '@/services/chat/chatProtocol';
+import { parseOtakuStructuredMessage, safeHttpsUrl } from '../structuredOutputSchema';
+
+describe('structuredOutputSchema (12-card union + streaming parser)', () => {
+  test('streams partial JSON content cleanly without exposing raw braces', () => {
+    const partial = '{"content":"Bonk is surging +12%\\n\\nStrong volume","card":{"type":"token_';
+    const parsed = parseOtakuStructuredMessage(partial, true);
+
+    expect(parsed.content).toBe('Bonk is surging +12%\n\nStrong volume');
+    expect(parsed.card.type).toBe('conversation');
+
+    // Never flashes empty on mid-escape trailing backslash or partial \uXX sequence
+    expect(chatDisplayText('{"content":"Checking SOL\\')).toBe('Checking SOL');
+    expect(chatDisplayText('{"content":"Checking SOL\\u00')).toBe('Checking SOL');
+  });
+
+  test('parses complete unified 12-card payloads across all variants', () => {
+    const samplePayloads = [
+      { type: 'conversation' },
+      {
+        type: 'token_overview',
+        name: 'Bonk',
+        ticker: 'BONK',
+        mintAddress: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+        logoUrl: 'https://example.com/bonk.png',
+        priceUsd: 0.000025,
+        priceChange24h: 12.4,
+        isVerified: true,
+        securityLevel: 'verified',
+        securityLabel: 'Verified token',
+        alert: null,
+        description: 'Solana meme coin.',
+        aiReview: 'High liquidity.',
+        marketCapUsd: 1_500_000_000,
+        liquidityUsd: 24_000_000,
+        volume24hUsd: 88_000_000,
+        dexPaid: 'Yes',
+        insidersPct: '5.2%',
+        devHoldingsPct: '1.1%',
+        top10HoldersPct: '20.0%',
+        holderCount: '650000',
+        audit: 'pass',
+        websiteUrl: 'https://bonkcoin.com',
+        twitterUrl: null,
+        telegramUrl: null,
+        chartData: [{ time: 1730000000, value: 0.000025 }],
+      },
+      {
+        type: 'token_list',
+        title: 'Trending Tokens',
+        category: 'trending',
+        tokens: [
+          {
+            name: 'Solana',
+            ticker: 'SOL',
+            mintAddress: 'So11111111111111111111111111111111111111112',
+            logoUrl: null,
+            priceUsd: 185.2,
+            priceChange24h: 4.5,
+            marketCapUsd: 90_000_000_000,
+            volume24hUsd: 4_000_000_000,
+            isVerified: true,
+          },
+        ],
+      },
+      {
+        type: 'token_comparison',
+        tokenA: {
+          name: 'Solana',
+          ticker: 'SOL',
+          mintAddress: 'So11111111111111111111111111111111111111112',
+          logoUrl: null,
+          priceUsd: 185.2,
+          priceChange24h: 4.5,
+          marketCapUsd: 90_000_000_000,
+          volume24hUsd: 4_000_000_000,
+          liquidityUsd: 800_000_000,
+          holderCount: '5000000',
+          audit: 'pass',
+        },
+        tokenB: {
+          name: 'Jupiter',
+          ticker: 'JUP',
+          mintAddress: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+          logoUrl: null,
+          priceUsd: 1.15,
+          priceChange24h: 6.2,
+          marketCapUsd: 1_500_000_000,
+          volume24hUsd: 140_000_000,
+          liquidityUsd: 42_000_000,
+          holderCount: '420000',
+          audit: 'pass',
+        },
+        winnerTicker: 'SOL',
+        verdict: 'SOL has deeper liquidity.',
+      },
+      {
+        type: 'portfolio_snapshot',
+        totalValueUsd: 1200,
+        change24hPct: 3.2,
+        allocations: [],
+        topMovers: [],
+      },
+      {
+        type: 'wallet_preview',
+        address: 'So11111111111111111111111111111111111111112',
+        domainName: 'toly.sol',
+        totalValueUsd: 5400,
+        solBalance: 25,
+        holdings: [],
+        recentActivity: [],
+      },
+      {
+        type: 'wallet_tx_history',
+        walletAddress: 'So11111111111111111111111111111111111111112',
+        transactions: [],
+      },
+      {
+        type: 'nft_collection',
+        name: 'Mad Lads',
+        collectionSlug: 'mad-lads',
+        bannerUrl: null,
+        iconUrl: null,
+        floorPriceSol: 42.5,
+        floorPriceUsd: 7800,
+        floorChange24hPct: 2.1,
+        volume24hUsd: 120000,
+        totalSupply: 10000,
+      },
+      {
+        type: 'nft_item',
+        name: 'Mad Lad #1',
+        collectionName: 'Mad Lads',
+        imageUrl: null,
+        collectionIconUrl: null,
+        mintAddress: 'So11111111111111111111111111111111111111112',
+        floorPriceSol: 42.5,
+        floorPriceUsd: 7800,
+      },
+      {
+        type: 'swap_preview',
+        inputMint: 'So11111111111111111111111111111111111111112',
+        inputSymbol: 'SOL',
+        inputLogoUrl: null,
+        inputAmount: '1.0',
+        outputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+        outputSymbol: 'USDC',
+        outputLogoUrl: null,
+        estimatedOutputAmount: '185.2',
+        rateLabel: '1 SOL ≈ 185.20 USDC',
+        slippageBps: 50,
+        priceImpactPct: '0.02%',
+        networkFeeLabel: 'Sponsored',
+        routeLabel: 'Jupiter Swap v2',
+      },
+      {
+        type: 'prediction_market',
+        eventId: 'POLY-770451',
+        title: 'Fed Decision in January?',
+        imageUrl: null,
+        category: 'economics',
+        volumeUsd: '$17.2M',
+        isLive: false,
+        outcomes: [{ marketId: 'POLY-3215013', name: 'No change', probabilityPct: 84, yesCents: 84, noCents: 16 }],
+      },
+      {
+        type: 'perp_market',
+        marketSymbol: 'SOL-PERP',
+        baseSymbol: 'SOL',
+        logoUrl: null,
+        markPriceUsd: 185.2,
+        change24hPct: 4.5,
+        fundingRatePct: 0.01,
+        openInterestUsd: 45_000_000,
+        maxLeverage: 20,
+      },
+    ];
+
+    for (const card of samplePayloads) {
+      const json = JSON.stringify({ content: 'Rendered insight', card });
+      const parsed = parseOtakuStructuredMessage(json, false);
+
+      expect(parsed.content).toBe('Rendered insight');
+      expect(parsed.card.type === card.type).toBe(true);
+    }
+  });
+
+  test('supports backwards-compatible legacy token_info envelopes and blocks unsafe URLs', () => {
+    const legacyJson = JSON.stringify({
+      type: 'token_info',
+      content: 'Legacy response',
+      token: {
+        name: 'Bonk',
+        symbol: 'BONK',
+        address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+        price: 0.00002,
+      },
+    });
+
+    const parsed = parseOtakuStructuredMessage(legacyJson, false);
+
+    expect(parsed.card.type).toBe('token_overview');
+    expect(safeHttpsUrl('javascript:alert(1)')).toBeUndefined();
+    expect(safeHttpsUrl('http://insecure.example.com')).toBeUndefined();
+    expect(safeHttpsUrl('https://solscan.io/token/SOL')).toBe('https://solscan.io/token/SOL');
+  });
+});

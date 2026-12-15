@@ -31,6 +31,7 @@ export interface TransactionPreview {
   unitsConsumed?: number;
   logSummary: string[];
   tokenDeltas: TokenDelta[];
+  innerInstructions?: readonly SimulatedInnerInstructionGroup[];
 }
 
 const SOLANA_BASE_FEE_LAMPORTS = 5_000;
@@ -39,7 +40,11 @@ const LAMPORTS_PER_SOL = 1_000_000_000;
 
 const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 
+const TOKEN_2022_PROGRAM_ID = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
+
 const TOKEN_TRANSFER_DISCRIMINATOR = 3;
+
+const TOKEN_TRANSFER_CHECKED_DISCRIMINATOR = 12;
 
 const MAX_LOG_LINES = 12;
 
@@ -73,13 +78,16 @@ function readU64LE(data: Uint8Array, offset: number): bigint {
 function parseTokenTransfers(
   transactionBase64: string,
   innerInstructions: readonly SimulatedInnerInstructionGroup[],
+  resolvedAccountKeys?: readonly string[],
 ): RawTransfer[] {
-  const accountKeys = getStaticAccountKeys(transactionBase64);
+  const accountKeys = resolvedAccountKeys ?? getStaticAccountKeys(transactionBase64);
   const transfers: RawTransfer[] = [];
 
   for (const group of innerInstructions) {
     for (const instruction of group.instructions) {
-      if (accountKeys[instruction.programIdIndex] !== TOKEN_PROGRAM_ID) {
+      const programId = accountKeys[instruction.programIdIndex];
+
+      if (programId !== TOKEN_PROGRAM_ID && programId !== TOKEN_2022_PROGRAM_ID) {
         continue;
       }
 
@@ -90,13 +98,18 @@ function parseTokenTransfers(
       }
 
       const bytes = base64ToBytes(instruction.data);
+      const discriminator = bytes[0];
+      const isTransfer = discriminator === TOKEN_TRANSFER_DISCRIMINATOR && bytes.length >= 9;
 
-      if (bytes[0] !== TOKEN_TRANSFER_DISCRIMINATOR || bytes.length < 9) {
+      const isTransferChecked =
+        discriminator === TOKEN_TRANSFER_CHECKED_DISCRIMINATOR && bytes.length >= 10 && accounts.length >= 4;
+
+      if (!isTransfer && !isTransferChecked) {
         continue;
       }
 
       const source = accountKeys[accounts[0]];
-      const destination = accountKeys[accounts[1]];
+      const destination = accountKeys[isTransferChecked ? accounts[2] : accounts[1]];
 
       if (source === undefined || destination === undefined) {
         continue;
@@ -127,8 +140,9 @@ async function buildTokenDeltas(
   transactionBase64: string,
   innerInstructions: readonly SimulatedInnerInstructionGroup[],
   userAddress: string,
+  resolvedAccountKeys?: readonly string[],
 ): Promise<TokenDelta[]> {
-  const transfers = parseTokenTransfers(transactionBase64, innerInstructions);
+  const transfers = parseTokenTransfers(transactionBase64, innerInstructions, resolvedAccountKeys);
 
   if (transfers.length === 0) {
     return [];
@@ -208,7 +222,11 @@ async function buildTokenDeltas(
  * the approval sheet. Never throws for simulation failures — it returns a
  * `success: false` preview instead.
  */
-export async function previewTransaction(transactionBase64: string, userAddress: string): Promise<TransactionPreview> {
+export async function previewTransaction(
+  transactionBase64: string,
+  userAddress: string,
+  resolvedAccountKeys?: readonly string[],
+): Promise<TransactionPreview> {
   const estimatedFeeSol = SOLANA_BASE_FEE_LAMPORTS / LAMPORTS_PER_SOL;
 
   let preSolLamports = 0;
@@ -244,7 +262,12 @@ export async function previewTransaction(transactionBase64: string, userAddress:
   let tokenDeltas: TokenDelta[] = [];
 
   try {
-    tokenDeltas = await buildTokenDeltas(transactionBase64, simulation.innerInstructions ?? [], userAddress);
+    tokenDeltas = await buildTokenDeltas(
+      transactionBase64,
+      simulation.innerInstructions ?? [],
+      userAddress,
+      resolvedAccountKeys,
+    );
   } catch (cause: unknown) {
     console.warn('[Simulation] Token delta parsing failed:', cause);
   }
@@ -256,5 +279,6 @@ export async function previewTransaction(transactionBase64: string, userAddress:
     unitsConsumed: simulation.unitsConsumed,
     logSummary,
     tokenDeltas,
+    innerInstructions: simulation.innerInstructions ?? [],
   };
 }
