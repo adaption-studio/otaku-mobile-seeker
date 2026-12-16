@@ -91,18 +91,6 @@ export async function streamAssistantChatReply(
     return { chatId: input.existingChatId, text: message };
   }
 
-  let chatId = input.existingChatId;
-
-  if (chatId === null) {
-    try {
-      const created = await createChat('Untitled Chat');
-      chatId = created.id;
-      input.onChatId?.(chatId);
-    } catch (cause) {
-      console.error('[assistantChatStream] Failed to create chat session for history:', cause);
-    }
-  }
-
   const userParts: UIMessage['parts'] = [{ type: 'text', text: input.prompt }];
 
   for (const att of input.attachments) {
@@ -122,11 +110,32 @@ export async function streamAssistantChatReply(
     parts: userParts,
   };
 
-  if (chatId !== null) {
-    void syncChatMessages(chatId, [userMessage]).catch((cause) => {
-      console.error('[assistantChatStream] Failed to persist user message to history:', cause);
-    });
-  }
+  let chatId = input.existingChatId;
+
+  // Create chat session & persist user turn concurrently so POST /api/v1/chat fires at t=0ms.
+  const chatIdPromise: Promise<string | null> =
+    chatId !== null
+      ? Promise.resolve(chatId)
+      : createChat('Untitled Chat')
+          .then((created) => {
+            chatId = created.id;
+            input.onChatId?.(created.id);
+
+            return created.id;
+          })
+          .catch((cause) => {
+            console.error('[assistantChatStream] Failed to create chat session for history:', cause);
+
+            return null;
+          });
+
+  void chatIdPromise.then((resolvedId) => {
+    if (resolvedId !== null) {
+      void syncChatMessages(resolvedId, [userMessage]).catch((cause) => {
+        console.error('[assistantChatStream] Failed to persist user message to history:', cause);
+      });
+    }
+  });
 
   const chatUrl = `${Env.apiBaseUrl.replace(/\/+$/u, '')}${Endpoints.ai.chat}`;
 
@@ -185,6 +194,35 @@ export async function streamAssistantChatReply(
   let rawAccumulated = '';
   let latestVisible = '';
   let streamedCard: OtakuCard | undefined;
+  let lastEmitMs = 0;
+  let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  const STREAM_FLUSH_MS = 35;
+
+  const flushVisibleText = () => {
+    if (pendingTimer !== null) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+
+    lastEmitMs = Date.now();
+    input.onUpdate(latestVisible, false);
+  };
+
+  const scheduleTextFlush = () => {
+    const elapsed = Date.now() - lastEmitMs;
+
+    if (elapsed >= STREAM_FLUSH_MS) {
+      flushVisibleText();
+
+      return;
+    }
+
+    if (pendingTimer === null) {
+      pendingTimer = setTimeout(() => {
+        flushVisibleText();
+      }, STREAM_FLUSH_MS - elapsed);
+    }
+  };
 
   const processLine = (line: string) => {
     const trimmed = line.trim();
@@ -216,6 +254,13 @@ export async function streamAssistantChatReply(
 
       if (parsedCard.success) {
         streamedCard = parsedCard.data.data;
+
+        if (pendingTimer !== null) {
+          clearTimeout(pendingTimer);
+          pendingTimer = null;
+        }
+
+        lastEmitMs = Date.now();
         input.onUpdate(latestVisible, false, streamedCard);
 
         return;
@@ -229,7 +274,7 @@ export async function streamAssistantChatReply(
 
         if (partial.content.length > 0 && partial.content !== latestVisible) {
           latestVisible = partial.content;
-          input.onUpdate(partial.content, false);
+          scheduleTextFlush();
         }
       }
     } catch (cause) {
@@ -275,13 +320,20 @@ export async function streamAssistantChatReply(
     }
   }
 
+  if (pendingTimer !== null) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
+
   const completed = parseOtakuStructuredMessage(rawAccumulated, false);
   const finalText = completed.content || latestVisible;
   const finalCard = streamedCard ?? completed.card;
 
   input.onUpdate(finalText, true, finalCard);
 
-  if (chatId !== null && finalText.length > 0) {
+  const resolvedChatId = await chatIdPromise;
+
+  if (resolvedChatId !== null && finalText.length > 0) {
     const assistantParts: ChatUIMessage['parts'] = [
       { type: 'text', text: rawAccumulated.trim().startsWith('{') ? rawAccumulated : finalText },
     ];
@@ -300,10 +352,10 @@ export async function streamAssistantChatReply(
       parts: assistantParts,
     };
 
-    void syncChatMessages(chatId, [assistantMessage]).catch((cause) => {
+    void syncChatMessages(resolvedChatId, [assistantMessage]).catch((cause) => {
       console.error('[assistantChatStream] Failed to persist assistant reply to history:', cause);
     });
   }
 
-  return { chatId, text: finalText };
+  return { chatId: resolvedChatId, text: finalText };
 }

@@ -333,11 +333,19 @@ object NativeStructuredCardRenderer {
     json: JSONObject,
     onOpenRoute: ((String) -> Unit)?
   ): View {
-    val container = makeCardContainer(context)
+    val container = LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      ).apply {
+        bottomMargin = dp(context, 10f)
+      }
+    }
     val title = json.optString("title", "Solana Tokens")
     container.addView(
       makeText(context, title, 14.5f, TEXT_PRIMARY, bold = true, maxLines = 1).apply {
-        setPadding(0, 0, 0, dp(context, 8f))
+        setPadding(dp(context, 2f), 0, dp(context, 2f), dp(context, 8f))
       }
     )
 
@@ -436,28 +444,34 @@ object NativeStructuredCardRenderer {
     context: Context,
     label: String,
     value: String,
-    valueColor: Int = TEXT_PRIMARY
+    valueColor: Int = TEXT_PRIMARY,
+    bgColor: Int = INNER_PILL_BG,
+    borderColor: Int? = null,
+    labelColor: Int = TEXT_SECONDARY
   ): LinearLayout {
     val bg = GradientDrawable().apply {
       shape = GradientDrawable.RECTANGLE
-      cornerRadius = dp(context, 10f).toFloat()
-      setColor(INNER_PILL_BG)
+      cornerRadius = dp(context, 12f).toFloat()
+      setColor(bgColor)
+      if (borderColor != null) {
+        setStroke(dp(context, 1f), borderColor)
+      }
     }
     return LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
       gravity = Gravity.CENTER
       background = bg
-      setPadding(dp(context, 8f), dp(context, 8f), dp(context, 8f), dp(context, 8f))
+      setPadding(dp(context, 10f), dp(context, 9f), dp(context, 10f), dp(context, 9f))
       layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
       addView(
-        makeText(context, "$label:", 10.5f, TEXT_SECONDARY, maxLines = 1).apply {
+        makeText(context, label, 11f, labelColor, bold = true, maxLines = 1).apply {
           gravity = Gravity.CENTER
         }
       )
       addView(
-        makeText(context, value, 12f, valueColor, bold = true, maxLines = 1).apply {
+        makeText(context, value, 13.5f, valueColor, bold = true, maxLines = 1).apply {
           gravity = Gravity.CENTER
-          setPadding(0, dp(context, 2f), 0, 0)
+          setPadding(0, dp(context, 3f), 0, 0)
         }
       )
     }
@@ -1008,13 +1022,27 @@ object NativeStructuredCardRenderer {
         ViewGroup.LayoutParams.WRAP_CONTENT
       ).apply { topMargin = dp(context, 10f) }
     }
-    statsRow.addView(makeInlineStatPill(context, "Total", formatUsd(optNullableDouble(json, "totalValueUsd"))))
-    statsRow.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(context, 6f), 1) })
     statsRow.addView(
       makeInlineStatPill(
-        context,
-        "SOL",
-        String.format(Locale.US, "%.4f", optNullableDouble(json, "solBalance") ?: 0.0)
+        context = context,
+        label = "Total Balance",
+        value = formatUsd(optNullableDouble(json, "totalValueUsd")),
+        valueColor = POSITIVE_GREEN,
+        bgColor = Color.parseColor("#14261B"),
+        borderColor = Color.parseColor("#4030D158"),
+        labelColor = Color.parseColor("#8CE9A5")
+      )
+    )
+    statsRow.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(context, 8f), 1) })
+    statsRow.addView(
+      makeInlineStatPill(
+        context = context,
+        label = "SOL Balance",
+        value = "${String.format(Locale.US, "%.4f", optNullableDouble(json, "solBalance") ?: 0.0)} SOL",
+        valueColor = Color.parseColor("#C084FC"),
+        bgColor = Color.parseColor("#201733"),
+        borderColor = Color.parseColor("#4D9945FF"),
+        labelColor = Color.parseColor("#D8B4FE")
       )
     )
     container.addView(statsRow)

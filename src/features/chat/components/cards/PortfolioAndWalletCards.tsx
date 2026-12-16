@@ -147,11 +147,11 @@ export const WalletPreviewChatCard = memo(function WalletPreviewChatCard({
 
       <View style={styles.netWorthBox}>
         <View>
-          <AppText style={styles.subLabel}>Total Net Worth</AppText>
-          <AppText style={styles.heroValue}>{formatPrice(card.totalValueUsd)}</AppText>
+          <AppText style={styles.subLabel}>Total Balance</AppText>
+          <AppText style={styles.totalBalanceValue}>{formatPrice(card.totalValueUsd)}</AppText>
         </View>
         <View style={styles.solPill}>
-          <AppText style={styles.solText}>{card.solBalance.toFixed(3)} SOL</AppText>
+          <AppText style={styles.solText}>{card.solBalance.toFixed(4)} SOL</AppText>
         </View>
       </View>
 
@@ -358,25 +358,35 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#252525',
+    backgroundColor: '#14261B',
+    borderWidth: 1,
+    borderColor: 'rgba(48, 209, 88, 0.25)',
     borderRadius: 14,
     padding: 12,
   },
   subLabel: {
-    fontFamily: Fonts.regular,
+    fontFamily: Fonts.medium,
     fontSize: 11.5,
-    color: 'rgba(255, 255, 255, 0.55)',
+    color: '#8CE9A5',
+  },
+  totalBalanceValue: {
+    fontFamily: Fonts.bold,
+    fontSize: 20,
+    color: '#30D158',
+    marginTop: 2,
   },
   solPill: {
-    backgroundColor: 'rgba(39, 200, 64, 0.16)',
+    backgroundColor: 'rgba(153, 69, 255, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(153, 69, 255, 0.35)',
     borderRadius: 100,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
   },
   solText: {
     fontFamily: Fonts.medium,
     fontSize: 12,
-    color: '#27C840',
+    color: '#D8B4FE',
   },
   sectionList: {
     gap: 6,
