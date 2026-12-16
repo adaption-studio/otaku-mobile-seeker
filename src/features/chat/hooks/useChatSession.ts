@@ -129,7 +129,12 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
   } = useChat<ChatUIMessage>({
     id: conversation.sdkId,
     transport,
-    throttle: 24,
+    throttle: 16,
+    dataPartSchemas: {
+      'otaku-card': otakuCardSchema,
+      'card-loading': cardLoadingSchema,
+      'tx-proposal': assistantTxProposalSchema,
+    },
     onData: (part) => {
       if (part.type === 'data-tx-proposal') {
         setPendingTxProposal(part.data);
