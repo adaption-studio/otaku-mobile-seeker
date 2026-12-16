@@ -13,8 +13,10 @@ export type TokenStats = {
   holders: string;
   dev: string;
   risk: string;
+  volumeLabel: string;
   volume24h: string;
   volume24hChange: string;
+  volumeChangePositive: boolean;
 };
 
 export type TokenSocials = {

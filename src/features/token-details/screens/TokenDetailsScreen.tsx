@@ -111,7 +111,7 @@ export const TokenDetailsScreen = memo(function TokenDetailsScreen({
         <TokenAiReviewCard reviewText={token.quickAiReview} />
 
         {/* Metrics Grid Card (Squircle) */}
-        <TokenStatsGridCard stats={token.stats} />
+        <TokenStatsGridCard stats={token.stats} timeframe={activeTimeframe} />
 
         {/* Social Links Row */}
         <TokenSocialLinks

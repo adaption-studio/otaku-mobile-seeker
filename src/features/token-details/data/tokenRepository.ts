@@ -4,21 +4,32 @@ import { parseJsonBody } from '@/services/api/json';
 import type { CandleData, TimeframeOption, TokenDetails } from '../domain/tokenTypes';
 
 function formatCompactUsd(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return '-';
-  if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(2)}B`;
-  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`;
-  if (value >= 1_000) return `$${(value / 1_000).toFixed(1)}K`;
+  if (!Number.isFinite(value) || value <= 0) {
+    return '-';
+  }
+
+  if (value >= 1_000_000_000) {
+    return `$${(value / 1_000_000_000).toFixed(2)}B`;
+  }
+
+  if (value >= 1_000_000) {
+    return `$${(value / 1_000_000).toFixed(2)}M`;
+  }
+
+  if (value >= 1_000) {
+    return `$${(value / 1_000).toFixed(1)}K`;
+  }
 
   return `$${value.toFixed(0)}`;
 }
 
 const FALLBACK_TOKEN_ICON = require('@/assets/home-screen/token/random-token.png');
 
-const SYMBOL_TO_MINT: Record<string, string> = {
-  sol: 'So11111111111111111111111111111111111111112',
-  usdc: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-  usdt: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
-};
+const SYMBOL_TO_MINT = new Map<string, string>([
+  ['sol', 'So11111111111111111111111111111111111111112'],
+  ['usdc', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'],
+  ['usdt', 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'],
+]);
 
 const CACHE_TTL_MS = 60_000;
 
@@ -32,6 +43,7 @@ interface TokenDetailsApiDto {
   changeAmountUsd: number;
   marketCapUsd: number;
   liquidityUsd: number;
+  volumeUsd?: number;
   volume24hUsd: number;
   holders: number | null;
   top10HoldersPct: number | null;
@@ -72,7 +84,7 @@ const detailCache = new Map<string, CacheEntry>();
 
 function resolveMintAddress(rawId: string): string {
   const trimmed = rawId.trim();
-  const mapped = SYMBOL_TO_MINT[trimmed.toLowerCase()];
+  const mapped = SYMBOL_TO_MINT.get(trimmed.toLowerCase());
 
   return mapped ?? trimmed;
 }
@@ -151,8 +163,10 @@ function mapDtoToTokenDetails(
       holders: formatHolderCount(dto.holders),
       dev: dto.mintAuthorityRevoked ? 'Revoked' : 'Active',
       risk: dto.riskLevel,
-      volume24h: dto.volume24hUsd > 0 ? formatCompactUsd(dto.volume24hUsd) : '-',
+      volumeLabel: dto.timeframe,
+      volume24h: (dto.volumeUsd ?? dto.volume24hUsd) > 0 ? formatCompactUsd(dto.volumeUsd ?? dto.volume24hUsd) : '-',
       volume24hChange: `${dto.changePercent >= 0 ? '+' : ''}${dto.changePercent.toFixed(2)}%`,
+      volumeChangePositive: dto.changePercent >= 0,
     },
     description: dto.description,
     socials: dto.socials,
@@ -201,8 +215,10 @@ export const tokenRepository = {
         holders: '-',
         dev: '-',
         risk: '-',
+        volumeLabel: '24H',
         volume24h: '-',
         volume24hChange: '-',
+        volumeChangePositive: true,
       },
       description: 'Loading token details...',
       socials: {},

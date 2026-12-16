@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSquircle } from '@/design/components/AppSquircle';
@@ -25,6 +26,7 @@ import type {
   PerpSide,
 } from '../domain/perpTypes';
 import { PerpAutoCloseSheet } from './PerpAutoCloseSheet';
+import { PerpLeverageSlider } from './PerpLeverageSlider';
 
 type PerpOrderModalProps = {
   visible: boolean;
@@ -41,8 +43,6 @@ const KEYPAD_ROWS: readonly (readonly string[])[] = [
   ['.', '0', 'back'],
 ];
 
-const LEVERAGE_PRESETS = [1, 2, 5, 10, 20];
-
 export const PerpOrderModal = memo(function PerpOrderModal({
   visible,
   side,
@@ -57,7 +57,6 @@ export const PerpOrderModal = memo(function PerpOrderModal({
   const [limitPriceStr, setLimitPriceState] = useState('');
   const [leverage, setLeverage] = useState(() => Math.min(5, market.maxLeverage));
   const [showOrderTypeSheet, setShowOrderTypeSheet] = useState(false);
-  const [showLeverageSheet, setShowLeverageSheet] = useState(false);
   const [showAutoCloseSheet, setShowAutoCloseSheet] = useState(false);
 
   const handleChangeLimitPrice = useCallback((text: string) => {
@@ -157,16 +156,13 @@ export const PerpOrderModal = memo(function PerpOrderModal({
     onClose,
   ]);
 
-  const allowedLeverages = useMemo(
-    () => LEVERAGE_PRESETS.filter((lv) => lv <= Math.max(1, market.maxLeverage)),
-    [market.maxLeverage],
-  );
-
   const hasAutoClose = autoClose.takeProfitPct !== null || autoClose.stopLossPct !== null;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <View style={[styles.screen, { paddingTop: Math.max(insets.top + 8, 20), paddingBottom: Math.max(insets.bottom + 12, 20) }]}>
+      <GestureHandlerRootView
+        style={[styles.screen, { paddingTop: Math.max(insets.top + 8, 20), paddingBottom: Math.max(insets.bottom + 12, 20) }]}
+      >
         {/* Header */}
         <View style={styles.headerRow}>
           <Pressable
@@ -242,47 +238,46 @@ export const PerpOrderModal = memo(function PerpOrderModal({
           ) : null}
         </View>
 
-        {/* Balance + Controls */}
+        {/* Balance + Inline Leverage Slider + Auto-Close */}
         <View style={styles.controlsSection}>
           <View style={styles.balanceRow}>
-            <AppText style={styles.balanceLabel}>
-              USDC • ${availableUsdc.toFixed(2)}
-            </AppText>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setAmountStr(availableUsdc > 0 ? availableUsdc.toFixed(2) : '0')}
-            >
-              <AppText style={styles.maxText}>MAX</AppText>
-            </Pressable>
-          </View>
-
-          <View style={styles.pillRow}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setShowLeverageSheet(true)}
-              style={styles.controlPill}
-            >
-              <Ionicons name="speedometer-outline" size={16} color={palette.white} />
-              <AppText style={styles.controlPillText}>{leverage}x Leverage</AppText>
-            </Pressable>
+            <View style={styles.balanceGroup}>
+              <AppText style={styles.balanceLabel}>
+                USDC • ${availableUsdc.toFixed(2)}
+              </AppText>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setAmountStr(availableUsdc > 0 ? availableUsdc.toFixed(2) : '0')}
+              >
+                <AppText style={styles.maxText}>MAX</AppText>
+              </Pressable>
+            </View>
 
             <Pressable
               accessibilityRole="button"
               onPress={() => setShowAutoCloseSheet(true)}
-              style={[styles.controlPill, hasAutoClose && styles.controlPillActive]}
+              style={[styles.autoCloseBtn, hasAutoClose && styles.controlPillActive]}
             >
-              <AppText style={styles.controlPillText}>
+              <AppText style={styles.autoCloseText}>
                 {hasAutoClose
                   ? `TP ${autoClose.takeProfitPct ?? '-'}% / SL ${autoClose.stopLossPct ?? '-'}%`
                   : 'Auto-Close'}
               </AppText>
               <Ionicons
                 name={hasAutoClose ? 'checkmark-circle' : 'add'}
-                size={16}
+                size={15}
                 color={hasAutoClose ? '#27C840' : palette.white}
               />
             </Pressable>
           </View>
+
+          <PerpLeverageSlider
+            value={leverage}
+            min={1}
+            max={Math.max(2, market.maxLeverage)}
+            accentColor={isLong ? '#27C840' : '#FF4B4B'}
+            onChange={setLeverage}
+          />
         </View>
 
         {/* Numeric Keypad */}
@@ -393,43 +388,6 @@ export const PerpOrderModal = memo(function PerpOrderModal({
           </Pressable>
         </Modal>
 
-        {/* Leverage Selector Sheet */}
-        <Modal
-          visible={showLeverageSheet}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShowLeverageSheet(false)}
-        >
-          <Pressable style={styles.sheetBackdrop} onPress={() => setShowLeverageSheet(false)}>
-            <BlurView
-              intensity={45}
-              tint="default"
-              experimentalBlurMethod="dimezisBlurView"
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom + 14, 24) }]}>
-              <View style={styles.sheetHandle} />
-              <AppText style={styles.sheetTitle}>Select Leverage (Max {market.maxLeverage}x)</AppText>
-              <View style={styles.leverageGrid}>
-                {allowedLeverages.map((lv) => (
-                  <Pressable
-                    key={lv}
-                    onPress={() => {
-                      setLeverage(lv);
-                      setShowLeverageSheet(false);
-                    }}
-                    style={[styles.leverageChip, leverage === lv && styles.leverageChipActive]}
-                  >
-                    <AppText style={[styles.leverageChipText, leverage === lv && styles.leverageChipTextActive]}>
-                      {lv}x
-                    </AppText>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          </Pressable>
-        </Modal>
-
         {/* Interactive Draggable Auto-Close (TP / SL) Sheet */}
         <PerpAutoCloseSheet
           visible={showAutoCloseSheet}
@@ -442,7 +400,7 @@ export const PerpOrderModal = memo(function PerpOrderModal({
           onReset={handleResetAutoClose}
           onClose={() => setShowAutoCloseSheet(false)}
         />
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 });
@@ -572,41 +530,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
+  },
+  balanceGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   balanceLabel: {
     fontFamily: Fonts.displayMedium,
-    fontSize: 14,
+    fontSize: 13.5,
     color: 'rgba(255, 255, 255, 0.65)',
   },
   maxText: {
     fontFamily: Fonts.displayBold,
-    fontSize: 13,
+    fontSize: 12.5,
     color: palette.white,
   },
-  pillRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  controlPill: {
-    flex: 1,
-    height: 44,
-    borderRadius: 22,
+  autoCloseBtn: {
+    height: 32,
+    borderRadius: 16,
     backgroundColor: '#252525',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 5,
     paddingHorizontal: 12,
+  },
+  autoCloseText: {
+    fontFamily: Fonts.displayMedium,
+    fontSize: 12.5,
+    color: palette.white,
   },
   controlPillActive: {
     borderWidth: 1,
     borderColor: 'rgba(39, 200, 64, 0.4)',
-  },
-  controlPillText: {
-    fontFamily: Fonts.displayMedium,
-    fontSize: 13.5,
-    color: palette.white,
   },
   keypad: {
     gap: 6,
@@ -724,28 +682,5 @@ const styles = StyleSheet.create({
   sheetDivider: {
     height: 1,
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  leverageGrid: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  leverageChip: {
-    flex: 1,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#252525',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  leverageChipActive: {
-    backgroundColor: palette.white,
-  },
-  leverageChipText: {
-    fontFamily: Fonts.displayBold,
-    fontSize: 14,
-    color: palette.white,
-  },
-  leverageChipTextActive: {
-    color: '#0D0D0E',
   },
 });

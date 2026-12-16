@@ -51,10 +51,16 @@ interface FundingEnvelope {
 }
 
 interface RawCandleRowDto {
+  time?: number;
+  timestamp?: number;
   open?: number | string;
   high?: number | string;
   low?: number | string;
   close?: number | string;
+  markOpen?: number | string;
+  markHigh?: number | string;
+  markLow?: number | string;
+  markClose?: number | string;
   o?: number | string;
   h?: number | string;
   l?: number | string;
@@ -63,7 +69,7 @@ interface RawCandleRowDto {
 
 interface CandlesEnvelope {
   success?: boolean;
-  data?: RawCandleRowDto[] | { candles?: RawCandleRowDto[] };
+  data?: RawCandleRowDto[] | { bars?: RawCandleRowDto[]; candles?: RawCandleRowDto[] };
 }
 
 const MARKETS_CACHE_TTL_MS = 120_000;
@@ -257,15 +263,22 @@ export async function fetchPerpMarketDetail(
 
   const rawCandleList = Array.isArray(candlesRes.data)
     ? candlesRes.data
-    : (candlesRes.data?.candles ?? []);
+    : (candlesRes.data?.bars ?? candlesRes.data?.candles ?? []);
+
+  const sortedRawCandles = rawCandleList.slice().sort((left, right) => {
+    const leftTs = Number(left.time ?? left.timestamp ?? 0);
+    const rightTs = Number(right.time ?? right.timestamp ?? 0);
+
+    return leftTs - rightTs;
+  });
 
   const candles: CandleData[] = [];
 
-  for (const row of rawCandleList) {
-    const open = Number(row.open ?? row.o);
-    const high = Number(row.high ?? row.h);
-    const low = Number(row.low ?? row.l);
-    const close = Number(row.close ?? row.c);
+  for (const row of sortedRawCandles) {
+    const open = Number(row.open ?? row.markOpen ?? row.o);
+    const high = Number(row.high ?? row.markHigh ?? row.h);
+    const low = Number(row.low ?? row.markLow ?? row.l);
+    const close = Number(row.close ?? row.markClose ?? row.c);
 
     if (
       Number.isFinite(open) &&

@@ -6,16 +6,19 @@ import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { useTranslation } from '@/shared/hooks/useTranslation';
-import type { TokenStats } from '../domain/tokenTypes';
+import type { TimeframeOption, TokenStats } from '../domain/tokenTypes';
 
 type TokenStatsGridCardProps = {
   stats: TokenStats;
+  timeframe: TimeframeOption;
 };
 
 export const TokenStatsGridCard = memo(function TokenStatsGridCard({
   stats,
+  timeframe,
 }: TokenStatsGridCardProps) {
   const { t } = useTranslation();
+  const isNegativeVolume = !stats.volumeChangePositive || stats.volume24hChange.trim().startsWith('-');
 
   return (
     <AppSquircle
@@ -67,12 +70,18 @@ export const TokenStatsGridCard = memo(function TokenStatsGridCard({
           </View>
         </View>
 
-        {/* Row 5: 24H volume & change */}
+        {/* Row 5: Timeframe volume & change */}
         <View style={[styles.row, styles.lastRow]}>
           <View style={styles.fullCell}>
             <AppText style={styles.cellText}>
-              24H: {stats.volume24h}{' '}
-              <AppText style={styles.volumeChangeText}>
+              {timeframe}: {stats.volume24h}{' '}
+              <AppText
+                style={
+                  isNegativeVolume
+                    ? styles.volumeChangeNegativeText
+                    : styles.volumeChangePositiveText
+                }
+              >
                 {stats.volume24hChange}
               </AppText>
             </AppText>
@@ -119,7 +128,10 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: palette.white,
   },
-  volumeChangeText: {
+  volumeChangePositiveText: {
     color: '#27C840',
+  },
+  volumeChangeNegativeText: {
+    color: '#FF4B4B',
   },
 });

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +9,9 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { resolveUserAvatarUri } from '@/services/profile/defaultAvatars';
+import { useWalletProfile } from '@/services/profile/useWalletProfile';
+import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
 import {
   WIDGET_SOURCE_OPTIONS,
   WIDGET_THEME_OPTIONS,
@@ -89,6 +93,8 @@ function getWidgetThemeLabel(theme: WidgetThemePreference): string {
 export const ProfileScreen = memo(function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
+  const walletProfile = useWalletProfile();
+  const activeAddress = useActiveWalletAddress();
   const [activePicker, setActivePicker] = useState<PickerKind>(null);
   const [secretModalMode, setSecretModalMode] = useState<WalletSecretViewMode | null>(null);
 
@@ -536,11 +542,54 @@ export const ProfileScreen = memo(function ProfileScreen() {
     ],
   );
 
+  const avatarUri = useMemo(
+    () => resolveUserAvatarUri(walletProfile?.avatarUrl, activeAddress),
+    [activeAddress, walletProfile?.avatarUrl],
+  );
+
+  const displayHandle = useMemo(() => {
+    const rawName = savedUsername || walletProfile?.username || settings.username;
+
+    if (rawName.length > 0) {
+      return `@${rawName}`;
+    }
+
+    return activeAddress ? `${activeAddress.slice(0, 4)}…${activeAddress.slice(-4)}` : 'Otaku Wallet';
+  }, [activeAddress, savedUsername, settings.username, walletProfile?.username]);
+
+  const shortWalletAddress = useMemo(
+    () => (activeAddress ? `${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}` : ''),
+    [activeAddress],
+  );
+
   return (
     <AppScreen
       edges={[]}
       style={[styles.screen, { paddingTop: insets.top + 14 }]}
     >
+      <View style={styles.identityBannerWrap}>
+        <AppSquircle
+          borderRadius={22}
+          borderSmoothing={1}
+          backgroundColor="#202020"
+          borderWidth={1}
+          borderColor="rgba(255, 255, 255, 0.06)"
+          style={styles.identityBanner}
+        >
+          <Image source={{ uri: avatarUri }} style={styles.identityAvatar} contentFit="cover" />
+          <View style={styles.identityMeta}>
+            <AppText style={styles.identityHandle} numberOfLines={1}>
+              {displayHandle}
+            </AppText>
+            {shortWalletAddress.length > 0 ? (
+              <AppText style={styles.identityAddress} numberOfLines={1}>
+                {shortWalletAddress}
+              </AppText>
+            ) : null}
+          </View>
+        </AppSquircle>
+      </View>
+
       <ProfileTabs activeTab={activeTab} onSelectTab={setActiveTab} />
 
       <ScrollView
@@ -577,6 +626,37 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: '#1A1A1A',
+  },
+  identityBannerWrap: {
+    paddingHorizontal: 20,
+    marginBottom: 14,
+  },
+  identityBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  identityAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  identityMeta: {
+    flex: 1,
+    gap: 2,
+  },
+  identityHandle: {
+    fontFamily: Fonts.displayMedium,
+    fontSize: 16,
+    color: palette.white,
+  },
+  identityAddress: {
+    fontFamily: Fonts.regular,
+    fontSize: 12.5,
+    color: 'rgba(255, 255, 255, 0.5)',
   },
   scrollView: {
     flex: 1,

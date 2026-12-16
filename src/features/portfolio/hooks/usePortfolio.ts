@@ -1,6 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ImageSourcePropType } from 'react-native';
 
 import type {
   CollectibleItem,
@@ -11,17 +10,19 @@ import type {
   PromoBannerItem,
   TokenItem,
 } from '@/features/portfolio/domain/portfolioTypes';
+import { sessionStore } from '@/services/auth/sessionStore';
 import { fetchPerpPositions, type PerpPositionDto } from '@/services/perps/perpsApi';
 import { fetchBalanceHistory } from '@/services/portfolio/balanceHistoryApi';
 import { fetchPortfolio, type UnifiedPortfolio } from '@/services/portfolio/portfolioApi';
 import { fetchPredictPositions, type PredictPosition } from '@/services/prediction/predictionApi';
+import { resolveUserAvatarUri } from '@/services/profile/defaultAvatars';
+import { profileRepository as walletProfileRepository } from '@/services/profile/profileRepository';
 import { useWalletProfile } from '@/services/profile/useWalletProfile';
+import { fetchUserProfile } from '@/services/profile/userProfileApi';
 import { walletRealtimeClient } from '@/services/realtime/walletRealtimeClient';
 import { normalizeTokenDisplayName } from '@/shared/tokens/displayName';
 import { useCurrency } from '@/shared/hooks/useCurrency';
 import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
-
-const DEFAULT_AVATAR: ImageSourcePropType = require('@/assets/home-screen/donkey_avatar.png');
 
 function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
@@ -104,6 +105,45 @@ export function usePortfolio(): UsePortfolioResult {
     void load();
   }, [load]);
 
+  // Ensure signup/login default avatar & backend username hydrate across Header, TabBar, and Profile.
+  useEffect(() => {
+    if (activeAddress === null || activeAddress.length === 0) {
+      return undefined;
+    }
+
+    if (profile !== null && profile.avatarUrl !== null && profile.avatarUrl.length > 0) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    void sessionStore.ensureLoaded().then(async () => {
+      if (cancelled || sessionStore.getAccessToken() === null) {
+        return;
+      }
+
+      try {
+        const remote = await fetchUserProfile();
+
+        if (cancelled) {
+          return;
+        }
+
+        walletProfileRepository.set({
+          username: remote.username,
+          displayName: remote.displayName ?? null,
+          avatarUrl: resolveUserAvatarUri(remote.avatarUrl, activeAddress),
+        });
+      } catch (cause: unknown) {
+        console.warn('[usePortfolio] Failed to hydrate profile avatar:', cause);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAddress, profile]);
+
   // Push-based invalidation: any confirmed wallet activity refetches fresh data.
   useEffect(() => {
     const unsubscribe = walletRealtimeClient.subscribe((event) => {
@@ -176,16 +216,21 @@ export function usePortfolio(): UsePortfolioResult {
     [rawPositions],
   );
 
+  const avatarUri = useMemo(
+    () => resolveUserAvatarUri(profile?.avatarUrl, activeAddress),
+    [activeAddress, profile?.avatarUrl],
+  );
+
   const summary = useMemo<PortfolioSummary>(() => {
     return {
       totalBalanceUsd: portfolio?.totalBalance ?? 0,
       changePercent: portfolio?.totalChange.percentage ?? 0,
       username: profile !== null ? `@${profile.username}` : activeAddress ? shortAddress(activeAddress) : '',
       walletAddress: activeAddress ?? '',
-      avatarSource: profile?.avatarUrl !== null && profile?.avatarUrl !== undefined ? { uri: profile.avatarUrl } : DEFAULT_AVATAR,
+      avatarSource: { uri: avatarUri },
       balanceHistory: balanceHistory.length > 0 ? balanceHistory : undefined,
     };
-  }, [portfolio, activeAddress, balanceHistory, profile]);
+  }, [portfolio, activeAddress, balanceHistory, profile, avatarUri]);
 
   const dismissPromoBanner = useCallback(() => {
     // Promo banners are not currently provided by the API.

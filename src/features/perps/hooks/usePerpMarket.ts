@@ -7,6 +7,7 @@ import {
   normalizePerpSymbol,
 } from '@/services/perps/perpsApi';
 import { fetchPortfolio } from '@/services/portfolio/portfolioApi';
+import { generateCandles } from '@/features/token-details/domain/candleHelpers';
 import type { CandleData, ChartMode } from '@/features/token-details/domain/tokenTypes';
 import type {
   PerpMarketDetail,
@@ -162,7 +163,11 @@ export function usePerpMarket(rawSymbol: string) {
   const liveCandles = useMemo<CandleData[]>(() => {
     const base = market?.candles ?? [];
 
-    if (base.length === 0 || liveMarkPrice === null || liveMarkPrice <= 0) {
+    if (base.length === 0) {
+      return livePrices.length >= 2 ? generateCandles(livePrices, 24) : [];
+    }
+
+    if (liveMarkPrice === null || liveMarkPrice <= 0) {
       return base;
     }
 
@@ -176,7 +181,7 @@ export function usePerpMarket(rawSymbol: string) {
     };
 
     return [...base.slice(0, -1), updatedLast];
-  }, [market?.candles, liveMarkPrice]);
+  }, [market?.candles, liveMarkPrice, livePrices]);
 
   const initialPrice = livePrices[0] ?? currentPrice;
 

@@ -1,14 +1,17 @@
 import { TabList, TabSlot, TabTrigger, Tabs } from 'expo-router/ui';
+import { useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { AppTabBar, AppTabButton } from '@/design/components/AppTabBar';
+import { resolveUserAvatarUri } from '@/services/profile/defaultAvatars';
+import { useWalletProfile } from '@/services/profile/useWalletProfile';
+import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
 import { useTranslation } from '@/shared/hooks/useTranslation';
 
 const ICONS = {
   home: require('@/assets/nav-bar/home.png'),
   sparkles: require('@/assets/nav-bar/sparkles.png'),
   discover: require('@/assets/nav-bar/discover.png'),
-  avatar: require('@/assets/nav-bar/avatar.png'),
 };
 
 export const unstable_settings = {
@@ -17,6 +20,15 @@ export const unstable_settings = {
 
 export default function TabsLayout() {
   const { t } = useTranslation();
+  const profile = useWalletProfile();
+  const activeAddress = useActiveWalletAddress();
+
+  const avatarUri = useMemo(
+    () => resolveUserAvatarUri(profile?.avatarUrl, activeAddress),
+    [activeAddress, profile?.avatarUrl],
+  );
+
+  const avatarSource = useMemo(() => ({ uri: avatarUri }), [avatarUri]);
 
   return (
     <Tabs style={styles.tabs} options={{ initialRouteName: 'portfolio' }}>
@@ -34,7 +46,7 @@ export default function TabsLayout() {
             <AppTabButton label={t('tabs.discover')} source={ICONS.discover} />
           </TabTrigger>
           <TabTrigger name="profile" href="/profile" asChild>
-            <AppTabButton label={t('tabs.profile')} source={ICONS.avatar} avatar />
+            <AppTabButton label={t('tabs.profile')} source={avatarSource} avatar />
           </TabTrigger>
         </AppTabBar>
       </TabList>

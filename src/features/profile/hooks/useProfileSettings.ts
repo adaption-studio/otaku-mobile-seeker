@@ -3,6 +3,7 @@ import { Vibration } from 'react-native';
 
 import { ApiError } from '@/services/api/apiError';
 import { sessionStore } from '@/services/auth/sessionStore';
+import { resolveUserAvatarUri } from '@/services/profile/defaultAvatars';
 import { profileRepository as walletProfileRepository } from '@/services/profile/profileRepository';
 import {
   checkUsernameAvailability,
@@ -81,7 +82,7 @@ export function useProfileSettings() {
         walletProfileRepository.set({
           username: normalized,
           displayName: remote.displayName ?? null,
-          avatarUrl: remote.avatarUrl ?? null,
+          avatarUrl: resolveUserAvatarUri(remote.avatarUrl, remote.publicKey),
         });
       } catch (cause) {
         console.warn('[useProfileSettings] Failed to hydrate profile from backend:', cause);
@@ -193,7 +194,7 @@ export function useProfileSettings() {
       walletProfileRepository.set({
         username: persisted,
         displayName: updated.displayName ?? null,
-        avatarUrl: updated.avatarUrl ?? null,
+        avatarUrl: resolveUserAvatarUri(updated.avatarUrl, updated.publicKey),
       });
       setUsernameStatus('saved');
       setUsernameFeedback('Username saved');

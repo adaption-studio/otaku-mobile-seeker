@@ -4,6 +4,7 @@ import { sessionStore, type SessionTokens } from '@/services/auth/sessionStore';
 import { ApiError, isTransientApiError } from '@/services/api/apiError';
 import { Endpoints } from '@/services/api/endpoints';
 import { requestQueue } from '@/services/queue/requestQueue';
+import { resolveUserAvatarUri } from '@/services/profile/defaultAvatars';
 import { profileRepository } from '@/services/profile/profileRepository';
 import { seekerConnectService } from '@/services/seeker';
 import { getPrimaryPublicKey, signAuthChallenge } from '@/services/wallet/signingService';
@@ -61,7 +62,15 @@ export const authRepository = {
       profileRepository.set({
         username: result.profile.username,
         displayName: result.profile.displayName,
-        avatarUrl: result.profile.avatarUrl,
+        avatarUrl: resolveUserAvatarUri(result.profile.avatarUrl, proof.address),
+      });
+    } else {
+      const existing = profileRepository.get();
+
+      profileRepository.set({
+        username: existing?.username ?? proof.address.slice(0, 6),
+        displayName: existing?.displayName ?? null,
+        avatarUrl: resolveUserAvatarUri(existing?.avatarUrl, proof.address),
       });
     }
 
@@ -113,7 +122,15 @@ export const authRepository = {
       profileRepository.set({
         username: result.profile.username,
         displayName: result.profile.displayName,
-        avatarUrl: result.profile.avatarUrl,
+        avatarUrl: resolveUserAvatarUri(result.profile.avatarUrl, publicKey),
+      });
+    } else {
+      const existing = profileRepository.get();
+
+      profileRepository.set({
+        username: existing?.username ?? publicKey.slice(0, 6),
+        displayName: existing?.displayName ?? null,
+        avatarUrl: resolveUserAvatarUri(existing?.avatarUrl, publicKey),
       });
     }
 
