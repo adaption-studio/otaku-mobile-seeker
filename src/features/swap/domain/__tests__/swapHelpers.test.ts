@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  baseUnitsToHumanAmount,
   calculateSwapOutput,
   formatDollarAmount,
   formatSwapAmount,
+  humanAmountToBaseUnits,
   sanitizeDecimalInput,
 } from '../swapHelpers';
 
@@ -46,5 +48,24 @@ describe('swapHelpers', () => {
     expect(formatDollarAmount(0)).toBe('$0.00');
     expect(formatDollarAmount(15.5)).toBe('$15.50');
     expect(formatDollarAmount(0.004)).toBe('$0.0040');
+  });
+
+  it('converts human token amounts into exact base-unit integer strings without float drift', () => {
+    expect(humanAmountToBaseUnits('0.5', 9)).toBe('500000000');
+    expect(humanAmountToBaseUnits('1', 6)).toBe('1000000');
+    expect(humanAmountToBaseUnits('0.000001', 6)).toBe('1');
+    expect(humanAmountToBaseUnits('0.1', 9)).toBe('100000000');
+    expect(humanAmountToBaseUnits('1.15', 6)).toBe('1150000');
+    expect(humanAmountToBaseUnits('0', 9)).toBeNull();
+    expect(humanAmountToBaseUnits('0.00', 6)).toBeNull();
+    expect(humanAmountToBaseUnits('', 9)).toBeNull();
+  });
+
+  it('converts Jupiter base-unit outAmount back into human decimal token counts', () => {
+    expect(baseUnitsToHumanAmount('185400000', 6)).toBeCloseTo(185.4, 6);
+    expect(baseUnitsToHumanAmount('1000000000', 9)).toBe(1);
+    expect(baseUnitsToHumanAmount(50000000, 9)).toBe(0.05);
+    expect(baseUnitsToHumanAmount('0', 6)).toBe(0);
+    expect(baseUnitsToHumanAmount('invalid', 6)).toBe(0);
   });
 });

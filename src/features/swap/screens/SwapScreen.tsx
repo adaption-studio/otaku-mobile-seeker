@@ -41,7 +41,9 @@ export const SwapScreen = memo(function SwapScreen({
     inputDollarAmount,
     outputDollarAmount,
     switchTokens,
+    isQuoting,
     isSwapping,
+    hasInsufficientBalance,
     executeSwap,
     pickerTarget,
     openPicker,
@@ -97,6 +99,7 @@ export const SwapScreen = memo(function SwapScreen({
               dollarAmount={outputDollarAmount}
               onPressTokenSelect={() => openPicker('output')}
               isEditable={false}
+              isQuoting={isQuoting}
               showFeeInfo={true}
               feeText={t('swapUi.fees')}
             />
@@ -107,17 +110,21 @@ export const SwapScreen = memo(function SwapScreen({
             accessibilityRole="button"
             accessibilityLabel="Make swap"
             onPress={executeSwap}
-            disabled={isSwapping}
+            disabled={isSwapping || hasInsufficientBalance}
             style={({ pressed }) => [
               styles.swapButton,
-              isSwapping && styles.swapButtonDisabled,
+              (isSwapping || hasInsufficientBalance) && styles.swapButtonDisabled,
               pressed && styles.pressed,
             ]}
           >
             {isSwapping ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <AppText style={styles.swapButtonText}>{t('swapUi.makeSwap')}</AppText>
+              <AppText style={styles.swapButtonText}>
+                {hasInsufficientBalance
+                  ? `Insufficient ${inputToken.ticker} balance`
+                  : t('swapUi.makeSwap')}
+              </AppText>
             )}
           </Pressable>
         </ScrollView>

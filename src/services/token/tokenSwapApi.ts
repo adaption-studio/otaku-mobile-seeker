@@ -33,7 +33,8 @@ export interface SwapQuote {
 export interface QuoteRequest {
   inputMint: string;
   outputMint: string;
-  amount: number;
+  /** Positive integer amount in token base units (lamports / atoms). */
+  amount: string;
   slippageBps?: number;
 }
 
@@ -58,9 +59,9 @@ interface SubmitEnvelope {
   signature?: string;
 }
 
-/** Requests a Jupiter swap quote (backend converts human amounts to base units). */
+/** Requests a Jupiter swap quote using exact token base units. */
 export async function getSwapQuote(request: QuoteRequest): Promise<SwapQuote> {
-  const envelope = await apiClient.request<QuoteEnvelope, { inputMint: string; outputMint: string; amount: number; slippageBps: number }>({
+  const envelope = await apiClient.request<QuoteEnvelope, { inputMint: string; outputMint: string; amount: string; slippageBps: number }>({
     method: 'POST',
     path: Endpoints.token.quote,
     body: { inputMint: request.inputMint, outputMint: request.outputMint, amount: request.amount, slippageBps: request.slippageBps ?? 50 },

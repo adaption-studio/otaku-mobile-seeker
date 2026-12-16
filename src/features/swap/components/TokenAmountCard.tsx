@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   StyleSheet,
   TextInput,
@@ -18,6 +19,29 @@ const INFO_ICON = require('@/assets/swap-send-screen/info_icon.svg');
 
 const CHEVRON_ICON = require('@/assets/swap-send-screen/chevron.svg');
 
+interface AmountTypographyMetrics {
+  readonly fontSize: number;
+  readonly lineHeight: number;
+}
+
+function resolveAmountTypography(displayValue: string): AmountTypographyMetrics {
+  const len = displayValue.length;
+
+  if (len <= 7) {
+    return { fontSize: 42, lineHeight: 50 };
+  }
+
+  if (len <= 10) {
+    return { fontSize: 34, lineHeight: 42 };
+  }
+
+  if (len <= 14) {
+    return { fontSize: 26, lineHeight: 34 };
+  }
+
+  return { fontSize: 22, lineHeight: 30 };
+}
+
 interface TokenAmountCardProps {
   token: SwapToken;
   amount: string;
@@ -26,6 +50,7 @@ interface TokenAmountCardProps {
   onPressTokenSelect?: () => void;
   onPressDollarToggle?: () => void;
   isEditable?: boolean;
+  isQuoting?: boolean;
   showFeeInfo?: boolean;
   feeText?: string;
 }
@@ -38,10 +63,17 @@ export const TokenAmountCard = memo(function TokenAmountCard({
   onPressTokenSelect,
   onPressDollarToggle,
   isEditable = true,
+  isQuoting = false,
   showFeeInfo = false,
   feeText = 'fees 0.1%',
 }: TokenAmountCardProps) {
   const maxDecimals = token.decimals ?? 9;
+  const displayAmount = amount.length > 0 ? amount : '0';
+
+  const metrics = useMemo(
+    () => resolveAmountTypography(displayAmount),
+    [displayAmount],
+  );
 
   const handleChangeText = useCallback(
     (text: string) => {
@@ -65,12 +97,41 @@ export const TokenAmountCard = memo(function TokenAmountCard({
               autoCapitalize="none"
               spellCheck={false}
               maxLength={22}
+              numberOfLines={1}
+              allowFontScaling={false}
               placeholder="0"
               placeholderTextColor="rgba(255, 255, 255, 0.3)"
-              style={styles.amountInput}
+              style={[
+                styles.amountInput,
+                {
+                  fontSize: metrics.fontSize,
+                  lineHeight: metrics.lineHeight,
+                  minHeight: metrics.lineHeight + 4,
+                },
+              ]}
             />
           ) : (
-            <AppText style={styles.amountText}>{amount || '0'}</AppText>
+            <View style={styles.readOnlyRow}>
+              <AppText
+                allowFontScaling={false}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.65}
+                style={[
+                  styles.amountText,
+                  isQuoting && styles.amountQuoting,
+                  {
+                    fontSize: metrics.fontSize,
+                    lineHeight: metrics.lineHeight,
+                  },
+                ]}
+              >
+                {displayAmount}
+              </AppText>
+              {isQuoting ? (
+                <ActivityIndicator size="small" color="rgba(255, 255, 255, 0.55)" />
+              ) : null}
+            </View>
           )}
         </View>
 
@@ -122,39 +183,53 @@ export const TokenAmountCard = memo(function TokenAmountCard({
 const styles = StyleSheet.create({
   card: {
     width: '100%',
-    height: 137,
+    minHeight: 142,
     backgroundColor: '#202020',
     borderRadius: 30,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.06)',
-    padding: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
     justifyContent: 'space-between',
+    gap: 10,
   },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    minHeight: 56,
+    gap: 10,
+    minHeight: 58,
   },
   amountContainer: {
     flex: 1,
+    minWidth: 0,
     justifyContent: 'center',
     paddingLeft: 4,
+    paddingRight: 4,
+  },
+  readOnlyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   amountInput: {
     color: '#FFFFFF',
     fontFamily: Fonts.displayRegular,
-    fontSize: 48,
     paddingVertical: 0,
     paddingHorizontal: 0,
     includeFontPadding: false,
     textAlignVertical: 'center',
+    fontVariant: ['tabular-nums'],
   },
   amountText: {
+    flexShrink: 1,
     color: '#FFFFFF',
     fontFamily: Fonts.displayRegular,
-    fontSize: 48,
     includeFontPadding: false,
+    fontVariant: ['tabular-nums'],
+  },
+  amountQuoting: {
+    opacity: 0.55,
   },
   tokenPill: {
     height: 48,
@@ -164,6 +239,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 0,
   },
   tokenIcon: {
     width: 24,
