@@ -1,3 +1,6 @@
+import { ed25519 } from '@noble/curves/ed25519.js';
+import bs58 from 'bs58';
+
 import { dappPermissionsService } from '@/services/dapp/dappPermissionsService';
 import { mwaAuthStorage } from '@/services/mwa/mwaAuthStorage';
 import { nativeMwaBridge } from '@/services/mwa/nativeMwaBridge';
@@ -5,7 +8,12 @@ import { seekerConnectService } from '@/services/seeker';
 import { nativeVaultSecurity } from '@/services/security/nativeVaultSecurity';
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
-import { deriveSolanaAddressFromKeyring } from '@/services/wallet/solanaKeyDerivation';
+import {
+  DEFAULT_SOLANA_DERIVATION_PATH,
+  deriveSlip10KeypairFromMnemonic,
+  deriveSolanaAddressFromKeyring,
+  parsePrivateKeyBytes,
+} from '@/services/wallet/solanaKeyDerivation';
 import { walletAccountService } from '@/services/wallet/walletAccountService';
 import { clearAllOriginProvenance } from '@/services/walletconnect/originProvenance';
 import { wcSecureStorage } from '@/services/walletconnect/wcSecureStorage';
@@ -40,6 +48,66 @@ function scrubVaultInPlace(vault: DecryptedVault | null): void {
   }
 
   vault.keyrings.length = 0;
+}
+
+function findMatchingKeyring(vault: DecryptedVault, targetAddress: string | null): KeyringData | null {
+  if (targetAddress) {
+    for (const keyring of vault.keyrings) {
+      try {
+        if (deriveSolanaAddressFromKeyring(keyring) === targetAddress) {
+          return keyring;
+        }
+      } catch {
+        // Skip malformed keyring entry while searching.
+      }
+    }
+  }
+
+  return vault.keyrings[0] ?? null;
+}
+
+function encodeKeyringPrivateKeyBase58(keyring: KeyringData): string | null {
+  let seed32: Uint8Array | null = null;
+  let publicKey: Uint8Array | null = null;
+
+  if (keyring.type === 'HD Key Tree') {
+    const mnemonic = keyring.data.mnemonic?.trim();
+
+    if (!mnemonic) {
+      return null;
+    }
+
+    const derived = deriveSlip10KeypairFromMnemonic(
+      mnemonic,
+      keyring.data.hdPath || DEFAULT_SOLANA_DERIVATION_PATH,
+    );
+
+    seed32 = derived.privateKey;
+    publicKey = derived.publicKey;
+  } else if (keyring.type === 'Simple Key Pair') {
+    const rawKey = keyring.data.privateKeys?.[0];
+
+    if (!rawKey) {
+      return null;
+    }
+
+    seed32 = parsePrivateKeyBytes(rawKey);
+    publicKey = ed25519.getPublicKey(seed32);
+  } else {
+    return null;
+  }
+
+  const secretKey64 = new Uint8Array(64);
+
+  try {
+    secretKey64.set(seed32, 0);
+    secretKey64.set(publicKey, 32);
+
+    return bs58.encode(secretKey64);
+  } finally {
+    seed32.fill(0);
+    secretKey64.fill(0);
+  }
 }
 
 function shouldStoreBiometricSecret(explicitFlag?: boolean): boolean {
@@ -279,6 +347,75 @@ class VaultService {
         console.error('[VaultService] getMnemonic decryption failed:', err);
 
         return null;
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Returns true if the unlocked vault contains an HD mnemonic backup phrase.
+   */
+  hasMnemonicBackup(): boolean {
+    if (!this.decryptedVault) {
+      return false;
+    }
+
+    return this.decryptedVault.keyrings.some(
+      (k) => k.type === 'HD Key Tree' && Boolean(k.data.mnemonic?.trim()),
+    );
+  }
+
+  /**
+   * Exports the active wallet's 64-byte Solana secret key encoded in Base58.
+   * Caller screens MUST hold a `ScreenSecurityService` lock (`FLAG_SECURE`) and clear
+   * any UI/clipboard state promptly.
+   */
+  async exportActivePrivateKeyBase58(pin?: string): Promise<string | null> {
+    const activeAddress = walletAccountService.getActiveAddress();
+
+    if (this.decryptedVault) {
+      const keyring = findMatchingKeyring(this.decryptedVault, activeAddress);
+
+      return keyring ? encodeKeyringPrivateKeyBase58(keyring) : null;
+    }
+
+    if (pin) {
+      await PinRateLimiter.assertNotLockedOut();
+      const payload = await VaultStorage.getVaultPayload();
+
+      if (!payload) {
+        return null;
+      }
+
+      let decrypted: DecryptedVault | null = null;
+
+      try {
+        decrypted = await VaultEncryptor.decrypt(pin, payload);
+        await PinRateLimiter.reset();
+        const keyring = findMatchingKeyring(decrypted, activeAddress);
+
+        return keyring ? encodeKeyringPrivateKeyBase58(keyring) : null;
+      } catch (err: unknown) {
+        if (err instanceof VaultLockoutError) {
+          throw err;
+        }
+
+        if (err instanceof VaultAuthenticationError) {
+          const outcome = await PinRateLimiter.recordFailedAttempt();
+
+          if (outcome.lockoutMs > 0) {
+            throw new VaultLockoutError(outcome.lockoutMs);
+          }
+
+          return null;
+        }
+
+        console.error('[VaultService] exportActivePrivateKeyBase58 decryption failed:', err);
+
+        return null;
+      } finally {
+        scrubVaultInPlace(decrypted);
       }
     }
 

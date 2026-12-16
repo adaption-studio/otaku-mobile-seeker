@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { BrandSplashOverlay } from '@/design/brand/BrandSplash';
 import { palette } from '@/design/foundations/colors';
@@ -106,7 +107,8 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <ThemeProvider value={DarkTheme}>
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
+        <ThemeProvider value={DarkTheme}>
         <NotificationProvider>
           <PreferencesProvider isAuthenticated={isAuthenticated} isOnboarded={isOnboarded}>
             <BrandSplashOverlay isReady={appReady} />
@@ -140,6 +142,7 @@ export default function RootLayout() {
           </PreferencesProvider>
         </NotificationProvider>
       </ThemeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

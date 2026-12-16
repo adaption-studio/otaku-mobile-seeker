@@ -11,12 +11,9 @@ import { Fonts } from '@/design/foundations/fonts';
 import { dappPermissionsService } from '@/services/dapp';
 import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
 import { dappRequestStore } from '@/shared/dapp/dappRequestStore';
-import { useSecureScreen } from '@/shared/hooks/useSecureScreen';
 import { useTranslation } from '@/shared/hooks/useTranslation';
 
 export const ConnectWalletModal = memo(function ConnectWalletModal() {
-  useSecureScreen();
-
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const activeAddress = useActiveWalletAddress();

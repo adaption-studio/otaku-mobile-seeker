@@ -1,7 +1,16 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Vibration } from 'react-native';
 
+import { ApiError } from '@/services/api/apiError';
+import { sessionStore } from '@/services/auth/sessionStore';
 import { profileRepository as walletProfileRepository } from '@/services/profile/profileRepository';
+import {
+  checkUsernameAvailability,
+  fetchUserProfile,
+  isValidUsername,
+  normalizeUsernameInput,
+  updateUserProfile,
+} from '@/services/profile/userProfileApi';
 import { widgetSyncService } from '@/services/widgets/widgetSyncService';
 import type { WidgetMarketSource, WidgetThemePreference } from '@/services/widgets/widgetTypes';
 import { usePreferencesContext } from '@/shared/providers/PreferencesProvider';
@@ -12,6 +21,16 @@ import type {
   ProfileSettings,
   ProfileTab,
 } from '../domain/profileTypes';
+
+export type UsernameStatus =
+  | 'idle'
+  | 'invalid'
+  | 'checking'
+  | 'available'
+  | 'taken'
+  | 'saving'
+  | 'saved'
+  | 'error';
 
 export function useProfileSettings() {
   const [activeTab, setActiveTab] = useState<ProfileTab>('general');
@@ -32,12 +51,170 @@ export function useProfileSettings() {
       : loaded;
   });
 
-  const setUsername = useCallback((val: string) => {
-    setSettings((prev) => ({ ...prev, username: val }));
-    profileRepository.setUsername(val);
-    // Keep the home header (which reads the wallet profile) in sync.
-    walletProfileRepository.setUsername(val);
+  const initialUsername = normalizeUsernameInput(settings.username);
+  const [savedUsername, setSavedUsername] = useState<string>(initialUsername);
+  const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>('idle');
+  const [usernameFeedback, setUsernameFeedback] = useState<string | null>(null);
+  const checkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const checkSeqRef = useRef(0);
+
+  useEffect(() => {
+    let mounted = true;
+
+    void sessionStore.ensureLoaded().then(async () => {
+      if (!mounted || sessionStore.getAccessToken() === null) {
+        return;
+      }
+
+      try {
+        const remote = await fetchUserProfile();
+
+        if (!mounted || remote.username.trim().length === 0) {
+          return;
+        }
+
+        const normalized = normalizeUsernameInput(remote.username);
+
+        setSavedUsername(normalized);
+        setSettings((prev) => ({ ...prev, username: normalized }));
+        profileRepository.setUsername(normalized);
+        walletProfileRepository.set({
+          username: normalized,
+          displayName: remote.displayName ?? null,
+          avatarUrl: remote.avatarUrl ?? null,
+        });
+      } catch (cause) {
+        console.warn('[useProfileSettings] Failed to hydrate profile from backend:', cause);
+      }
+    });
+
+    return () => {
+      mounted = false;
+
+      if (checkTimerRef.current !== null) {
+        clearTimeout(checkTimerRef.current);
+      }
+    };
   }, []);
+
+  const setUsername = useCallback(
+    (val: string) => {
+      const normalized = normalizeUsernameInput(val);
+
+      setSettings((prev) => ({ ...prev, username: normalized }));
+
+      if (checkTimerRef.current !== null) {
+        clearTimeout(checkTimerRef.current);
+        checkTimerRef.current = null;
+      }
+
+      checkSeqRef.current += 1;
+      const requestSeq = checkSeqRef.current;
+
+      if (normalized.length === 0 || normalized.toLowerCase() === savedUsername.toLowerCase()) {
+        setUsernameStatus('idle');
+        setUsernameFeedback(null);
+
+        return;
+      }
+
+      if (!isValidUsername(normalized)) {
+        setUsernameStatus('invalid');
+        setUsernameFeedback('Use 3–14 letters, numbers, or underscores.');
+
+        return;
+      }
+
+      setUsernameStatus('checking');
+      setUsernameFeedback('Checking availability…');
+
+      checkTimerRef.current = setTimeout(() => {
+        void checkUsernameAvailability(normalized)
+          .then((result) => {
+            if (checkSeqRef.current !== requestSeq) {
+              return;
+            }
+
+            if (result.available) {
+              setUsernameStatus('available');
+              setUsernameFeedback('Username is available');
+            } else {
+              setUsernameStatus('taken');
+              setUsernameFeedback('Username is already taken');
+            }
+          })
+          .catch((cause) => {
+            if (checkSeqRef.current !== requestSeq) {
+              return;
+            }
+
+            console.warn('[useProfileSettings] Username availability check failed:', cause);
+            setUsernameStatus('error');
+            setUsernameFeedback('Unable to check availability');
+          });
+      }, 380);
+    },
+    [savedUsername],
+  );
+
+  const saveUsername = useCallback(async () => {
+    const clean = normalizeUsernameInput(settings.username);
+
+    if (!isValidUsername(clean)) {
+      setUsernameStatus('invalid');
+      setUsernameFeedback('Use 3–14 letters, numbers, or underscores.');
+
+      return false;
+    }
+
+    if (clean === savedUsername) {
+      setUsernameStatus('idle');
+      setUsernameFeedback(null);
+
+      return true;
+    }
+
+    if (checkTimerRef.current !== null) {
+      clearTimeout(checkTimerRef.current);
+      checkTimerRef.current = null;
+    }
+
+    checkSeqRef.current += 1;
+    setUsernameStatus('saving');
+    setUsernameFeedback('Saving username…');
+
+    try {
+      const updated = await updateUserProfile({ username: clean });
+      const persisted = normalizeUsernameInput(updated.username);
+
+      setSavedUsername(persisted);
+      setSettings((prev) => ({ ...prev, username: persisted }));
+      profileRepository.setUsername(persisted);
+      walletProfileRepository.set({
+        username: persisted,
+        displayName: updated.displayName ?? null,
+        avatarUrl: updated.avatarUrl ?? null,
+      });
+      setUsernameStatus('saved');
+      setUsernameFeedback('Username saved');
+
+      return true;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) {
+        setUsernameStatus('taken');
+        setUsernameFeedback('Username is already taken');
+
+        return false;
+      }
+
+      setUsernameStatus('error');
+      setUsernameFeedback(
+        cause instanceof Error ? cause.message : 'Unable to save username right now.',
+      );
+
+      return false;
+    }
+  }, [savedUsername, settings.username]);
 
   const setLanguage = useCallback(
     (val: LanguageOption) => {
@@ -131,7 +308,11 @@ export function useProfileSettings() {
       language,
       currency,
     },
+    savedUsername,
+    usernameStatus,
+    usernameFeedback,
     setUsername,
+    saveUsername,
     setLanguage,
     setCurrency,
     setAutoRefresh,

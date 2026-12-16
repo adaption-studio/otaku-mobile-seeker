@@ -13,10 +13,11 @@ type ProfileTabsProps = {
   onSelectTab: (tab: ProfileTab) => void;
 };
 
-const TABS: Array<{ id: ProfileTab; labelKey: string }> = [
-  { id: 'general', labelKey: 'profileSettings.tabs.general' },
-  { id: 'notifications', labelKey: 'profileSettings.tabs.notifications' },
-  { id: 'display', labelKey: 'profileSettings.tabs.display' },
+const TABS: Array<{ id: ProfileTab; labelKey: string; fallbackLabel: string }> = [
+  { id: 'general', labelKey: 'profileSettings.tabs.general', fallbackLabel: 'General' },
+  { id: 'security', labelKey: 'profileSettings.tabs.security', fallbackLabel: 'Security' },
+  { id: 'notifications', labelKey: 'profileSettings.tabs.notifications', fallbackLabel: 'Notifications' },
+  { id: 'display', labelKey: 'profileSettings.tabs.display', fallbackLabel: 'Display' },
 ];
 
 export const ProfileTabs = memo(function ProfileTabs({
@@ -57,7 +58,11 @@ export const ProfileTabs = memo(function ProfileTabs({
                   isActive ? styles.activeTabText : styles.inactiveTabText,
                 ]}
               >
-                {t(tab.labelKey)}
+                {(() => {
+                  const label = t(tab.labelKey);
+
+                  return label === tab.labelKey ? tab.fallbackLabel : label;
+                })()}
               </AppText>
             </AppSquircle>
           </Pressable>

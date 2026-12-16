@@ -129,4 +129,10 @@ export const Endpoints = {
     /** Latest USD-to-fiat exchange rates (authenticated). */
     latest: '/api/v1/rates',
   },
+  user: {
+    /** Authenticated user profile GET / PATCH. */
+    profile: '/api/v1/user/profile',
+    /** Unique username availability check. */
+    checkUsername: '/api/v1/user/username/check',
+  },
 } as const;

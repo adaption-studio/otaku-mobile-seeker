@@ -8,13 +8,10 @@ import { AppScreen } from '@/design/components/AppScreen';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { Spacing } from '@/design/foundations/spacing';
-import { useSecureScreen } from '@/shared/hooks/useSecureScreen';
 import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
 import { usePinSetup } from '../hooks/usePinSetup';
 
 export function PinScreen() {
-  useSecureScreen(true);
-
   const copy = useOnboardingCopy();
   const { step, value, appendDigit, removeDigit, error, isWorking } = usePinSetup();
 

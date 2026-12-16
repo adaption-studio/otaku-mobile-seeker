@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
-import { ScreenSecurityService } from '@/services/security/screenSecurity';
 import type { DecodedTransactionSummary } from '@/services/tx-firewall/txFirewallTypes';
 import { walletAccountService } from '@/services/wallet/walletAccountService';
 
@@ -70,18 +69,6 @@ export const AssistantTxApprovalModal = memo(function AssistantTxApprovalModal({
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [showPinFallback, setShowPinFallback] = useState(false);
   const [pinInput, setPinInput] = useState('');
-
-  useEffect(() => {
-    if (!visible) {
-      return undefined;
-    }
-
-    const releaseSecureWindow = ScreenSecurityService.acquire();
-
-    return () => {
-      releaseSecureWindow();
-    };
-  }, [visible]);
 
   useEffect(() => {
     if (!visible || summary === null) {

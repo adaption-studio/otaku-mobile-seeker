@@ -1,20 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { setNativeVaultSecurityForTests } from '../nativeVaultSecurity';
-import {
-  ScreenSecurityService,
-  setScreenCapturePolicyReaderForTests,
-} from '../screenSecurity';
+import { ScreenSecurityService } from '../screenSecurity';
 
 describe('ScreenSecurityService', () => {
   const recordedStates: boolean[] = [];
 
-  let allowScreenCapture = true;
-
   beforeEach(() => {
     recordedStates.length = 0;
-    allowScreenCapture = true;
-    setScreenCapturePolicyReaderForTests(() => allowScreenCapture);
     setNativeVaultSecurityForTests({
       async derivePbkdf2Sha512Hex() {
         return '';
@@ -52,11 +45,17 @@ describe('ScreenSecurityService', () => {
   });
 
   afterEach(() => {
-    setScreenCapturePolicyReaderForTests(null);
     setNativeVaultSecurityForTests(null);
   });
 
-  it('maintains reference-counted FLAG_SECURE across overlapping sensitive screens', () => {
+  it('allows screenshots by default when no secret-key screen holds a lock', () => {
+    ScreenSecurityService.sync();
+
+    expect(ScreenSecurityService.isSecureRequired()).toBe(false);
+    expect(recordedStates).toEqual([false]);
+  });
+
+  it('maintains reference-counted FLAG_SECURE only while secret-key screens hold locks', () => {
     const releaseFirst = ScreenSecurityService.acquire();
     const releaseSecond = ScreenSecurityService.acquire();
 
@@ -72,16 +71,7 @@ describe('ScreenSecurityService', () => {
 
     releaseSecond();
     expect(ScreenSecurityService.getActiveLockCount()).toBe(0);
+    expect(ScreenSecurityService.isSecureRequired()).toBe(false);
     expect(recordedStates).toEqual([true, true, true, false]);
-  });
-
-  it('keeps FLAG_SECURE active globally when screen capture is disabled in settings', () => {
-    allowScreenCapture = false;
-    ScreenSecurityService.sync();
-
-    const release = ScreenSecurityService.acquire();
-    release();
-
-    expect(recordedStates).toEqual([true, true, true]);
   });
 });

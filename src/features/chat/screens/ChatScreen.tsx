@@ -1,11 +1,9 @@
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native';
 import { useRouter } from 'expo-router';
 import { memo, useCallback, useMemo, useRef } from 'react';
-import {
-  KeyboardAvoidingView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { KeyboardGestureArea } from 'react-native-keyboard-controller';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
@@ -20,6 +18,7 @@ import { ChatHeader } from '../components/ChatHeader';
 import { ChatInputBar } from '../components/ChatInputBar';
 import { ChatUserBubble } from '../components/ChatUserBubble';
 import type { AttachedToken, ChatMessage } from '../domain/chatTypes';
+import { useChatKeyboardAnimation } from '../hooks/useChatKeyboardAnimation';
 import { useChatSession } from '../hooks/useChatSession';
 
 interface ChatScreenProps {
@@ -38,6 +37,12 @@ export const ChatScreen = memo(function ChatScreen({
   const theme = useTheme();
   const { t } = useTranslation();
   const listRef = useRef<LegendListRef>(null);
+  const { height: keyboardHeight } = useChatKeyboardAnimation();
+  const minBottomInset = Math.max(insets.bottom, Spacing.three);
+
+  const keyboardSpacerStyle = useAnimatedStyle(() => ({
+    height: Math.max(Math.abs(keyboardHeight.value) + Spacing.two, minBottomInset),
+  }));
 
   const {
     messages,
@@ -125,12 +130,11 @@ export const ChatScreen = memo(function ChatScreen({
         onPressNewChat={handleNewChat}
       />
 
-      <KeyboardAvoidingView
+      <KeyboardGestureArea
+        interpolator="ios"
         style={styles.keyboardContainer}
-        behavior="padding"
-        keyboardVerticalOffset={0}
       >
-        {/* Messages List on bare background */}
+        {/* Messages List on bare background with interactive keyboard dismiss */}
         <LegendList
           ref={listRef}
           data={messages}
@@ -139,6 +143,8 @@ export const ChatScreen = memo(function ChatScreen({
           recycleItems={false}
           maintainScrollAtEnd
           maintainVisibleContentPosition
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
           style={styles.list}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -163,8 +169,8 @@ export const ChatScreen = memo(function ChatScreen({
           }
         />
 
-        {/* Input Container (Figma 457:640, 457:649, 457:678) */}
-        <View style={[styles.inputWrapper, { paddingBottom: Math.max(insets.bottom, Spacing.three) }]}>
+        {/* Input Container lifted smoothly via useChatKeyboardAnimation */}
+        <View style={styles.inputWrapper}>
           <ChatInputBar
             onSend={handleSend}
             attachedToken={attachedToken}
@@ -175,8 +181,9 @@ export const ChatScreen = memo(function ChatScreen({
             disabled={isGenerating || isLoadingHistory || Boolean(historyError)}
             onStop={isGenerating ? () => { void stopResponse(); } : undefined}
           />
+          <Animated.View style={keyboardSpacerStyle} />
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardGestureArea>
     </AppScreen>
   );
 });

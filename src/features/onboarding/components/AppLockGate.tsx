@@ -10,8 +10,9 @@ import { UnlockScreen } from '../screens/UnlockScreen';
 /**
  * Locks the app & scrubs the in-memory vault (`vaultService.lock()`) on launch
  * and immediately whenever `AppState` leaves `'active'`, while enforcing an
- * opaque privacy shield + `FLAG_SECURE` so sensitive wallet state never leaks
- * into Android Recents thumbnails.
+ * opaque privacy shield so sensitive wallet state never leaks into Android
+ * Recents thumbnails. `FLAG_SECURE` screenshot blocking is scoped exclusively
+ * to secret-key screens.
  */
 export function AppLockGate({
   children,
@@ -37,16 +38,10 @@ export function AppLockGate({
   }, []);
 
   useEffect(() => {
-    if (!locked && !isPrivacyShieldVisible) {
-      return undefined;
-    }
-
     if (locked) {
       vaultService.lock();
     }
-
-    return ScreenSecurityService.acquire();
-  }, [locked, isPrivacyShieldVisible]);
+  }, [locked]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {

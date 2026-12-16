@@ -1,6 +1,6 @@
 import type { WidgetMarketSource, WidgetThemePreference } from '@/services/widgets/widgetTypes';
 
-export type ProfileTab = 'general' | 'notifications' | 'display';
+export type ProfileTab = 'general' | 'security' | 'notifications' | 'display';
 
 export type CurrencyOption =
   | 'USD'

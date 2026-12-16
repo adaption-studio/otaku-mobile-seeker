@@ -8,7 +8,6 @@ import { AppScreen } from '@/design/components/AppScreen';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { Spacing } from '@/design/foundations/spacing';
-import { useSecureScreen } from '@/shared/hooks/useSecureScreen';
 import { LockResetDialog } from '../components/LockResetDialog';
 import { useAppReset } from '../hooks/useAppReset';
 import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
@@ -30,8 +29,6 @@ type UnlockScreenProps = {
 
 /** Full-screen app lock. The OS authenticates; the app stores no passcode. */
 export function UnlockScreen({ onUnlocked, displayName }: UnlockScreenProps) {
-  useSecureScreen(true);
-
   const copy = useOnboardingCopy();
 
   const { biometricAvailable, pin, appendDigit, removeDigit, unlock, error } =

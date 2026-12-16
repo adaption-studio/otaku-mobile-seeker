@@ -9,7 +9,6 @@ import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import type { DappRequestMethod } from '@/shared/dapp/dappRequestStore';
-import { useSecureScreen } from '@/shared/hooks/useSecureScreen';
 import { useTranslation } from '@/shared/hooks/useTranslation';
 
 import { useDappSignRequest } from '../hooks/useDappSignRequest';
@@ -44,8 +43,6 @@ function SiwsRow({ label, value }: { label: string; value?: string }) {
 }
 
 export const SignRequestModal = memo(function SignRequestModal() {
-  useSecureScreen();
-
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [showRawSiws, setShowRawSiws] = useState(false);

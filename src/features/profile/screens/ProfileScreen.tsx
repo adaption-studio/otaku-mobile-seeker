@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { memo, useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
@@ -22,6 +22,7 @@ import {
 import { ProfileSettingCard } from '../components/ProfileSettingCard';
 import { ProfileTabs } from '../components/ProfileTabs';
 import { ToggleSwitch } from '../components/ToggleSwitch';
+import { WalletSecretsModal, type WalletSecretViewMode } from '../components/WalletSecretsModal';
 import {
   CURRENCY_OPTIONS,
   type CurrencyOption,
@@ -89,12 +90,17 @@ export const ProfileScreen = memo(function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const [activePicker, setActivePicker] = useState<PickerKind>(null);
+  const [secretModalMode, setSecretModalMode] = useState<WalletSecretViewMode | null>(null);
 
   const {
     activeTab,
     setActiveTab,
     settings,
+    savedUsername,
+    usernameStatus,
+    usernameFeedback,
     setUsername,
+    saveUsername,
     setLanguage,
     setCurrency,
     setAutoRefresh,
@@ -164,6 +170,11 @@ export const ProfileScreen = memo(function ProfileScreen() {
     t,
   ]);
 
+  const canSaveUsername =
+    settings.username.length >= 3 &&
+    settings.username !== savedUsername &&
+    (usernameStatus === 'available' || usernameStatus === 'error' || usernameStatus === 'idle');
+
   const renderGeneralTab = useCallback(
     () => (
       <>
@@ -171,25 +182,78 @@ export const ProfileScreen = memo(function ProfileScreen() {
           title={t('profileSettings.username.title')}
           subtitle={t('profileSettings.username.subtitle')}
         >
-          <AppSquircle
-            borderRadius={12}
-            borderSmoothing={1}
-            backgroundColor="#282828"
-            borderWidth={1}
-            borderColor="rgba(255, 255, 255, 0.08)"
-            style={styles.usernameInputWrapper}
-          >
-            <TextInput
-              style={styles.usernameInput}
-              value={settings.username}
-              onChangeText={setUsername}
-              placeholder={t('profileSettings.username.placeholder')}
-              placeholderTextColor="rgba(255, 255, 255, 0.35)"
-              autoCapitalize="none"
-              autoCorrect={false}
-              selectionColor={palette.brandRed}
-            />
-          </AppSquircle>
+          <View style={styles.usernameColumn}>
+            <View style={styles.usernameActionRow}>
+              <AppSquircle
+                borderRadius={12}
+                borderSmoothing={1}
+                backgroundColor="#282828"
+                borderWidth={1}
+                borderColor={
+                  usernameStatus === 'taken' || usernameStatus === 'invalid'
+                    ? '#FF453A'
+                    : usernameStatus === 'available' || usernameStatus === 'saved'
+                      ? '#30D158'
+                      : 'rgba(255, 255, 255, 0.08)'
+                }
+                style={styles.usernameInputWrapper}
+              >
+                <TextInput
+                  style={styles.usernameInput}
+                  value={settings.username}
+                  onChangeText={setUsername}
+                  onSubmitEditing={() => {
+                    if (canSaveUsername) {
+                      void saveUsername();
+                    }
+                  }}
+                  placeholder={t('profileSettings.username.placeholder')}
+                  placeholderTextColor="rgba(255, 255, 255, 0.35)"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  maxLength={14}
+                  returnKeyType="done"
+                  selectionColor={palette.brandRed}
+                />
+              </AppSquircle>
+
+              {settings.username !== savedUsername || usernameStatus === 'saving' ? (
+                <Pressable
+                  accessibilityLabel="Save username"
+                  accessibilityRole="button"
+                  disabled={!canSaveUsername}
+                  onPress={() => {
+                    void saveUsername();
+                  }}
+                  style={[
+                    styles.saveUsernameBtn,
+                    !canSaveUsername && styles.saveUsernameBtnDisabled,
+                  ]}
+                >
+                  <AppText style={styles.saveUsernameText}>
+                    {usernameStatus === 'saving' ? '...' : 'Save'}
+                  </AppText>
+                </Pressable>
+              ) : null}
+            </View>
+
+            {usernameFeedback ? (
+              <AppText
+                numberOfLines={1}
+                style={[
+                  styles.usernameStatusText,
+                  (usernameStatus === 'taken' ||
+                    usernameStatus === 'invalid' ||
+                    usernameStatus === 'error') &&
+                    styles.usernameStatusError,
+                  (usernameStatus === 'available' || usernameStatus === 'saved') &&
+                    styles.usernameStatusOk,
+                ]}
+              >
+                {usernameFeedback}
+              </AppText>
+            ) : null}
+          </View>
         </ProfileSettingCard>
 
         <ProfileSettingCard
@@ -265,6 +329,9 @@ export const ProfileScreen = memo(function ProfileScreen() {
       </>
     ),
     [
+      canSaveUsername,
+      saveUsername,
+      savedUsername,
       setAutoRefresh,
       setHapticFeedback,
       setSoundEffects,
@@ -276,7 +343,61 @@ export const ProfileScreen = memo(function ProfileScreen() {
       settings.soundEffects,
       settings.username,
       t,
+      usernameFeedback,
+      usernameStatus,
     ],
+  );
+
+  const renderSecurityTab = useCallback(
+    () => (
+      <>
+        <ProfileSettingCard
+          title="Recovery Phrase"
+          subtitle="View your secret 12-word backup phrase"
+          onPress={() => setSecretModalMode('mnemonic')}
+        >
+          <View style={styles.selectorRow}>
+            <View style={styles.valuePill}>
+              <AppText style={styles.valueText} numberOfLines={1}>
+                View
+              </AppText>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color="rgba(255, 255, 255, 0.45)"
+            />
+          </View>
+        </ProfileSettingCard>
+
+        <ProfileSettingCard
+          title="Private Key"
+          subtitle="Export your Base58 Solana private key"
+          onPress={() => setSecretModalMode('privateKey')}
+        >
+          <View style={styles.selectorRow}>
+            <View style={styles.valuePill}>
+              <AppText style={styles.valueText} numberOfLines={1}>
+                Reveal
+              </AppText>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color="rgba(255, 255, 255, 0.45)"
+            />
+          </View>
+        </ProfileSettingCard>
+
+        <View style={styles.securityNoteBox}>
+          <Ionicons color="rgba(255, 255, 255, 0.5)" name="shield-checkmark-outline" size={16} />
+          <AppText style={styles.securityNoteText}>
+            Biometric or PIN verification is required before revealing keys. Screenshots are blocked only while viewing your recovery phrase or private key.
+          </AppText>
+        </View>
+      </>
+    ),
+    [],
   );
 
   const renderNotificationsTab = useCallback(
@@ -429,6 +550,7 @@ export const ProfileScreen = memo(function ProfileScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {activeTab === 'general' && renderGeneralTab()}
+        {activeTab === 'security' && renderSecurityTab()}
         {activeTab === 'notifications' && renderNotificationsTab()}
         {activeTab === 'display' && renderDisplayTab()}
       </ScrollView>
@@ -440,6 +562,12 @@ export const ProfileScreen = memo(function ProfileScreen() {
         selectedValue={pickerConfig.selectedValue}
         onSelect={handleSelectPickerValue}
         onClose={() => setActivePicker(null)}
+      />
+
+      <WalletSecretsModal
+        visible={secretModalMode !== null}
+        mode={secretModalMode}
+        onClose={() => setSecretModalMode(null)}
       />
     </AppScreen>
   );
@@ -457,11 +585,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 110,
   },
+  usernameColumn: {
+    alignItems: 'flex-end',
+    gap: 5,
+  },
+  usernameActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   usernameInputWrapper: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 7,
-    minWidth: 130,
-    maxWidth: 160,
+    minWidth: 112,
+    maxWidth: 138,
   },
   usernameInput: {
     fontFamily: Fonts.medium,
@@ -469,6 +606,47 @@ const styles = StyleSheet.create({
     color: palette.white,
     padding: 0,
     textAlign: 'center',
+  },
+  saveUsernameBtn: {
+    backgroundColor: palette.brandRed,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  saveUsernameBtnDisabled: {
+    opacity: 0.45,
+  },
+  saveUsernameText: {
+    fontFamily: Fonts.semibold,
+    fontSize: 12,
+    color: palette.white,
+  },
+  usernameStatusText: {
+    fontFamily: Fonts.regular,
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.55)',
+    textAlign: 'right',
+    maxWidth: 185,
+  },
+  usernameStatusError: {
+    color: '#FF6B6B',
+  },
+  usernameStatusOk: {
+    color: '#30D158',
+  },
+  securityNoteBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 6,
+    paddingTop: 8,
+  },
+  securityNoteText: {
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: 'rgba(255, 255, 255, 0.48)',
   },
   selectorRow: {
     flexDirection: 'row',
