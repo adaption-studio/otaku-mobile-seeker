@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { Env } from '@/config/environment';
+import { otakuCardSchema } from '@/features/chat/domain/structuredOutputSchema';
 import { Endpoints } from '@/services/api/endpoints';
 import { refreshSessionWithQueue } from '@/services/auth/sessionRefresh';
 import { sessionStore } from '@/services/auth/sessionStore';
@@ -60,6 +61,10 @@ const voiceQuoteSwapSchema = z.object({
 });
 
 export const voiceToolStructuredSchema = z.union([
+  z.object({
+    ok: z.literal(true),
+    card: otakuCardSchema,
+  }),
   z.object({
     ok: z.literal(true),
     category: z.string().optional(),

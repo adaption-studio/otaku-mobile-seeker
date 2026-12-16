@@ -31,6 +31,10 @@ function buildCardFromVoiceToolResult(
   toolName: string,
   structured: VoiceToolStructured,
 ): OtakuCard | undefined {
+  if ('card' in structured) {
+    return structured.card;
+  }
+
   if ('tokens' in structured && (toolName === 'getMarketData' || toolName === 'searchTokens')) {
     if (structured.tokens.length === 0) {
       return undefined;
@@ -99,22 +103,26 @@ function buildCardFromVoiceToolResult(
   }
 
   if ('topHoldings' in structured && toolName === 'analyzeWallet') {
-    const holdings = structured.topHoldings.slice(0, 5).map((h) => ({
-      symbol: h.symbol,
-      mintAddress: h.mint,
-      logoUrl: h.icon ?? null,
-      amount: String(h.amount),
-      valueUsd: h.valueUsd ?? h.value ?? 0,
-    }));
+    const palette = ['#27C840', '#3B82F6', '#F59E0B', '#A855F7', '#EC4899'];
+    const total = Math.max(0.0001, structured.totalBalance);
+
+    const allocations = structured.topHoldings.slice(0, 5).map((h, idx) => {
+      const valueUsd = h.valueUsd ?? h.value ?? 0;
+
+      return {
+        symbol: h.symbol,
+        mintAddress: h.mint,
+        percentage: Math.min(100, Math.max(0, (valueUsd / total) * 100)),
+        valueUsd,
+        color: palette[idx % palette.length] ?? '#3B82F6',
+      };
+    });
 
     return {
       type: 'portfolio_snapshot',
       totalValueUsd: structured.totalBalance,
-      change24hUsd: null,
       change24hPct: structured.totalChange24h ?? null,
-      tokenCount: structured.tokenCount ?? holdings.length,
-      nftCount: structured.collectibleCount ?? 0,
-      holdings,
+      allocations,
       topMovers: [],
     };
   }
@@ -181,6 +189,26 @@ function formatToolLabel(name: string): string {
       return 'Resolving .sol domain…';
     case 'getNftCollection':
       return 'Checking NFT floor price…';
+    case 'getTransactionDetails':
+      return 'Inspecting transaction receipt…';
+    case 'searchConversationHistory':
+      return 'Searching past chats…';
+    case 'getTokenPnl':
+      return 'Calculating wallet PnL…';
+    case 'searchTokensByDex':
+      return 'Scanning Solana DEX pools…';
+    case 'getLatestCryptoNews':
+      return 'Fetching latest crypto news…';
+    case 'getSolanaKolPosts':
+      return 'Fetching Solana KOL posts…';
+    case 'searchTwitter':
+      return 'Searching X posts…';
+    case 'previewTokenLaunch':
+      return 'Preparing token launch preview…';
+    case 'previewLimitOrder':
+      return 'Preparing limit order preview…';
+    case 'previewDcaSchedule':
+      return 'Preparing DCA schedule preview…';
     case 'analyzeAttachment':
       return 'Inspecting attachment…';
     case 'agentMemory':

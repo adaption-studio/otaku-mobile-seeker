@@ -79,6 +79,26 @@ function getToolProgressLabel(tools?: ToolCallItem[]): string {
       return 'Checking live prediction odds…';
     case 'getPerpMarkets':
       return 'Reading Phoenix perp markets…';
+    case 'getTransactionDetails':
+      return 'Inspecting transaction receipt…';
+    case 'searchConversationHistory':
+      return 'Searching past chats…';
+    case 'getTokenPnl':
+      return 'Calculating wallet PnL…';
+    case 'searchTokensByDex':
+      return 'Scanning Solana DEX pools…';
+    case 'getLatestCryptoNews':
+      return 'Fetching latest crypto news…';
+    case 'getSolanaKolPosts':
+      return 'Fetching Solana KOL posts…';
+    case 'searchTwitter':
+      return 'Searching X posts…';
+    case 'previewTokenLaunch':
+      return 'Preparing token launch preview…';
+    case 'previewLimitOrder':
+      return 'Preparing limit order preview…';
+    case 'previewDcaSchedule':
+      return 'Preparing DCA schedule preview…';
     case 'agentMemory':
       return 'Updating memory…';
     default:

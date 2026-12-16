@@ -227,6 +227,125 @@ export const perpMarketCardSchema = z.object({
   maxLeverage: z.number().nullable(),
 });
 
+export const transactionReceiptCardSchema = z.object({
+  type: z.literal('transaction_receipt'),
+  signature: z.string(),
+  status: z.enum(['confirmed', 'failed', 'pending']),
+  txType: z.string(),
+  description: z.string(),
+  protocol: z.string().nullable(),
+  feeSol: z.number().nullable(),
+  timestamp: z.number().nullable(),
+  inputSymbol: z.string().nullable(),
+  inputAmount: z.string().nullable(),
+  outputSymbol: z.string().nullable(),
+  outputAmount: z.string().nullable(),
+  solscanUrl: z.string().nullable(),
+});
+
+export const pnlPositionItemSchema = z.object({
+  symbol: z.string(),
+  mintAddress: z.string(),
+  logoUrl: z.string().nullable(),
+  pnlUsd: z.number(),
+  pnlPct: z.number().nullable(),
+  avgEntryUsd: z.number().nullable(),
+  currentPriceUsd: z.number().nullable(),
+  holdingValueUsd: z.number(),
+});
+
+export const pnlOverviewCardSchema = z.object({
+  type: z.literal('pnl_overview'),
+  walletAddress: z.string(),
+  timeframeLabel: z.string(),
+  totalRealizedPnlUsd: z.number(),
+  totalUnrealizedPnlUsd: z.number(),
+  totalPnlUsd: z.number(),
+  winRatePct: z.number().nullable(),
+  totalTrades: z.number(),
+  topPositions: z.array(pnlPositionItemSchema).max(10),
+});
+
+export const tokenLaunchCardSchema = z.object({
+  type: z.literal('token_launch'),
+  name: z.string(),
+  ticker: z.string(),
+  description: z.string(),
+  platform: z.enum(['pump', 'bags', 'bonk']),
+  imageUrl: z.string().nullable(),
+  initialBuySol: z.number().nullable(),
+  websiteUrl: z.string().nullable(),
+  twitterUrl: z.string().nullable(),
+  telegramUrl: z.string().nullable(),
+  status: z.enum(['preview', 'ready']),
+});
+
+export const socialFeedItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  author: z.string(),
+  source: z.string(),
+  url: z.string().nullable(),
+  publishedAt: z.string(),
+  imageUrl: z.string().nullable(),
+  sentiment: z.enum(['bullish', 'bearish', 'neutral']).nullable(),
+});
+
+export const socialFeedCardSchema = z.object({
+  type: z.literal('social_feed'),
+  title: z.string(),
+  sourceLabel: z.string(),
+  items: z.array(socialFeedItemSchema).max(8),
+});
+
+export const tweetCardSchema = z.object({
+  type: z.literal('tweet'),
+  id: z.string(),
+  authorName: z.string(),
+  authorHandle: z.string(),
+  authorAvatarUrl: z.string().nullable(),
+  verified: z.boolean(),
+  text: z.string(),
+  createdAt: z.string(),
+  likes: z.number().nullable(),
+  retweets: z.number().nullable(),
+  replies: z.number().nullable(),
+  tweetUrl: z.string().nullable(),
+});
+
+export const limitOrderCardSchema = z.object({
+  type: z.literal('limit_order'),
+  orderType: z.string(),
+  orderKind: z.enum(['single', 'oco', 'otoco']),
+  inputSymbol: z.string(),
+  inputMint: z.string(),
+  outputSymbol: z.string(),
+  outputMint: z.string(),
+  amount: z.string(),
+  totalValueUsd: z.number().nullable(),
+  currentPriceUsd: z.number().nullable(),
+  targetPriceLabel: z.string(),
+  expiresInDays: z.number(),
+  status: z.enum(['preview', 'open']),
+});
+
+export const dcaScheduleCardSchema = z.object({
+  type: z.literal('dca_schedule'),
+  inputSymbol: z.string(),
+  inputMint: z.string(),
+  outputSymbol: z.string(),
+  outputMint: z.string(),
+  totalAmount: z.string(),
+  orderAmount: z.string(),
+  frequency: z.string(),
+  totalOrders: z.number(),
+  completedOrders: z.number(),
+  avgEntryPrice: z.string(),
+  nextExecution: z.string(),
+  status: z.enum(['preview', 'active']),
+});
+
 export const otakuCardSchema = z.discriminatedUnion('type', [
   conversationCardSchema,
   tokenOverviewCardSchema,
@@ -240,6 +359,13 @@ export const otakuCardSchema = z.discriminatedUnion('type', [
   swapPreviewCardSchema,
   predictionMarketCardSchema,
   perpMarketCardSchema,
+  transactionReceiptCardSchema,
+  pnlOverviewCardSchema,
+  tokenLaunchCardSchema,
+  socialFeedCardSchema,
+  tweetCardSchema,
+  limitOrderCardSchema,
+  dcaScheduleCardSchema,
 ]);
 
 export const otakuAgentResponseSchema = z.object({

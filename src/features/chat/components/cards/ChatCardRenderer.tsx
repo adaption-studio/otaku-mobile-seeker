@@ -3,6 +3,10 @@ import { memo } from 'react';
 import type { AttachedToken } from '../../domain/chatTypes';
 import type { OtakuCard } from '../../domain/structuredOutputSchema';
 import {
+  PnlOverviewChatCard,
+  TransactionReceiptChatCard,
+} from './AnalyticsAndReceiptCards';
+import {
   NftCollectionChatCard,
   NftItemChatCard,
   PerpMarketChatCard,
@@ -14,6 +18,13 @@ import {
   WalletPreviewChatCard,
   WalletTxHistoryChatCard,
 } from './PortfolioAndWalletCards';
+import {
+  DcaScheduleChatCard,
+  LimitOrderChatCard,
+  SocialFeedChatCard,
+  TokenLaunchChatCard,
+  TweetChatCard,
+} from './SocialAndOrderCards';
 import { TokenComparisonChatCard } from './TokenComparisonChatCard';
 import { TokenListChatCard } from './TokenListChatCard';
 import { TokenOverviewChatCard } from './TokenOverviewChatCard';
@@ -56,5 +67,19 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
       return <PredictionMarketChatCard card={card} />;
     case 'perp_market':
       return <PerpMarketChatCard card={card} />;
+    case 'transaction_receipt':
+      return <TransactionReceiptChatCard card={card} />;
+    case 'pnl_overview':
+      return <PnlOverviewChatCard card={card} />;
+    case 'token_launch':
+      return <TokenLaunchChatCard card={card} />;
+    case 'social_feed':
+      return <SocialFeedChatCard card={card} />;
+    case 'tweet':
+      return <TweetChatCard card={card} />;
+    case 'limit_order':
+      return <LimitOrderChatCard card={card} />;
+    case 'dca_schedule':
+      return <DcaScheduleChatCard card={card} />;
   }
 });
