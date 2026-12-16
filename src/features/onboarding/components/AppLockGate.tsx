@@ -7,6 +7,19 @@ import { vaultService } from '@/services/vault';
 import { onboardingRepository } from '../data/onboardingRepository';
 import { UnlockScreen } from '../screens/UnlockScreen';
 
+function resolveAppStateStatus(raw: string | null | undefined): AppStateStatus {
+  if (
+    raw === 'active' ||
+    raw === 'background' ||
+    raw === 'inactive' ||
+    raw === 'extension'
+  ) {
+    return raw;
+  }
+
+  return 'unknown';
+}
+
 /**
  * Locks the app & scrubs the in-memory vault (`vaultService.lock()`) on launch
  * and immediately whenever `AppState` leaves `'active'`, while enforcing an
@@ -31,7 +44,7 @@ export function AppLockGate({
 
   const [isPrivacyShieldVisible, setIsPrivacyShieldVisible] = useState(false);
 
-  const appState = useRef<AppStateStatus>(AppState.currentState);
+  const appState = useRef<AppStateStatus>(resolveAppStateStatus(AppState.currentState));
 
   useEffect(() => {
     ScreenSecurityService.sync();
