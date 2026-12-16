@@ -9,12 +9,16 @@
 </p>
 
 <p align="center">
+  <a href="https://mobile-app.otakufinance.trade/mobile-app/otaku-release.apk"><strong>Download Android APK</strong></a> ·
   <a href="https://otaku.finance/">Website</a> ·
   <a href="https://x.com/otaku_finance">X (@otaku_finance)</a> ·
   <a href="https://github.com/adaption-studio/otaku-app-backend">Backend Repo (otaku-app-backend)</a>
 </p>
 
 <p align="center">
+  <a href="https://mobile-app.otakufinance.trade/mobile-app/otaku-release.apk">
+    <img src="https://img.shields.io/badge/Android%20APK-Download%20v1.0.0%20(arm64--v8a)-FF383C?logo=android&logoColor=white" alt="Download Android Release APK" />
+  </a>
   <img src="https://img.shields.io/badge/Solana-Mainnet%20%7C%20Seeker-9945FF?logo=solana&logoColor=white" alt="Solana" />
   <img src="https://img.shields.io/badge/Data-Powered%20by%20CoinGecko%20API-8DC63F?logo=coingecko&logoColor=white" alt="Powered by CoinGecko API" />
   <img src="https://img.shields.io/badge/Expo%2058-React%20Native%200.88.2-000020?logo=expo&logoColor=white" alt="Expo 58 + React Native 0.88.2" />
@@ -306,6 +310,20 @@ Both **Streaming Chat** (`POST /api/v1/chat`) and **Live Voice** (`WS /api/v1/ai
 - **Wallet, Safety & Memory (`6`)**: `checkTokenSafety`, `analyzeWallet`, `getWalletTransactionHistory`, `resolveSolanaDomain`, `quoteSwap`, `agentMemory`
 - **Unsigned Tx Proposals (`4`)**: `prepareSwapTransaction`, `prepareTransferTransaction`, `preparePredictionOrder`, `preparePerpOrder`
 - **Structured Card Schemas (`12`)**: `conversation`, `token_overview`, `token_list`, `token_comparison`, `portfolio_snapshot`, `wallet_preview`, `wallet_tx_history`, `nft_collection`, `nft_item`, `swap_preview`, `prediction_market`, `perp_market`
+
+---
+
+## Download Android Release APK
+
+Install the pre-built production `arm64-v8a` APK directly on a **Solana Seeker** or modern Android device:
+
+- **Direct Download:** [otaku-release.apk](https://mobile-app.otakufinance.trade/mobile-app/otaku-release.apk) (`74.52 MB`, `arm64-v8a`)
+- **SHA-256:** `96b111928fe363230ccb12dd9897e857fb3b2dfce17e8f2fb31e1fa7354a6c57`
+
+```bash
+curl -fL -o otaku-release.apk https://mobile-app.otakufinance.trade/mobile-app/otaku-release.apk
+adb install -r otaku-release.apk
+```
 
 ---
 
