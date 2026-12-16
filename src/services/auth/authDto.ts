@@ -28,6 +28,24 @@ export type VerifyProof = {
   nonce: string;
 };
 
+export type SiwsChallenge = {
+  domain: string;
+  statement: string;
+  uri: string;
+  version: string;
+  chainId: string;
+  nonce: string;
+  issuedAt: string;
+  expirationTime: string;
+};
+
+export type SiwsVerifyProof = {
+  publicKey: string;
+  signedMessageBase64: string;
+  signature: string;
+  nonce: string;
+};
+
 export type AuthResult = {
   session: SessionTokens;
   profile: WalletProfile | null;
@@ -57,6 +75,7 @@ export interface AuthResponseEnvelope {
   refreshToken?: string;
   expiresIn?: number;
   challenge?: ChallengePayload;
+  siwsPayload?: Partial<SiwsChallenge>;
   wallet?: WalletPayload;
   error?: string;
   message?: string;
@@ -121,6 +140,37 @@ export function parseChallenge(envelope: AuthResponseEnvelope): AuthChallenge {
     timestamp: challenge.timestamp,
     expiresAt: challenge.expiresAt ?? '',
     message: challenge.message ?? '',
+  };
+}
+
+export function parseSiwsChallenge(envelope: AuthResponseEnvelope): SiwsChallenge {
+  assertSuccess(envelope, 'SIWS challenge request failed.');
+
+  const payload = envelope.siwsPayload;
+
+  if (
+    payload === undefined ||
+    !payload.domain ||
+    !payload.statement ||
+    !payload.uri ||
+    !payload.version ||
+    !payload.chainId ||
+    !payload.nonce ||
+    !payload.issuedAt ||
+    !payload.expirationTime
+  ) {
+    throw new ApiError('The server returned a malformed SIWS challenge.', 'unknown');
+  }
+
+  return {
+    domain: payload.domain,
+    statement: payload.statement,
+    uri: payload.uri,
+    version: payload.version,
+    chainId: payload.chainId,
+    nonce: payload.nonce,
+    issuedAt: payload.issuedAt,
+    expirationTime: payload.expirationTime,
   };
 }
 

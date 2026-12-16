@@ -1,6 +1,7 @@
 import { dappPermissionsService } from '@/services/dapp/dappPermissionsService';
 import { mwaAuthStorage } from '@/services/mwa/mwaAuthStorage';
 import { nativeMwaBridge } from '@/services/mwa/nativeMwaBridge';
+import { seekerConnectService } from '@/services/seeker';
 import { nativeVaultSecurity } from '@/services/security/nativeVaultSecurity';
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
@@ -85,7 +86,7 @@ class VaultService {
     for (const listener of this.lockListeners) {
       try {
         listener(currentlyLocked);
-      } catch (err: unknown) {
+      } catch (err) {
         console.error('[VaultService] Lock listener error:', err);
       }
     }
@@ -136,6 +137,7 @@ class VaultService {
 
     const address = deriveSolanaAddressFromKeyring(initialKeyring);
 
+    walletAccountService.setSignerMode('vault');
     walletAccountService.addAccount({
       address,
       name: 'Account 1',
@@ -359,7 +361,7 @@ class VaultService {
       this.emitLockState();
 
       return true;
-    } catch (err: unknown) {
+    } catch (err) {
       if (err instanceof VaultLockoutError) {
         throw err;
       }
@@ -399,6 +401,7 @@ class VaultService {
     }
 
     clearAllOriginProvenance();
+    await seekerConnectService.disconnectAndClear();
     walletAccountService.clear();
   }
 }

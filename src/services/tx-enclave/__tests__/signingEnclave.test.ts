@@ -111,6 +111,7 @@ describe('signingEnclave security invariants', () => {
         innerInstructions: [],
       }),
       getBiometricPin: async () => '123456',
+      isExternalSignerMode: () => false,
       isVaultLocked: () => true,
       unlockVault: async () => {
         unlockCount += 1;
@@ -210,6 +211,7 @@ describe('signingEnclave security invariants', () => {
         innerInstructions: [],
       }),
       getBiometricPin: async () => '123456',
+      isExternalSignerMode: () => false,
       isVaultLocked: () => true,
       unlockVault: async () => {
         unlockCount += 1;
@@ -259,6 +261,7 @@ describe('signingEnclave security invariants', () => {
         innerInstructions: [],
       }),
       getBiometricPin: async () => null,
+      isExternalSignerMode: () => false,
       isVaultLocked: () => true,
       unlockVault: async () => {
         unlockCount += 1;
@@ -283,5 +286,61 @@ describe('signingEnclave security invariants', () => {
     expect(signCount).toBe(0);
     expect(constantTimeEqualHex('abcd', 'abcd')).toBe(true);
     expect(constantTimeEqualHex('abcd', 'abce')).toBe(false);
+  });
+
+  it('routes approved transactions to Seed Vault in external Seeker mode while preserving firewall and digest checks', async () => {
+    setSigningEnclaveDepsForTests({
+      now: () => fakeNow,
+      resolveAlts: async () => ({
+        staticAccounts: [SIGNER, RECIPIENT, SYSTEM_PROGRAM_ID],
+        writableLookupAccounts: [],
+        readonlyLookupAccounts: [],
+        allAccounts: [SIGNER, RECIPIENT, SYSTEM_PROGRAM_ID],
+      }),
+      simulate: async () => ({
+        success: true,
+        solChange: -0.1,
+        estimatedFeeSol: 0.000005,
+        logSummary: [],
+        tokenDeltas: [],
+        innerInstructions: [],
+      }),
+      getBiometricPin: async () => {
+        throw new Error('Local vault biometric PIN must not be prompted in Seeker mode.');
+      },
+      isExternalSignerMode: () => true,
+      isVaultLocked: () => true,
+      unlockVault: async () => {
+        unlockCount += 1;
+
+        return false;
+      },
+      lockVault: () => {
+        lockCount += 1;
+      },
+      signTx: async (txBase64, signerAddress) => {
+        signCount += 1;
+
+        return {
+          signedTransactionBase64: txBase64,
+          signature: 'SeekerTxSigBase58',
+          signerAddress,
+        };
+      },
+      sendTx: async () => 'SeekerBroadcastSig58',
+    });
+
+    const summary = await signingEnclave.prepareAssistantApproval(makeTransferTxBase64(), SIGNER);
+
+    const result = await signingEnclave.executeApprovedEnvelope({
+      approvalId: summary.approvalId,
+      expectedDigestHex: summary.txDigestHex,
+    });
+
+    expect(result.signature).toBe('SeekerBroadcastSig58');
+    expect(result.signerAddress).toBe(SIGNER);
+    expect(unlockCount).toBe(0);
+    expect(lockCount).toBe(0);
+    expect(signCount).toBe(1);
   });
 });

@@ -68,10 +68,12 @@ export const sendRepository = {
   },
 
   async submit(prepared: PreparedSend): Promise<SendResult> {
-    const gatePassed = await authenticate('Confirm to send');
+    if (!walletAccountService.isSeekerConnectMode()) {
+      const gatePassed = await authenticate('Confirm to send');
 
-    if (!gatePassed) {
-      throw new Error('Authentication is required to send.');
+      if (!gatePassed) {
+        throw new Error('Authentication is required to send.');
+      }
     }
 
     const signed = await signSerializedTransaction(prepared.transactionBase64, prepared.from);

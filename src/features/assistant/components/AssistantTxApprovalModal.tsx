@@ -16,6 +16,7 @@ import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { ScreenSecurityService } from '@/services/security/screenSecurity';
 import type { DecodedTransactionSummary } from '@/services/tx-firewall/txFirewallTypes';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 
 const COOLDOWN_MS = 1_500;
 
@@ -136,6 +137,7 @@ export const AssistantTxApprovalModal = memo(function AssistantTxApprovalModal({
     return null;
   }
 
+  const isSeekerSigner = walletAccountService.isSeekerConnectMode();
   const isExpired = secondsLeft <= 0;
   const canApprove = cooldownReady && !isApproving && !isExpired && summary.simulationSuccess;
 
@@ -305,13 +307,15 @@ export const AssistantTxApprovalModal = memo(function AssistantTxApprovalModal({
                     ? 'Reviewing…'
                     : showPinFallback
                       ? 'Confirm with PIN'
-                      : 'Approve'}
+                      : isSeekerSigner
+                        ? 'Approve with Seeker'
+                        : 'Approve'}
                 </AppText>
               )}
             </Pressable>
           </View>
 
-          {!showPinFallback ? (
+          {!showPinFallback && !isSeekerSigner ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => setShowPinFallback(true)}

@@ -3,7 +3,17 @@ import { Endpoints } from '@/services/api/endpoints';
 import { httpSend } from '@/services/api/httpClient';
 import { ignoreResponse, parseJsonBody } from '@/services/api/json';
 
-import { parseAuthResult, parseChallenge, type AuthChallenge, type AuthResponseEnvelope, type AuthResult, type VerifyProof } from './authDto';
+import {
+  parseAuthResult,
+  parseChallenge,
+  parseSiwsChallenge,
+  type AuthChallenge,
+  type AuthResponseEnvelope,
+  type AuthResult,
+  type SiwsChallenge,
+  type SiwsVerifyProof,
+  type VerifyProof,
+} from './authDto';
 import { postRefresh } from './refreshEndpoint';
 import type { SessionTokens } from './sessionStore';
 
@@ -31,6 +41,27 @@ export const authApi = {
     const response = await httpSend({
       method: 'POST',
       path: Endpoints.auth.verify,
+      body: JSON.stringify(proof),
+    });
+
+    return parseAuthResult(parseJsonBody<AuthResponseEnvelope>(response.body));
+  },
+
+  /** POST /api/v1/auth/siws/challenge — request canonical SIWS payload for 1-tap Seeker Connect. */
+  async requestSiwsChallenge(): Promise<SiwsChallenge> {
+    const response = await httpSend({
+      method: 'POST',
+      path: Endpoints.auth.siwsChallenge,
+    });
+
+    return parseSiwsChallenge(parseJsonBody<AuthResponseEnvelope>(response.body));
+  },
+
+  /** POST /api/v1/auth/siws/verify — verify canonical SIWS signature & issue session tokens. */
+  async verifySiwsSignIn(proof: SiwsVerifyProof): Promise<AuthResult> {
+    const response = await httpSend({
+      method: 'POST',
+      path: Endpoints.auth.siwsVerify,
       body: JSON.stringify(proof),
     });
 
@@ -78,6 +109,6 @@ export const authApi = {
   },
 };
 
-export type { AuthChallenge, AuthResult, VerifyProof, WalletProfile } from './authDto';
+export type { AuthChallenge, AuthResult, SiwsChallenge, SiwsVerifyProof, VerifyProof, WalletProfile } from './authDto';
 
 export type { SessionTokens } from './sessionStore';

@@ -264,8 +264,9 @@ export const BrowserScreen = memo(function BrowserScreen() {
         }
 
         const activeAddress = walletAccountService.getActiveAddress();
+        const isWalletLocked = !walletAccountService.isSeekerConnectMode() && vaultService.isLocked();
 
-        if (vaultService.isLocked() || !activeAddress) {
+        if (isWalletLocked || !activeAddress) {
           injectRpcResponseSafely(webViewRef.current, {
             id: webViewRpcId,
             transport: 'webview',

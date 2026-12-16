@@ -37,6 +37,7 @@ export const StorageKeys = {
   walletActiveAddress: 'wallet.activeAddress',
   walletProfile: 'wallet.profile',
   walletAccounts: 'wallet.accounts',
+  walletSignerMode: 'wallet.signerMode',
   predictFavorites: 'predict.favorites',
   assistantHasChatted: 'assistant.hasChatted',
 } as const;

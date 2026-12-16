@@ -1,8 +1,9 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
 import bs58 from 'bs58';
 
-import { vaultService } from '@/services/vault';
+import { seekerConnectService } from '@/services/seeker';
 import type { KeyringData } from '@/services/vault/types';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 
 import {
   DEFAULT_SOLANA_DERIVATION_PATH,
@@ -69,8 +70,21 @@ function deriveKeypair(keyring: KeyringData) {
   return { privateKey, publicKey: ed25519.getPublicKey(privateKey) };
 }
 
-/** Base58 public key of the primary account, or null when the vault is locked. */
+/** Base58 public key of the primary account, or null when unavailable/locked. */
 export async function getPrimaryPublicKey(): Promise<string | null> {
+  if (walletAccountService.isSeekerConnectMode()) {
+    const active = walletAccountService.getActiveAddress();
+
+    if (active !== null && active.length > 0) {
+      return active;
+    }
+
+    const restored = await seekerConnectService.restoreAuthorization();
+
+    return restored?.accounts[0]?.address ?? null;
+  }
+
+  const { vaultService } = await import('@/services/vault');
   const keyring = vaultService.getPrimaryKeyring();
 
   if (keyring === null) {
@@ -88,21 +102,32 @@ export async function getPrimaryPublicKey(): Promise<string | null> {
 
 /**
  * Signs raw message bytes and returns the detached Ed25519 signature.
- * Requires an unlocked vault; the private key is zeroed before returning.
+ * Requires an unlocked vault (or connected Seeker wallet); private keys are zeroed before returning.
  */
 export async function signMessage(message: Uint8Array): Promise<SignedMessage> {
-  const keyring = vaultService.getPrimaryKeyring();
-
-  if (keyring === null) {
-    throw new SigningError('locked', 'The wallet must be unlocked to sign.');
-  }
-
   if (message.length === 0) {
     throw new SigningError('empty_message', 'Refusing to sign an empty message.');
   }
 
   if (message.length > MAX_MESSAGE_BYTES) {
     throw new SigningError('message_too_large', 'Message exceeds the signing size limit.');
+  }
+
+  if (walletAccountService.isSeekerConnectMode()) {
+    const address = await getPrimaryPublicKey();
+
+    if (address === null || address.length === 0) {
+      throw new SigningError('locked', 'Connect your Seeker wallet to sign.');
+    }
+
+    return await seekerConnectService.signDetachedMessage(address, message);
+  }
+
+  const { vaultService } = await import('@/services/vault');
+  const keyring = vaultService.getPrimaryKeyring();
+
+  if (keyring === null) {
+    throw new SigningError('locked', 'The wallet must be unlocked to sign.');
   }
 
   const { privateKey, publicKey } = deriveKeypair(keyring);

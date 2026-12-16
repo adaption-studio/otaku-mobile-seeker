@@ -174,7 +174,7 @@ async function resolveRuntimeDeps(): Promise<WalletConnectRuntimeDeps> {
   ]);
 
   return {
-    isVaultLocked: () => vaultService.isLocked(),
+    isVaultLocked: () => !walletAccountService.isSeekerConnectMode() && vaultService.isLocked(),
     getActiveAddress: () => walletAccountService.getActiveAddress(),
   };
 }

@@ -5,7 +5,9 @@ import { ApiError, isTransientApiError } from '@/services/api/apiError';
 import { Endpoints } from '@/services/api/endpoints';
 import { requestQueue } from '@/services/queue/requestQueue';
 import { profileRepository } from '@/services/profile/profileRepository';
+import { seekerConnectService } from '@/services/seeker';
 import { getPrimaryPublicKey, signAuthChallenge } from '@/services/wallet/signingService';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 
 export type EstablishSessionResult = {
   session: SessionTokens;
@@ -38,13 +40,46 @@ export const authRepository = {
   },
 
   /**
+   * 1-tap Seeker Connect SIWS flow: requests canonical SIWS payload from the
+   * backend, prompts Seeker Seed Vault `signIn`, verifies proof server-side,
+   * and stores issued session + profile.
+   */
+  async establishSeekerSiwsSession(): Promise<EstablishSessionResult> {
+    const siwsPayload = await authApi.requestSiwsChallenge();
+    const proof = await seekerConnectService.signInAndActivateAccount(siwsPayload);
+
+    const result = await authApi.verifySiwsSignIn({
+      publicKey: proof.address,
+      signedMessageBase64: proof.signedMessageBase64,
+      signature: proof.signatureBase58,
+      nonce: siwsPayload.nonce,
+    });
+
+    await sessionStore.setSession(result.session);
+
+    if (result.profile !== null) {
+      profileRepository.set({
+        username: result.profile.username,
+        displayName: result.profile.displayName,
+        avatarUrl: result.profile.avatarUrl,
+      });
+    }
+
+    return { session: result.session, profile: result.profile, isNewUser: false };
+  },
+
+  /**
    * Signs in an existing wallet session, or registers a first-time wallet when
-   * `isNewUser` is true. Requires an unlocked vault to sign the challenge.
+   * `isNewUser` is true. Requires an unlocked vault (or connected Seeker wallet).
    */
   async establishSession({ isNewUser = false }: { isNewUser?: boolean } = {}): Promise<EstablishSessionResult> {
     const publicKey = await getPrimaryPublicKey();
 
     if (publicKey === null) {
+      if (walletAccountService.isSeekerConnectMode()) {
+        return await this.establishSeekerSiwsSession();
+      }
+
       throw new Error('[AuthRepository] The wallet must be unlocked to authenticate.');
     }
 
@@ -60,7 +95,7 @@ export const authRepository = {
 
     try {
       result = isNewUser ? await authApi.registerWallet(proof) : await authApi.verifySignature(proof);
-    } catch (cause: unknown) {
+    } catch (cause) {
       // A returning wallet the server has never seen is registered instead.
       // The verify above consumed the single-use nonce, so a fresh challenge is
       // required before registering (reusing it yields INVALID_NONCE).

@@ -22,6 +22,7 @@ import type {
 } from '@/services/tx-firewall/txFirewallTypes';
 import { SecureKeychain } from '@/services/vault/secureKeychain';
 import { vaultService } from '@/services/vault';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 
 const ENVELOPE_TTL_MS = 60_000;
 
@@ -61,6 +62,7 @@ export type EnclaveDeps = {
     resolvedAccountKeys: readonly string[],
   ) => Promise<TransactionPreview>;
   getBiometricPin: (promptTitle: string) => Promise<string | null>;
+  isExternalSignerMode: () => boolean;
   isVaultLocked: () => boolean;
   unlockVault: (pin: string) => Promise<boolean>;
   lockVault: () => void;
@@ -74,6 +76,7 @@ const defaultDeps: EnclaveDeps = {
   simulate: (txBase64, userAddress, resolvedKeys) =>
     previewTransaction(txBase64, userAddress, resolvedKeys),
   getBiometricPin: (promptTitle) => SecureKeychain.getBiometricSecret(promptTitle),
+  isExternalSignerMode: () => walletAccountService.isSeekerConnectMode(),
   isVaultLocked: () => vaultService.isLocked(),
   unlockVault: (pin) => vaultService.unlock(pin),
   lockVault: () => vaultService.lock(),
@@ -151,6 +154,32 @@ export type ExecuteApprovalResult = {
   readonly txDigestHex: string;
 };
 
+async function signAndBroadcastEnvelope(
+  envelope: PendingApprovalEnvelope,
+): Promise<ExecuteApprovalResult> {
+  const signed = await activeDeps.signTx(
+    envelope.transactionBase64,
+    envelope.signerAddress,
+  );
+
+  let signature: string;
+
+  try {
+    signature = await activeDeps.sendTx(signed.signedTransactionBase64);
+  } catch (cause) {
+    throw new SigningEnclaveError(
+      'broadcast_failed',
+      cause instanceof Error ? cause.message : 'Failed to broadcast signed transaction.',
+    );
+  }
+
+  return {
+    signature,
+    signerAddress: signed.signerAddress,
+    txDigestHex: envelope.txDigestHex,
+  };
+}
+
 export const signingEnclave = {
   /** Clears any pending unapproved envelope immediately (e.g. when user dismisses the sheet). */
   clearPending(): void {
@@ -190,7 +219,7 @@ export const signingEnclave = {
       const tx = getTransactionDecoder().decode(base64ToBytes(transactionBase64));
 
       messageBytes = Uint8Array.from(tx.messageBytes);
-    } catch (cause: unknown) {
+    } catch (cause) {
       if (cause instanceof SigningEnclaveError) {
         throw cause;
       }
@@ -205,7 +234,7 @@ export const signingEnclave = {
 
     try {
       resolvedKeys = await activeDeps.resolveAlts(transactionBase64);
-    } catch (cause: unknown) {
+    } catch (cause) {
       const msg =
         cause instanceof AltResolutionError
           ? cause.message
@@ -325,6 +354,10 @@ export const signingEnclave = {
         );
       }
 
+      if (activeDeps.isExternalSignerMode()) {
+        return await signAndBroadcastEnvelope(envelope);
+      }
+
       // Require fresh per-transaction hardware authorization right before signing.
       const pin =
         params.pinOverride !== undefined
@@ -350,27 +383,7 @@ export const signingEnclave = {
 
         unlockedHere = true;
 
-        const signed = await activeDeps.signTx(
-          envelope.transactionBase64,
-          envelope.signerAddress,
-        );
-
-        let signature: string;
-
-        try {
-          signature = await activeDeps.sendTx(signed.signedTransactionBase64);
-        } catch (cause: unknown) {
-          throw new SigningEnclaveError(
-            'broadcast_failed',
-            cause instanceof Error ? cause.message : 'Failed to broadcast signed transaction.',
-          );
-        }
-
-        return {
-          signature,
-          signerAddress: signed.signerAddress,
-          txDigestHex: envelope.txDigestHex,
-        };
+        return await signAndBroadcastEnvelope(envelope);
       } finally {
         if (wasLockedBefore && unlockedHere) {
           activeDeps.lockVault();

@@ -4,6 +4,7 @@ import { PermissionsAndroid, Text, View } from 'react-native';
 
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppSwitch } from '@/design/components/AppSwitch';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 import { RedButton, styles } from '../components/onboardingUi';
 import { onboardingRepository } from '../data/onboardingRepository';
 import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
@@ -82,6 +83,14 @@ export function AssistantPermissionsScreen() {
       }
     } finally {
       setIsWorking(false);
+    }
+
+    if (walletAccountService.isSeekerConnectMode()) {
+      onboardingRepository.setLockEnabled(false);
+      onboardingRepository.setCompleted(true);
+      router.replace('/portfolio');
+
+      return;
     }
 
     router.push('/(auth)/lock');

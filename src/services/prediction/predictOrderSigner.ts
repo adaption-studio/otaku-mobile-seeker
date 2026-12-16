@@ -5,12 +5,13 @@ import {
   blockhash,
   compileTransaction,
   createTransactionMessage,
+  getTransactionEncoder,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit';
 
-import { base64ToBytes } from '@/services/solana/codec';
-import { signMessage } from '@/services/wallet/signingService';
+import { base64ToBytes, bytesToBase64 } from '@/services/solana/codec';
+import { signSerializedTransaction } from '@/services/solana/transaction';
 
 import type { PredictInstruction } from './predictionApi';
 
@@ -53,7 +54,8 @@ export async function signPredictOrder(input: {
   );
 
   const transaction = compileTransaction(withLifetime);
-  const signed = await signMessage(Uint8Array.from(transaction.messageBytes));
+  const txBase64 = bytesToBase64(new Uint8Array(getTransactionEncoder().encode(transaction)));
+  const signed = await signSerializedTransaction(txBase64, input.payer);
 
-  return { signature: signed.signatureBase58 };
+  return { signature: signed.signature };
 }

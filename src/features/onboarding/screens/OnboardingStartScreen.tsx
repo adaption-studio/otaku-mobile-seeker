@@ -1,6 +1,7 @@
+import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native';
 import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/design/components/AppButton';
 import { AppScreen } from '@/design/components/AppScreen';
@@ -15,8 +16,18 @@ import { useOnboardingStart } from '../hooks/useOnboardingStart';
 export function OnboardingStartScreen() {
   const copy = useOnboardingCopy();
 
-  const { agreed, toggleAgreed, openTerms, createWallet, importWallet, isWorking } =
-    useOnboardingStart();
+  const {
+    agreed,
+    toggleAgreed,
+    openTerms,
+    createWallet,
+    importWallet,
+    connectSeeker,
+    isSeeker,
+    isWorking,
+  } = useOnboardingStart();
+
+  const showSeekerSplitRow = isSeeker && Platform.OS === 'android';
 
   return (
     <AppScreen style={styles.screen}>
@@ -36,12 +47,36 @@ export function OnboardingStartScreen() {
 
           <TermsCheckbox agreed={agreed} onToggle={toggleAgreed} onPressTerms={openTerms} />
 
-          <AppButton
-            label={copy.createWallet}
-            onPress={createWallet}
-            disabled={!agreed || isWorking}
-            loading={isWorking}
-          />
+          {showSeekerSplitRow ? (
+            <View style={styles.seekerPrimaryRow}>
+              <View style={[styles.rowHalf, (!agreed || isWorking) && styles.disabledNativeWrap]}>
+                <SeekerConnectButton
+                  variant="connect"
+                  theme="dark"
+                  enabled={agreed && !isWorking}
+                  onPress={() => {
+                    void connectSeeker();
+                  }}
+                  style={styles.seekerButton}
+                />
+              </View>
+
+              <AppButton
+                label={copy.createWallet}
+                onPress={createWallet}
+                disabled={!agreed || isWorking}
+                style={styles.rowCreateButton}
+              />
+            </View>
+          ) : (
+            <AppButton
+              label={copy.createWallet}
+              onPress={createWallet}
+              disabled={!agreed || isWorking}
+              loading={isWorking}
+            />
+          )}
+
           <AppButton
             label={copy.existingWallet}
             variant="inverse"
@@ -74,5 +109,25 @@ const styles = StyleSheet.create({
   headline: {
     color: palette.cream,
     marginBottom: Spacing.two,
+  },
+  seekerPrimaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  rowHalf: {
+    flex: 1,
+  },
+  disabledNativeWrap: {
+    opacity: 0.5,
+  },
+  seekerButton: {
+    height: 56,
+    width: '100%',
+  },
+  rowCreateButton: {
+    flex: 1,
+    minHeight: 56,
+    paddingHorizontal: Spacing.two,
   },
 });

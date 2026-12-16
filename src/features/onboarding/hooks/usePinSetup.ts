@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { vaultService } from '@/services/vault';
 import { generateBip39Mnemonic } from '@/services/wallet/solanaKeyDerivation';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 import { onboardingRepository } from '../data/onboardingRepository';
 import { onboardingSession } from '../data/onboardingSession';
 import { OnboardingCopy } from '../domain/onboardingCopy';
@@ -31,6 +32,17 @@ export function usePinSetup() {
   }, []);
 
   const finish = useCallback(async (pin: string) => {
+    if (
+      walletAccountService.isSeekerConnectMode() &&
+      onboardingSession.getPendingKeyring() === null
+    ) {
+      onboardingRepository.setLockEnabled(false);
+      onboardingRepository.setCompleted(true);
+      router.replace('/portfolio');
+
+      return;
+    }
+
     setIsWorking(true);
 
     try {

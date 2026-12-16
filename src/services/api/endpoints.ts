@@ -11,6 +11,10 @@ export const Endpoints = {
     challenge: '/api/v1/auth/challenge',
     /** Verify the signed nonce and issue session tokens (returning user). */
     verify: '/api/v1/auth/verify',
+    /** Request a canonical Solana Mobile SIWS payload (1-tap Seeker sign-in). */
+    siwsChallenge: '/api/v1/auth/siws/challenge',
+    /** Verify a 1-tap Solana Mobile SIWS proof (find-or-create wallet + tokens). */
+    siwsVerify: '/api/v1/auth/siws/verify',
     /** First-time registration; same proof, creates the wallet profile. */
     register: '/api/v1/wallet/register',
     /** Rotate an expired access token using a refresh token. */

@@ -1,7 +1,9 @@
 import { getCompiledTransactionMessageDecoder, getTransactionDecoder, getTransactionEncoder } from '@solana/kit';
 import type { SignatureBytes, Transaction } from '@solana/kit';
 
+import { seekerConnectService } from '@/services/seeker';
 import { signMessage } from '@/services/wallet/signingService';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 
 import { base64ToBytes, bytesToBase64, bytesToBase58 } from './codec';
 
@@ -81,6 +83,10 @@ export async function signSerializedTransaction(
 
   if (!(signerAddress in requiredSigners)) {
     throw new TransactionSigningError('not_a_signer', 'This wallet is not a required signer for the transaction.');
+  }
+
+  if (walletAccountService.isSeekerConnectMode()) {
+    return await seekerConnectService.signSerializedTx(transactionBase64, signerAddress);
   }
 
   const signed = await signMessage(Uint8Array.from(tx.messageBytes));

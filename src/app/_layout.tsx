@@ -20,6 +20,8 @@ import { refreshSessionWithQueue } from '@/services/auth/sessionRefresh';
 import { sessionStore } from '@/services/auth/sessionStore';
 import { configureNotificationHandler } from '@/services/notifications/expoNotifications';
 import { startOfflineQueueRunner } from '@/services/queue/offlineQueueRunner';
+import { seekerConnectService } from '@/services/seeker';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 import { NotificationProvider } from '@/shared/providers/NotificationProvider';
 import { PreferencesProvider } from '@/shared/providers/PreferencesProvider';
 import { PushNotificationsProvider } from '@/shared/providers/PushNotificationsProvider';
@@ -69,7 +71,13 @@ export default function RootLayout() {
 
     // `register` is find-or-create on the backend (idempotent), so it works for
     // both first-run and returning wallets in a single round trip.
-    void signIn({ isNewUser: true }).catch((cause: unknown) => {
+    void (async () => {
+      if (walletAccountService.isSeekerConnectMode()) {
+        await seekerConnectService.restoreAuthorization();
+      }
+
+      await signIn({ isNewUser: true });
+    })().catch((cause) => {
       sessionAttemptedRef.current = false;
       console.warn('[RootLayout] Failed to establish wallet session:', cause);
     });

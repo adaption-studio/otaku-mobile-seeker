@@ -9,6 +9,7 @@ import {
   type SwapQuote as SwapQuoteResponse,
 } from '@/services/token/tokenSwapApi';
 import { getPrimaryPublicKey } from '@/services/wallet/signingService';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
 import { MOCK_SWAP_TOKENS } from '../data/mockSwapTokens';
@@ -235,13 +236,15 @@ export function useSwapScreen(initialTokenTicker?: string) {
       // Build the unsigned swap transaction.
       const built = await buildSwapTransaction(activeQuote.quoteResponse);
 
-      // Explicit biometric/PIN intent gate before signing.
-      const gatePassed = await authenticate('Confirm to swap');
+      // Explicit biometric/PIN intent gate before signing (Seeker Connect prompts Seed Vault directly).
+      if (!walletAccountService.isSeekerConnectMode()) {
+        const gatePassed = await authenticate('Confirm to swap');
 
-      if (!gatePassed) {
-        showError('Authentication Required', 'Confirm with biometrics or PIN to swap.');
+        if (!gatePassed) {
+          showError('Authentication Required', 'Confirm with biometrics or PIN to swap.');
 
-        return;
+          return;
+        }
       }
 
       const publicKey = await getPrimaryPublicKey();

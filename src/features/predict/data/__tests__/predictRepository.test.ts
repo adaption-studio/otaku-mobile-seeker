@@ -41,6 +41,7 @@ mock.module('@/services/wallet/walletAccountService', () => ({
   walletAccountService: {
     getActiveAddress: () => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
     getRequiredActiveAddress: () => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+    isSeekerConnectMode: () => false,
   },
 }));
 

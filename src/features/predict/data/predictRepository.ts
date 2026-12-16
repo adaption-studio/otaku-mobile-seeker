@@ -140,10 +140,12 @@ export const predictRepository = {
       maxSlippageBps: 100,
     });
 
-    const gatePassed = await authenticate('Confirm prediction order');
+    if (!walletAccountService.isSeekerConnectMode()) {
+      const gatePassed = await authenticate('Confirm prediction order');
 
-    if (!gatePassed) {
-      throw new Error('Authentication is required to place this order.');
+      if (!gatePassed) {
+        throw new Error('Authentication is required to place this order.');
+      }
     }
 
     const publicKey = await getPrimaryPublicKey();
