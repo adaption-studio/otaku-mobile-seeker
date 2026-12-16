@@ -1,9 +1,9 @@
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { memo, useCallback, useState } from "react";
+import { type ComponentRef, memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -121,6 +121,30 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
 
   const [inputVal, setInputVal] = useState("");
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
+  const textInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const shouldFocusInputRef = useRef(false);
+
+  useEffect(() => {
+    if (!isVoiceMode && isOpen && shouldFocusInputRef.current) {
+      shouldFocusInputRef.current = false;
+
+      const frame = requestAnimationFrame(() => {
+        textInputRef.current?.focus();
+      });
+
+      return () => {
+        cancelAnimationFrame(frame);
+      };
+    }
+
+    return undefined;
+  }, [isOpen, isVoiceMode]);
+
+  const handleSwitchToTyping = useCallback(() => {
+    setIsActionMenuOpen(false);
+    shouldFocusInputRef.current = true;
+    stopVoiceMode();
+  }, [stopVoiceMode]);
 
   const hasTypedInput = inputVal.trim().length > 0 || pendingAttachments.length > 0;
 
@@ -600,8 +624,17 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                 </View>
               ) : null}
 
-              {/* Clean Live Voice Dock: [ + ]  [ FluidOrb ]  [ x ] (no screen share, no mic) */}
+              {/* Clean Live Voice Dock: [ Keyboard ] [ + ]  [ FluidOrb ]  [ x ] */}
               <View style={styles.voiceDockRow}>
+                <Pressable
+                  accessibilityLabel="Switch to typing"
+                  accessibilityRole="button"
+                  onPress={handleSwitchToTyping}
+                  style={styles.voiceCircleBtn}
+                >
+                  <MaterialIcons color="#FFFFFF" name="keyboard" size={22} />
+                </Pressable>
+
                 <Pressable
                   accessibilityLabel="Add image or file"
                   accessibilityRole="button"
@@ -617,17 +650,17 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
 
                 <FluidOrb
                   active={isVoiceMode}
-                  borderRadius={29}
+                  borderRadius={27}
                   color="#FF4245"
                   energy={voiceEnergy}
-                  height={58}
-                  width={156}
+                  height={54}
+                  width={142}
                 />
 
                 <Pressable
-                  accessibilityLabel="End live voice"
+                  accessibilityLabel="Close assistant"
                   accessibilityRole="button"
-                  onPress={stopVoiceMode}
+                  onPress={closeAssistant}
                   style={styles.voiceCircleBtn}
                 >
                   <Ionicons color="#FFFFFF" name="close" size={24} />
@@ -784,6 +817,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
             ) : null}
 
             <TextInput
+              ref={textInputRef}
               onChangeText={setInputVal}
               onSubmitEditing={handleSend}
               placeholder="Ask anything..."
@@ -1396,13 +1430,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 20,
+    gap: 12,
     paddingVertical: 4,
   },
   voiceCircleBtn: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: "rgba(30, 30, 34, 0.92)",
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.14)",
