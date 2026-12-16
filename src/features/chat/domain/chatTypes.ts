@@ -1,6 +1,7 @@
 import type { UIMessage } from 'ai';
 
-import type { OtakuCard } from './structuredOutputSchema';
+import type { CardLoadingState, OtakuCard } from './structuredOutputSchema';
+import type { AssistantTxProposal } from '@/services/tx-firewall/txFirewallTypes';
 
 export interface AttachedToken {
   address: string;
@@ -28,7 +29,9 @@ export type ChatUIMessage = UIMessage<
     attachedMedia?: AttachedMedia;
   },
   {
+    'card-loading': CardLoadingState;
     'otaku-card': OtakuCard;
+    'tx-proposal': AssistantTxProposal;
   }
 >;
 
@@ -47,6 +50,7 @@ export interface ChatMessage {
   attachedToken?: AttachedToken;
   attachedMedia?: AttachedMedia;
   tools?: ToolCallItem[];
+  cardLoading?: CardLoadingState;
   card?: OtakuCard;
   tasksCount?: string;
   duration?: string;

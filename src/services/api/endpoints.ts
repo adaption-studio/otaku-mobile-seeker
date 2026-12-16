@@ -74,6 +74,12 @@ export const Endpoints = {
     /** Submit a signed transaction (swap or transfer) for broadcast (authenticated). */
     submit: '/api/v1/token/submit-transaction',
   },
+  studio: {
+    /** Prepare unsigned Jupiter Studio bonding curve launch tx + metadata upload (authenticated). */
+    prepare: '/api/v1/studio/tokens/prepare',
+    /** Submit signed Jupiter Studio launch tx to index & broadcast via Studio API (authenticated). */
+    submit: '/api/v1/studio/tokens/submit',
+  },
   market: {
     /** Trending tokens (authenticated). */
     trending: '/api/v1/market/trending',

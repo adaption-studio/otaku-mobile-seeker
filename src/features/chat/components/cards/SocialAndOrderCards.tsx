@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { memo, useEffect, useState } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
@@ -36,12 +36,44 @@ function shortDate(raw: string): string {
   return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
+export type TokenLaunchSubmitDraft = {
+  readonly name: string;
+  readonly ticker: string;
+  readonly description: string;
+  readonly preset: 'meme' | 'indie' | 'custom';
+  readonly imageUrl: string | null;
+  readonly websiteUrl: string | null;
+  readonly twitterUrl: string | null;
+  readonly telegramUrl: string | null;
+  readonly initialBuySol: number | null;
+};
+
+type TokenLaunchPreset = 'meme' | 'indie' | 'custom';
+
+const TOKEN_LAUNCH_PRESETS: readonly TokenLaunchPreset[] = ['meme', 'indie', 'custom'];
+
 function platformLabel(platform: TokenLaunchCardData['platform']): string {
+  if (platform === 'jupiter_studio') return 'Jupiter Studio';
+
   if (platform === 'pump') return 'Pump.fun';
 
   if (platform === 'bags') return 'Bags.fm';
 
   return 'LetsBonk';
+}
+
+function presetLabel(preset: TokenLaunchPreset): string {
+  if (preset === 'indie') return 'Indie';
+
+  if (preset === 'custom') return 'Custom';
+
+  return 'Meme';
+}
+
+function shortMintAddress(mint: string): string {
+  if (mint.length <= 12) return mint;
+
+  return `${mint.slice(0, 6)}...${mint.slice(-4)}`;
 }
 
 export const SocialFeedChatCard = memo(function SocialFeedChatCard({
@@ -153,37 +185,199 @@ export const TweetChatCard = memo(function TweetChatCard({ card }: { card: Tweet
 
 export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
   card,
+  onLaunchToken,
+  onReviewLaunch,
 }: {
   card: TokenLaunchCardData;
+  onLaunchToken?: (draft: TokenLaunchSubmitDraft) => void;
+  onReviewLaunch?: () => void;
 }) {
+  const { formatCompact } = useCardCurrencyFormatters();
+  const initialPreset: TokenLaunchPreset = card.preset ?? 'meme';
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftName, setDraftName] = useState(card.name);
+  const [draftTicker, setDraftTicker] = useState(card.ticker);
+  const [draftDescription, setDraftDescription] = useState(card.description);
+  const [draftPreset, setDraftPreset] = useState<TokenLaunchPreset>(initialPreset);
+
+  useEffect(() => {
+    setDraftName(card.name);
+    setDraftTicker(card.ticker);
+    setDraftDescription(card.description);
+    setDraftPreset(card.preset ?? 'meme');
+  }, [card.name, card.ticker, card.description, card.preset]);
+
+  const effectiveName = draftName.trim() || card.name;
+  const effectiveTicker = (draftTicker.trim() || card.ticker).replace(/^\$/, '').toUpperCase();
+  const effectiveDescription = draftDescription.trim() || card.description;
+
+  const feePercentLabel =
+    card.feeBps !== null ? `${(card.feeBps / 100).toFixed(2)}%` : undefined;
+
   return (
     <ChatCardSurface>
       <WebCardHeader
-        title="Token Launch Preview"
+        title="Token Launch"
         pills={[
           { label: platformLabel(card.platform), tone: 'green' },
-          { label: card.status === 'ready' ? 'Ready' : 'Non-Custodial Preview', tone: 'amber' },
+          { label: `${presetLabel(draftPreset)} Curve`, tone: 'neutral' },
+          { label: card.status === 'ready' ? 'Ready' : 'Preview', tone: 'amber' },
         ]}
       />
 
       <View style={styles.identity}>
-        <TokenAvatar uri={card.imageUrl} label={card.ticker} size={42} />
+        <TokenAvatar uri={card.imageUrl} label={effectiveTicker} size={42} />
         <View style={styles.flexCol}>
           <AppText style={styles.title} numberOfLines={1}>
-            {card.name} (${card.ticker})
+            {effectiveName} (${effectiveTicker})
           </AppText>
           <AppText style={styles.subtitle} numberOfLines={2}>
-            {card.description}
+            {effectiveDescription}
           </AppText>
+          {card.mintAddress ? (
+            <AppText style={styles.metaCaption} numberOfLines={1}>
+              Mint: {shortMintAddress(card.mintAddress)}
+            </AppText>
+          ) : null}
         </View>
+        {onLaunchToken ? (
+          <Pressable
+            onPress={() => setIsEditing((prev) => !prev)}
+            style={({ pressed }) => [styles.editToggle, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={isEditing ? 'Close launch editor' : 'Edit token launch parameters'}
+          >
+            <Ionicons name={isEditing ? 'close' : 'create-outline'} size={15} color="#D4D4D8" />
+            <AppText style={styles.editToggleText}>{isEditing ? 'Done' : 'Edit'}</AppText>
+          </Pressable>
+        ) : null}
       </View>
 
+      {isEditing ? (
+        <View style={styles.editBox}>
+          <View style={styles.editRow}>
+            <View style={styles.editFieldHalf}>
+              <AppText style={styles.editLabel}>Name</AppText>
+              <TextInput
+                value={draftName}
+                onChangeText={setDraftName}
+                placeholder="Token name"
+                placeholderTextColor="#71717A"
+                style={styles.editInput}
+                maxLength={32}
+              />
+            </View>
+            <View style={styles.editFieldSmall}>
+              <AppText style={styles.editLabel}>Ticker</AppText>
+              <TextInput
+                value={draftTicker}
+                onChangeText={setDraftTicker}
+                placeholder="OTAKU"
+                placeholderTextColor="#71717A"
+                style={styles.editInput}
+                autoCapitalize="characters"
+                maxLength={12}
+              />
+            </View>
+          </View>
+
+          <View style={styles.editField}>
+            <AppText style={styles.editLabel}>Description</AppText>
+            <TextInput
+              value={draftDescription}
+              onChangeText={setDraftDescription}
+              placeholder="Token description"
+              placeholderTextColor="#71717A"
+              style={[styles.editInput, styles.editInputMultiline]}
+              multiline
+              maxLength={240}
+            />
+          </View>
+
+          <View style={styles.presetRow}>
+            {TOKEN_LAUNCH_PRESETS.map((presetOption) => {
+              const selected = draftPreset === presetOption;
+
+              return (
+                <Pressable
+                  key={presetOption}
+                  onPress={() => setDraftPreset(presetOption)}
+                  style={({ pressed }) => [
+                    styles.presetChip,
+                    selected && styles.presetChipActive,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <AppText style={[styles.presetChipText, selected && styles.presetChipTextActive]}>
+                    {presetLabel(presetOption)}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
+
       <View style={styles.statsRow}>
-        <StatPill label="Platform" value={platformLabel(card.platform)} />
-        <StatPill
-          label="Initial Buy"
-          value={card.initialBuySol !== null ? `${card.initialBuySol} SOL` : 'None'}
-        />
+        {card.initialMarketCapUsd !== null ? (
+          <StatPill label="Start MC" value={formatCompact(card.initialMarketCapUsd)} />
+        ) : (
+          <StatPill label="Preset" value={presetLabel(draftPreset)} />
+        )}
+        {card.migrationMarketCapUsd !== null ? (
+          <StatPill label="Grad MC" value={formatCompact(card.migrationMarketCapUsd)} />
+        ) : (
+          <StatPill
+            label="Initial Buy"
+            value={card.initialBuySol !== null ? `${card.initialBuySol} SOL` : 'None'}
+          />
+        )}
+        {feePercentLabel ? <StatPill label="Fee" value={feePercentLabel} /> : null}
+        {card.isLpLocked !== null ? (
+          <StatPill label="LP" value={card.isLpLocked ? 'Locked' : 'Standard'} />
+        ) : null}
+      </View>
+
+      <View style={styles.ctaRow}>
+        {card.status === 'ready' && onReviewLaunch && !isEditing ? (
+          <PrimaryCardButton
+            label="Review & Approve Launch"
+            tone="green"
+            icon="shield-checkmark-outline"
+            onPress={onReviewLaunch}
+          />
+        ) : onLaunchToken ? (
+          <PrimaryCardButton
+            label="Launch on Jupiter Studio"
+            tone="green"
+            icon="rocket-outline"
+            onPress={() => {
+              setIsEditing(false);
+              onLaunchToken({
+                name: effectiveName,
+                ticker: effectiveTicker,
+                description: effectiveDescription,
+                preset: draftPreset,
+                imageUrl: card.imageUrl,
+                websiteUrl: card.websiteUrl,
+                twitterUrl: card.twitterUrl,
+                telegramUrl: card.telegramUrl,
+                initialBuySol: card.initialBuySol,
+              });
+            }}
+          />
+        ) : null}
+
+        {card.studioUrl ? (
+          <PrimaryCardButton
+            label="View on Studio"
+            tone="neutral"
+            icon="open-outline"
+            onPress={() => {
+              void safeOpenHttpsUrl(card.studioUrl);
+            }}
+          />
+        ) : null}
       </View>
 
       <View style={styles.linksRow}>
@@ -391,7 +585,100 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 6,
+  },
+  metaCaption: {
+    fontFamily: Fonts.medium,
+    fontSize: 11,
+    color: '#A1A1AA',
+    marginTop: 2,
+  },
+  editToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#252525',
+  },
+  editToggleText: {
+    fontFamily: Fonts.semibold,
+    fontSize: 12,
+    color: '#D4D4D8',
+  },
+  editBox: {
+    backgroundColor: '#252525',
+    borderRadius: 14,
+    padding: 10,
+    gap: 8,
+  },
+  editRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  editField: {
+    gap: 4,
+  },
+  editFieldHalf: {
+    flex: 1,
+    gap: 4,
+  },
+  editFieldSmall: {
+    width: 96,
+    gap: 4,
+  },
+  editLabel: {
+    fontFamily: Fonts.medium,
+    fontSize: 11,
+    color: '#A1A1AA',
+  },
+  editInput: {
+    backgroundColor: '#1A1A1A',
+    color: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#333333',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+  },
+  editInputMultiline: {
+    minHeight: 56,
+    textAlignVertical: 'top',
+  },
+  presetRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  presetChip: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#1A1A1A',
+    borderWidth: 1,
+    borderColor: '#333333',
+  },
+  presetChipActive: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#FFFFFF',
+  },
+  presetChipText: {
+    fontFamily: Fonts.semibold,
+    fontSize: 12,
+    color: '#A1A1AA',
+  },
+  presetChipTextActive: {
+    color: '#111111',
+  },
+  ctaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   linksRow: {
     flexDirection: 'row',

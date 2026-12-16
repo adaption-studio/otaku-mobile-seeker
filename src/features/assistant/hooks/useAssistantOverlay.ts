@@ -4,7 +4,10 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 
 import { streamAssistantChatReply } from '@/services/assistant/assistantChatStream';
-import type { OtakuCard } from '@/features/chat/domain/structuredOutputSchema';
+import { inferCardLoadingFromToolName } from '@/features/chat/components/cards/ChatCardSkeleton';
+import type { TokenLaunchSubmitDraft } from '@/features/chat/components/cards/SocialAndOrderCards';
+import type { CardLoadingState, OtakuCard } from '@/features/chat/domain/structuredOutputSchema';
+import { prepareStudioTokenLaunch, submitSignedStudioLaunch } from '@/services/studio/studioApi';
 import {
   VoiceAssistantService,
   type AssistantAttachment,
@@ -263,6 +266,7 @@ export function useAssistantOverlay() {
   const [userQuery, setUserQuery] = useState('');
   const [responseText, setResponseText] = useState('');
   const [responseCard, setResponseCard] = useState<OtakuCard | undefined>(undefined);
+  const [cardLoading, setCardLoading] = useState<CardLoadingState | undefined>(undefined);
   const [isGenerating, setIsGenerating] = useState(false);
 
   const [isFirstTimeUser, setIsFirstTimeUser] = useState(
@@ -366,6 +370,8 @@ export function useAssistantOverlay() {
     setIsMinimized(false);
     setUserQuery('');
     setResponseText('');
+    setResponseCard(undefined);
+    setCardLoading(undefined);
     setIsGenerating(false);
     setPendingAttachments([]);
     setSentAttachments([]);
@@ -393,6 +399,7 @@ export function useAssistantOverlay() {
   const cancelGeneration = useCallback(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    setCardLoading(undefined);
     setIsGenerating(false);
     setResponseText((current) => {
       if (!current) {
@@ -415,6 +422,7 @@ export function useAssistantOverlay() {
       case 'speech.started':
         setVoiceStatus('listening');
         setActiveToolLabel(null);
+        setCardLoading(undefined);
 
         if (isSpeakingRef.current) {
           isSpeakingRef.current = false;
@@ -441,14 +449,25 @@ export function useAssistantOverlay() {
         setVoiceStatus('thinking');
         voiceEnergy.value = 0.58;
         setActiveToolLabel(formatToolLabel(event.name));
+        setCardLoading(inferCardLoadingFromToolName(event.name));
         nativeVoiceStatusRef.current = 'thinking';
         nativeVoiceToolRef.current = formatToolLabel(event.name);
         pushNativeVoiceState(0.58);
 
         return;
 
+      case 'card.loading':
+        if (event.status === 'loading') {
+          setCardLoading(inferCardLoadingFromToolName(event.toolName));
+        } else {
+          setCardLoading(undefined);
+        }
+
+        return;
+
       case 'tool.result': {
         setActiveToolLabel(null);
+        setCardLoading(undefined);
         nativeVoiceToolRef.current = null;
 
         if (event.ok && event.structured !== undefined) {
@@ -547,6 +566,7 @@ export function useAssistantOverlay() {
   const startVoiceMode = useCallback(async () => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    setCardLoading(undefined);
     setIsGenerating(false);
     setVoiceError(null);
     setIsVoiceMode(true);
@@ -654,6 +674,7 @@ export function useAssistantOverlay() {
       setUserQuery(effectivePrompt);
       setResponseText('');
       setResponseCard(undefined);
+      setCardLoading(undefined);
       setIsGenerating(true);
 
       void streamAssistantChatReply({
@@ -663,6 +684,11 @@ export function useAssistantOverlay() {
         signal: controller.signal,
         onChatId: (nextId) => {
           chatIdRef.current = nextId;
+        },
+        onCardLoading: (loading) => {
+          if (abortControllerRef.current === controller) {
+            setCardLoading(loading.status === 'loading' ? loading : undefined);
+          }
         },
         onTxProposal: (proposal) => {
           if (abortControllerRef.current === controller) {
@@ -679,6 +705,10 @@ export function useAssistantOverlay() {
 
           if (card !== undefined) {
             setResponseCard(card);
+
+            if (card.type !== 'conversation') {
+              setCardLoading(undefined);
+            }
           }
         },
       })
@@ -691,6 +721,7 @@ export function useAssistantOverlay() {
         .finally(() => {
           if (abortControllerRef.current === controller) {
             abortControllerRef.current = null;
+            setCardLoading(undefined);
             setIsGenerating(false);
           }
         });
@@ -901,6 +932,59 @@ export function useAssistantOverlay() {
     }
   }, [isOpen, pendingTxProposal, approvalSummary, isPreparingApproval, reviewPendingProposal]);
 
+  const launchTokenFromCard = useCallback(
+    async (draft: TokenLaunchSubmitDraft) => {
+      if (isPreparingApproval) {
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        const prepared = await prepareStudioTokenLaunch({
+          name: draft.name,
+          ticker: draft.ticker,
+          description: draft.description,
+          preset: draft.preset,
+          websiteUrl: draft.websiteUrl ?? undefined,
+          twitterUrl: draft.twitterUrl ?? undefined,
+          telegramUrl: draft.telegramUrl ?? undefined,
+        });
+
+        setResponseCard(prepared.card);
+        setPendingTxProposal(prepared.proposal);
+
+        const summary = await signingEnclave.prepareAssistantApproval(
+          prepared.proposal.transactionBase64,
+          activeAddress,
+        );
+
+        setApprovalSummary(summary);
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare Jupiter Studio launch transaction.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval],
+  );
+
   const approvePendingTx = useCallback(
     async (pinOverride?: string) => {
       if (approvalSummary === null || isApprovingTx) {
@@ -911,27 +995,46 @@ export function useAssistantOverlay() {
       setApprovalError(null);
 
       try {
+        const currentProposal = pendingTxProposal;
+        const isStudioLaunch = currentProposal?.submitMode === 'jupiter_studio';
+
         const result = await signingEnclave.executeApprovedEnvelope({
           approvalId: approvalSummary.approvalId,
           expectedDigestHex: approvalSummary.txDigestHex,
           pinOverride,
+          customBroadcaster: isStudioLaunch
+            ? async (signedTxBase64) => {
+                const submitted = await submitSignedStudioLaunch({
+                  signedTransaction: signedTxBase64,
+                  content: currentProposal.studioMeta?.content,
+                });
+
+                return submitted.mint;
+              }
+            : undefined,
         });
 
         setApprovalSummary(null);
         setPendingTxProposal(null);
-        setResponseText(`Transaction confirmed.\nSignature: ${result.signature}`);
-      } catch (cause: unknown) {
+        setResponseText(
+          isStudioLaunch
+            ? `Token launched on Jupiter Studio!\nMint: ${result.signature}`
+            : `Transaction confirmed.\nSignature: ${result.signature}`,
+        );
+      } catch (cause) {
         const msg =
           cause instanceof SigningEnclaveError
             ? cause.message
-            : 'Transaction approval failed.';
+            : cause instanceof Error
+              ? cause.message
+              : 'Transaction approval failed.';
 
         setApprovalError(msg);
       } finally {
         setIsApprovingTx(false);
       }
     },
-    [approvalSummary, isApprovingTx],
+    [approvalSummary, isApprovingTx, pendingTxProposal],
   );
 
   const dismissTxApproval = useCallback(() => {
@@ -952,6 +1055,7 @@ export function useAssistantOverlay() {
     userQuery,
     responseText,
     responseCard,
+    cardLoading,
     isGenerating,
     isFirstTimeUser,
     pendingAttachments,
@@ -971,6 +1075,7 @@ export function useAssistantOverlay() {
     startVoiceMode,
     stopVoiceMode,
     submitPrompt,
+    launchTokenFromCard,
     reviewPendingProposal,
     approvePendingTx,
     dismissTxApproval,

@@ -11,14 +11,41 @@ import { chatMessageText } from '@/services/chat/chatProtocol';
 import { createChatTransport } from '@/services/chat/chatTransport';
 import { formatDuration } from '../domain/chatHelpers';
 import { chatResponseErrorMessage } from '../domain/chatErrors';
-import { otakuCardSchema, parseOtakuStructuredMessage, type OtakuCard } from '../domain/structuredOutputSchema';
+import {
+  cardLoadingSchema,
+  otakuCardSchema,
+  parseOtakuStructuredMessage,
+  type CardLoadingState,
+  type OtakuCard,
+} from '../domain/structuredOutputSchema';
 import type { AttachedMedia, AttachedToken, ChatMessage, ChatUIMessage, ToolCallItem } from '../domain/chatTypes';
+import type { TokenLaunchSubmitDraft } from '../components/cards/SocialAndOrderCards';
+import { prepareStudioTokenLaunch, submitSignedStudioLaunch } from '@/services/studio/studioApi';
+import { signingEnclave, SigningEnclaveError } from '@/services/tx-enclave/signingEnclave';
+import {
+  assistantTxProposalSchema,
+  type AssistantTxProposal,
+  type DecodedTransactionSummary,
+} from '@/services/tx-firewall/txFirewallTypes';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 
 function extractNativeDataCardRaw(parts: ChatUIMessage['parts']): OtakuCard | undefined {
   for (let i = parts.length - 1; i >= 0; i -= 1) {
     const part = parts[i];
 
     if (part !== undefined && part.type === 'data-otaku-card') {
+      return part.data;
+    }
+  }
+
+  return undefined;
+}
+
+function extractCardLoading(parts: ChatUIMessage['parts']): CardLoadingState | undefined {
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const part = parts[i];
+
+    if (part !== undefined && part.type === 'data-card-loading') {
       return part.data;
     }
   }
@@ -64,6 +91,12 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
   const [durations, setDurations] = useState<Record<string, string>>({});
   const [attachedToken, setAttachedToken] = useState(initialToken);
   const [attachedMedia, setAttachedMedia] = useState<AttachedMedia>();
+  const [pendingTxProposal, setPendingTxProposal] = useState<AssistantTxProposal | null>(null);
+  const [approvalSummary, setApprovalSummary] = useState<DecodedTransactionSummary | null>(null);
+  const [isPreparingApproval, setIsPreparingApproval] = useState(false);
+  const [isApprovingTx, setIsApprovingTx] = useState(false);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [txConfirmationNotice, setTxConfirmationNotice] = useState<string | null>(null);
 
   const transport = useMemo(() => createChatTransport({
     api: `${Env.apiBaseUrl}${Endpoints.ai.chat}`,
@@ -96,7 +129,14 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
   } = useChat<ChatUIMessage>({
     id: conversation.sdkId,
     transport,
-    throttle: 50,
+    throttle: 24,
+    onData: (part) => {
+      if (part.type === 'data-tx-proposal') {
+        setPendingTxProposal(part.data);
+        setApprovalError(null);
+        setTxConfirmationNotice(null);
+      }
+    },
     onError: (cause) => {
       console.warn('[useChatSession] Response failed:', cause.name);
     },
@@ -167,7 +207,11 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
           parts: message.parts,
           metadata: { createdAt: Date.parse(message.createdAt) || 0 },
         })),
-        dataSchemas: { 'otaku-card': otakuCardSchema },
+        dataSchemas: {
+          'otaku-card': otakuCardSchema,
+          'card-loading': cardLoadingSchema,
+          'tx-proposal': assistantTxProposalSchema,
+        },
       });
 
       if (conversationRef.current !== session || historyLoadRef.current !== loadId) return;
@@ -219,6 +263,13 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     setRequestError(undefined);
     setSessionTitle(undefined);
     setDurations({});
+    setPendingTxProposal(null);
+    setApprovalSummary(null);
+    setApprovalError(null);
+    setTxConfirmationNotice(null);
+    setIsPreparingApproval(false);
+    setIsApprovingTx(false);
+    signingEnclave.clearPending();
     busyRef.current = false;
   }, [stop]);
 
@@ -290,10 +341,11 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
         : part.state === 'output-error' || part.state === 'output-denied' ? 'failed' : 'calling',
     }));
 
+    const rawNativeCard = extractNativeDataCardRaw(message.parts);
+    const cardLoading = message.role === 'assistant' ? extractCardLoading(message.parts) : undefined;
     let parsedAssistant: { content: string; card: OtakuCard } | undefined;
 
     if (message.role === 'assistant') {
-      const rawNativeCard = extractNativeDataCardRaw(message.parts);
       const cached = parsedCacheRef.current.get(message.id);
 
       if (
@@ -327,6 +379,7 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
       role: message.role,
       content: parsedAssistant !== undefined ? parsedAssistant.content : rawText.split('\n\n[CONTEXT:')[0],
       card: parsedAssistant?.card,
+      cardLoading,
       createdAt: message.metadata?.createdAt ?? 0,
       attachedMedia: message.metadata?.attachedMedia,
       attachedToken: message.metadata?.attachedToken,
@@ -336,6 +389,169 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
       isStreaming: streaming,
     };
   }), [sdkMessages, isGenerating, durations]);
+
+  const reviewPendingProposal = useCallback(async () => {
+    if (pendingTxProposal === null || isPreparingApproval) return;
+
+    const activeAddress = walletAccountService.getActiveAddress();
+
+    if (!activeAddress) {
+      setApprovalError('No active wallet account found.');
+
+      return;
+    }
+
+    setIsPreparingApproval(true);
+    setApprovalError(null);
+
+    try {
+      const summary = await signingEnclave.prepareAssistantApproval(
+        pendingTxProposal.transactionBase64,
+        activeAddress,
+      );
+
+      setApprovalSummary(summary);
+    } catch (cause) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : 'Transaction failed local security verification.';
+
+      setApprovalError(msg);
+      setRequestError(`Blocked by security firewall: ${msg}`);
+    } finally {
+      setIsPreparingApproval(false);
+    }
+  }, [pendingTxProposal, isPreparingApproval]);
+
+  const launchTokenFromCard = useCallback(async (draft: TokenLaunchSubmitDraft) => {
+    if (isPreparingApproval) return;
+
+    const activeAddress = walletAccountService.getActiveAddress();
+
+    if (!activeAddress) {
+      setApprovalError('No active wallet account found.');
+
+      return;
+    }
+
+    setIsPreparingApproval(true);
+    setApprovalError(null);
+    setRequestError(undefined);
+    setTxConfirmationNotice(null);
+
+    try {
+      const prepared = await prepareStudioTokenLaunch({
+        name: draft.name,
+        ticker: draft.ticker,
+        description: draft.description,
+        preset: draft.preset,
+        websiteUrl: draft.websiteUrl ?? undefined,
+        twitterUrl: draft.twitterUrl ?? undefined,
+        telegramUrl: draft.telegramUrl ?? undefined,
+      });
+
+      setPendingTxProposal(prepared.proposal);
+      setMessages((prev) => {
+        const next = [...prev];
+
+        for (let i = next.length - 1; i >= 0; i -= 1) {
+          const msg = next[i];
+
+          if (msg?.role === 'assistant') {
+            const hasLaunchCard = msg.parts.some(
+              (part) => part.type === 'data-otaku-card' && part.data.type === 'token_launch',
+            );
+
+            const updatedParts: ChatUIMessage['parts'] = hasLaunchCard
+              ? msg.parts.map((part) =>
+                  part.type === 'data-otaku-card' && part.data.type === 'token_launch'
+                    ? { type: 'data-otaku-card', data: prepared.card }
+                    : part,
+                )
+              : [...msg.parts, { type: 'data-otaku-card', data: prepared.card }];
+
+            next[i] = { ...msg, parts: updatedParts };
+            break;
+          }
+        }
+
+        return next;
+      });
+
+      const summary = await signingEnclave.prepareAssistantApproval(
+        prepared.proposal.transactionBase64,
+        activeAddress,
+      );
+
+      setApprovalSummary(summary);
+    } catch (cause) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : 'Unable to prepare Jupiter Studio launch transaction.';
+
+      setApprovalError(msg);
+      setRequestError(msg);
+    } finally {
+      setIsPreparingApproval(false);
+    }
+  }, [isPreparingApproval, setMessages]);
+
+  const approvePendingTx = useCallback(async (pinOverride?: string) => {
+    if (approvalSummary === null || isApprovingTx) return;
+
+    setIsApprovingTx(true);
+    setApprovalError(null);
+
+    try {
+      const currentProposal = pendingTxProposal;
+      const isStudioLaunch = currentProposal?.submitMode === 'jupiter_studio';
+
+      const result = await signingEnclave.executeApprovedEnvelope({
+        approvalId: approvalSummary.approvalId,
+        expectedDigestHex: approvalSummary.txDigestHex,
+        pinOverride,
+        customBroadcaster: isStudioLaunch
+          ? async (signedTxBase64) => {
+              const submitted = await submitSignedStudioLaunch({
+                signedTransaction: signedTxBase64,
+                content: currentProposal.studioMeta?.content,
+              });
+
+              return submitted.mint;
+            }
+          : undefined,
+      });
+
+      setApprovalSummary(null);
+      setPendingTxProposal(null);
+      setTxConfirmationNotice(
+        isStudioLaunch
+          ? `Token launched on Jupiter Studio! Mint: ${result.signature}`
+          : `Transaction confirmed. Signature: ${result.signature}`,
+      );
+    } catch (cause) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : 'Transaction approval failed.';
+
+      setApprovalError(msg);
+    } finally {
+      setIsApprovingTx(false);
+    }
+  }, [approvalSummary, isApprovingTx, pendingTxProposal]);
+
+  const dismissTxApproval = useCallback(() => {
+    signingEnclave.clearPending();
+    setApprovalSummary(null);
+    setApprovalError(null);
+  }, []);
 
   return {
     messages, isGenerating, isLoadingHistory, historyError, saveError,
@@ -350,5 +566,16 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     removeAttachedToken: () => setAttachedToken(undefined),
     attachedMedia, setAttachedMedia,
     removeAttachedMedia: () => setAttachedMedia(undefined),
+    pendingTxProposal,
+    approvalSummary,
+    isPreparingApproval,
+    isApprovingTx,
+    approvalError,
+    txConfirmationNotice,
+    dismissConfirmationNotice: () => setTxConfirmationNotice(null),
+    reviewPendingProposal,
+    launchTokenFromCard,
+    approvePendingTx,
+    dismissTxApproval,
   };
 }

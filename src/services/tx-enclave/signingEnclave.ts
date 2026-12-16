@@ -146,6 +146,8 @@ export type ExecuteApprovalParams = {
   readonly expectedDigestHex: string;
   /** Optional manual PIN fallback when hardware biometric is unavailable. */
   readonly pinOverride?: string;
+  /** Optional domain submission transport (e.g. Jupiter Studio /dbc-pool/submit) instead of raw RPC. */
+  readonly customBroadcaster?: (signedTxBase64: string) => Promise<string>;
 };
 
 export type ExecuteApprovalResult = {
@@ -156,6 +158,7 @@ export type ExecuteApprovalResult = {
 
 async function signAndBroadcastEnvelope(
   envelope: PendingApprovalEnvelope,
+  customBroadcaster?: (signedTxBase64: string) => Promise<string>,
 ): Promise<ExecuteApprovalResult> {
   const signed = await activeDeps.signTx(
     envelope.transactionBase64,
@@ -165,7 +168,10 @@ async function signAndBroadcastEnvelope(
   let signature: string;
 
   try {
-    signature = await activeDeps.sendTx(signed.signedTransactionBase64);
+    signature =
+      customBroadcaster !== undefined
+        ? await customBroadcaster(signed.signedTransactionBase64)
+        : await activeDeps.sendTx(signed.signedTransactionBase64);
   } catch (cause) {
     throw new SigningEnclaveError(
       'broadcast_failed',
@@ -355,7 +361,7 @@ export const signingEnclave = {
       }
 
       if (activeDeps.isExternalSignerMode()) {
-        return await signAndBroadcastEnvelope(envelope);
+        return await signAndBroadcastEnvelope(envelope, params.customBroadcaster);
       }
 
       // Require fresh per-transaction hardware authorization right before signing.
@@ -383,7 +389,7 @@ export const signingEnclave = {
 
         unlockedHere = true;
 
-        return await signAndBroadcastEnvelope(envelope);
+        return await signAndBroadcastEnvelope(envelope, params.customBroadcaster);
       } finally {
         if (wasLockedBefore && unlockedHere) {
           activeDeps.lockVault();

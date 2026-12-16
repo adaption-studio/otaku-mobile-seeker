@@ -4,8 +4,10 @@ import { z } from 'zod';
 
 import { Env } from '@/config/environment';
 import {
+  cardLoadingSchema,
   otakuCardSchema,
   parseOtakuStructuredMessage,
+  type CardLoadingState,
   type OtakuCard,
 } from '@/features/chat/domain/structuredOutputSchema';
 import type { ChatUIMessage } from '@/features/chat/domain/chatTypes';
@@ -25,6 +27,7 @@ export type StreamAssistantChatInput = {
   readonly existingChatId: string | null;
   readonly signal: AbortSignal;
   readonly onChatId?: (chatId: string) => void;
+  readonly onCardLoading?: (loading: CardLoadingState) => void;
   readonly onTxProposal?: (proposal: AssistantTxProposal) => void;
   readonly onUpdate: (text: string, isFinal: boolean, card?: OtakuCard) => void;
 };
@@ -44,6 +47,11 @@ const sseTxProposalSchema = z.union([
     proposal: assistantTxProposalSchema,
   }),
 ]);
+
+const sseCardLoadingSchema = z.object({
+  type: z.literal('data-card-loading'),
+  data: cardLoadingSchema,
+});
 
 const sseOtakuCardSchema = z.object({
   type: z.literal('data-otaku-card'),
@@ -196,7 +204,7 @@ export async function streamAssistantChatReply(
   let streamedCard: OtakuCard | undefined;
   let lastEmitMs = 0;
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
-  const STREAM_FLUSH_MS = 35;
+  const STREAM_FLUSH_MS = 20;
 
   const flushVisibleText = () => {
     if (pendingTimer !== null) {
@@ -246,6 +254,14 @@ export async function streamAssistantChatReply(
           'data' in parsedProposal.data ? parsedProposal.data.data : parsedProposal.data.proposal;
 
         input.onTxProposal?.(proposal);
+
+        return;
+      }
+
+      const parsedLoading = sseCardLoadingSchema.safeParse(json);
+
+      if (parsedLoading.success) {
+        input.onCardLoading?.(parsedLoading.data.data);
 
         return;
       }

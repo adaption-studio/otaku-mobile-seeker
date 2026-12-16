@@ -271,7 +271,15 @@ export const tokenLaunchCardSchema = z.object({
   name: z.string(),
   ticker: z.string(),
   description: z.string(),
-  platform: z.enum(['pump', 'bags', 'bonk']),
+  platform: z.enum(['jupiter_studio', 'pump', 'bags', 'bonk']),
+  preset: z.enum(['meme', 'indie', 'custom']).nullable().optional().default(null),
+  mintAddress: z.string().nullable().optional().default(null),
+  initialMarketCapUsd: z.number().nullable().optional().default(null),
+  migrationMarketCapUsd: z.number().nullable().optional().default(null),
+  antiSniping: z.boolean().nullable().optional().default(null),
+  feeBps: z.number().nullable().optional().default(null),
+  isLpLocked: z.boolean().nullable().optional().default(null),
+  studioUrl: z.string().nullable().optional().default(null),
   imageUrl: z.string().nullable(),
   initialBuySol: z.number().nullable(),
   websiteUrl: z.string().nullable(),
@@ -279,6 +287,34 @@ export const tokenLaunchCardSchema = z.object({
   telegramUrl: z.string().nullable(),
   status: z.enum(['preview', 'ready']),
 });
+
+export const cardLoadingSchema = z.object({
+  cardType: z.enum([
+    'token_overview',
+    'token_list',
+    'token_comparison',
+    'portfolio_snapshot',
+    'wallet_preview',
+    'wallet_tx_history',
+    'nft_collection',
+    'nft_item',
+    'swap_preview',
+    'prediction_market',
+    'perp_market',
+    'transaction_receipt',
+    'pnl_overview',
+    'token_launch',
+    'social_feed',
+    'tweet',
+    'limit_order',
+    'dca_schedule',
+  ]),
+  toolName: z.string(),
+  label: z.string(),
+  status: z.enum(['loading', 'ready', 'error']),
+});
+
+export type CardLoadingState = z.infer<typeof cardLoadingSchema>;
 
 export const socialFeedItemSchema = z.object({
   id: z.string(),

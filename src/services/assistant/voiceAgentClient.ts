@@ -102,6 +102,11 @@ const voiceServerEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('transcript.agent.delta'), delta: z.string() }),
   z.object({ type: z.literal('tool.start'), name: z.string() }),
   z.object({
+    type: z.literal('card.loading'),
+    toolName: z.string(),
+    status: z.enum(['loading', 'ready', 'error']),
+  }),
+  z.object({
     type: z.literal('tool.result'),
     name: z.string(),
     ok: z.boolean(),

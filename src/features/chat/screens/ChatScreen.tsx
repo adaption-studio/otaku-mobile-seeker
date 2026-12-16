@@ -1,11 +1,13 @@
+import { Ionicons } from '@expo/vector-icons';
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native';
 import { useRouter } from 'expo-router';
 import { memo, useCallback, useMemo, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardGestureArea } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AssistantTxApprovalModal } from '@/features/assistant/components/AssistantTxApprovalModal';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { AppButton } from '@/design/components/AppButton';
@@ -65,6 +67,17 @@ export const ChatScreen = memo(function ChatScreen({
     attachedMedia,
     setAttachedMedia,
     removeAttachedMedia,
+    pendingTxProposal,
+    approvalSummary,
+    isPreparingApproval,
+    isApprovingTx,
+    approvalError,
+    txConfirmationNotice,
+    dismissConfirmationNotice,
+    reviewPendingProposal,
+    launchTokenFromCard,
+    approvePendingTx,
+    dismissTxApproval,
   } = useChatSession(initialToken, chatId);
 
   const handleBack = useCallback(() => {
@@ -113,13 +126,16 @@ export const ChatScreen = memo(function ChatScreen({
     return <ChatAssistantMessage
       content={message.content}
       card={message.card}
+      cardLoading={message.cardLoading}
       tools={message.tools}
       tasksCount={message.tasksCount}
       duration={message.duration}
       isStreaming={message.isStreaming}
       onSelectToken={setAttachedToken}
+      onLaunchToken={(draft) => { void launchTokenFromCard(draft); }}
+      onReviewLaunch={() => { void reviewPendingProposal(); }}
     />;
-  }, [setAttachedToken]);
+  }, [setAttachedToken, launchTokenFromCard, reviewPendingProposal]);
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top, backgroundColor: theme.background }]}>
@@ -169,6 +185,44 @@ export const ChatScreen = memo(function ChatScreen({
           }
         />
 
+        {txConfirmationNotice ? (
+          <Pressable
+            accessibilityLabel="Dismiss transaction confirmation"
+            accessibilityRole="button"
+            onPress={dismissConfirmationNotice}
+            style={styles.txProposalBanner}
+          >
+            <Ionicons color="#35E066" name="checkmark-circle" size={18} />
+            <AppText style={styles.txProposalText} numberOfLines={2}>
+              {txConfirmationNotice}
+            </AppText>
+            <Ionicons color="rgba(255, 255, 255, 0.7)" name="close" size={16} />
+          </Pressable>
+        ) : null}
+
+        {pendingTxProposal !== null ? (
+          <Pressable
+            accessibilityLabel="Review transaction"
+            accessibilityRole="button"
+            disabled={isPreparingApproval}
+            onPress={() => {
+              void reviewPendingProposal();
+            }}
+            style={({ pressed }) => [
+              styles.txProposalBanner,
+              pressed && styles.txProposalBannerPressed,
+            ]}
+          >
+            <Ionicons color="#35E066" name="shield-checkmark" size={18} />
+            <AppText style={styles.txProposalText} numberOfLines={1}>
+              {isPreparingApproval
+                ? 'Verifying transaction on-chain…'
+                : pendingTxProposal.advisoryTitle || 'Review & Approve Transaction'}
+            </AppText>
+            <Ionicons color="rgba(255, 255, 255, 0.7)" name="chevron-forward" size={16} />
+          </Pressable>
+        ) : null}
+
         {/* Input Container lifted smoothly via useChatKeyboardAnimation */}
         <View style={styles.inputWrapper}>
           <ChatInputBar
@@ -184,6 +238,17 @@ export const ChatScreen = memo(function ChatScreen({
           <Animated.View style={keyboardSpacerStyle} />
         </View>
       </KeyboardGestureArea>
+
+      <AssistantTxApprovalModal
+        visible={approvalSummary !== null}
+        summary={approvalSummary}
+        isApproving={isApprovingTx}
+        errorMessage={approvalError}
+        onApprove={(pinOverride) => {
+          void approvePendingTx(pinOverride);
+        }}
+        onDismiss={dismissTxApproval}
+      />
     </AppScreen>
   );
 });
@@ -207,5 +272,27 @@ const styles = StyleSheet.create({
   status: {
     paddingHorizontal: Spacing.three,
     gap: Spacing.two,
+  },
+  txProposalBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#1D211F',
+    borderWidth: 1,
+    borderColor: 'rgba(53, 224, 102, 0.35)',
+    borderRadius: 18,
+    marginHorizontal: Spacing.three,
+    marginBottom: Spacing.two,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  txProposalBannerPressed: {
+    opacity: 0.85,
+  },
+  txProposalText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
 });

@@ -19,6 +19,8 @@ const { decodeAltAddressesFromBytes } = await import('../altResolver');
 
 const {
   auditTransactionInstructions,
+  METAPLEX_TOKEN_METADATA_PROGRAM_ID,
+  METEORA_DBC_PROGRAM_ID,
   SPL_TOKEN_PROGRAM_ID,
   SYSTEM_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
@@ -267,5 +269,62 @@ describe('instructionFirewall & altResolver', () => {
 
     expect(() => decodeAltAddressesFromBytes(new Uint8Array(20))).toThrow();
     expect(() => decodeAltAddressesFromBytes(new Uint8Array(56 + 17))).toThrow();
+  });
+
+  it('allows Jupiter Studio Meteora DBC and Metaplex Token Metadata programs while keeping inner-CPI drains blocked', () => {
+    const dbcAccounts = [SIGNER, ATTACKER, METEORA_DBC_PROGRAM_ID];
+
+    const dbcTx = buildTestTxBase64({
+      accounts: dbcAccounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data: new Uint8Array([1, 2, 3, 4]),
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: dbcTx,
+        resolvedAccountKeys: dbcAccounts,
+        signerAddress: SIGNER,
+      }).allowed,
+    ).toBe(true);
+
+    const metadataAccounts = [SIGNER, ATTACKER, METAPLEX_TOKEN_METADATA_PROGRAM_ID];
+
+    const metadataTx = buildTestTxBase64({
+      accounts: metadataAccounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data: new Uint8Array([33, 1, 0]),
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: metadataTx,
+        resolvedAccountKeys: metadataAccounts,
+        signerAddress: SIGNER,
+      }).allowed,
+    ).toBe(true);
+
+    const innerCpiDrain = auditTransactionInstructions({
+      transactionBase64: dbcTx,
+      resolvedAccountKeys: [SIGNER, ATTACKER, METEORA_DBC_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID],
+      signerAddress: SIGNER,
+      innerInstructions: [
+        {
+          index: 0,
+          instructions: [
+            {
+              programIdIndex: 3,
+              accounts: [0, 1],
+              data: bytesToBase64(new Uint8Array([6, 0, 1])),
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(innerCpiDrain.allowed).toBe(false);
+    expect(innerCpiDrain.findings[0]?.code).toBe('blocked_set_authority');
   });
 });

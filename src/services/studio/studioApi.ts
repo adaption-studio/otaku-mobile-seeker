@@ -1,0 +1,89 @@
+import { z } from 'zod';
+
+import { tokenLaunchCardSchema, type OtakuCard } from '@/features/chat/domain/structuredOutputSchema';
+import { apiClient } from '@/services/api/apiClient';
+import { Endpoints } from '@/services/api/endpoints';
+import {
+  assistantTxProposalSchema,
+  type AssistantTxProposal,
+} from '@/services/tx-firewall/txFirewallTypes';
+
+export type PrepareStudioLaunchRequest = {
+  readonly name: string;
+  readonly ticker: string;
+  readonly description: string;
+  readonly preset?: 'meme' | 'indie' | 'custom';
+  readonly quoteToken?: 'USDC' | 'SOL';
+  readonly initialMarketCapUsd?: number;
+  readonly migrationMarketCapUsd?: number;
+  readonly antiSniping?: boolean;
+  readonly feeBps?: 100 | 200;
+  readonly isLpLocked?: boolean;
+  readonly websiteUrl?: string;
+  readonly twitterUrl?: string;
+  readonly telegramUrl?: string;
+  readonly imageBytesBase64?: string;
+  readonly imageContentType?: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+};
+
+const prepareStudioEnvelopeSchema = z.object({
+  success: z.literal(true),
+  proposal: assistantTxProposalSchema,
+  card: tokenLaunchCardSchema,
+  mint: z.string(),
+  studioUrl: z.string(),
+});
+
+const submitStudioEnvelopeSchema = z.object({
+  success: z.literal(true),
+  mint: z.string(),
+  configKey: z.string(),
+  studioUrl: z.string(),
+});
+
+export async function prepareStudioTokenLaunch(input: PrepareStudioLaunchRequest): Promise<{
+  readonly proposal: AssistantTxProposal;
+  readonly card: Extract<OtakuCard, { type: 'token_launch' }>;
+  readonly mint: string;
+  readonly studioUrl: string;
+}> {
+  return await apiClient.request({
+    method: 'POST',
+    path: Endpoints.studio.prepare,
+    body: input,
+    parse: (rawBody) => {
+      const parsed = prepareStudioEnvelopeSchema.parse(JSON.parse(rawBody));
+
+      return {
+        proposal: parsed.proposal,
+        card: parsed.card,
+        mint: parsed.mint,
+        studioUrl: parsed.studioUrl,
+      };
+    },
+  });
+}
+
+export async function submitSignedStudioLaunch(input: {
+  readonly signedTransaction: string;
+  readonly content?: string;
+}): Promise<{
+  readonly mint: string;
+  readonly configKey: string;
+  readonly studioUrl: string;
+}> {
+  return await apiClient.request({
+    method: 'POST',
+    path: Endpoints.studio.submit,
+    body: input,
+    parse: (rawBody) => {
+      const parsed = submitStudioEnvelopeSchema.parse(JSON.parse(rawBody));
+
+      return {
+        mint: parsed.mint,
+        configKey: parsed.configKey,
+        studioUrl: parsed.studioUrl,
+      };
+    },
+  });
+}

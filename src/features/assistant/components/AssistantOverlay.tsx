@@ -23,6 +23,7 @@ import { Radius } from "@/design/foundations/radius";
 import { Spacing } from "@/design/foundations/spacing";
 import { MarkdownRenderer } from "@/features/chat/components/MarkdownRenderer";
 import { ChatCardRenderer } from "@/features/chat/components/cards/ChatCardRenderer";
+import { ChatCardSkeleton } from "@/features/chat/components/cards/ChatCardSkeleton";
 import { VoiceAssistantService } from "@/services/assistant/voiceAssistant";
 import {
   captureChatCameraImage,
@@ -94,6 +95,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     userQuery,
     responseText,
     responseCard,
+    cardLoading,
     isGenerating,
     isFirstTimeUser,
     pendingAttachments,
@@ -112,12 +114,25 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     startVoiceMode,
     stopVoiceMode,
     submitPrompt,
+    launchTokenFromCard,
     reviewPendingProposal,
     approvePendingTx,
     dismissTxApproval,
   } = useAssistantOverlay();
 
-  const isLoadingBeforeResponse = isGenerating && responseText.length === 0;
+  const hasVisibleCard =
+    responseCard !== undefined && responseCard.type !== "conversation";
+
+  const isCardLoading =
+    cardLoading !== undefined &&
+    cardLoading.status === "loading" &&
+    !hasVisibleCard;
+
+  const isLoadingBeforeResponse =
+    isGenerating &&
+    responseText.length === 0 &&
+    !hasVisibleCard &&
+    !isCardLoading;
 
   const [inputVal, setInputVal] = useState("");
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
@@ -150,9 +165,8 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
 
   const shouldShowTopCard =
     !isVoiceMode &&
-    !isLoadingBeforeResponse &&
     !isActionMenuOpen &&
-    (Boolean(responseText) || isFirstTimeUser);
+    (isCardLoading || hasVisibleCard || Boolean(responseText) || isFirstTimeUser);
 
   const handleSend = useCallback(() => {
     const text = inputVal.trim();
@@ -417,7 +431,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                 showsVerticalScrollIndicator={false}
                 style={styles.scrollView}
               >
-                {responseText ? (
+                {responseText || hasVisibleCard || isCardLoading ? (
                   <View style={styles.responseContainer}>
                     {sentAttachments.length > 0 ? (
                       <ScrollView
@@ -476,9 +490,24 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                       </ScrollView>
                     ) : null}
 
-                    <ChatCardRenderer card={responseCard} />
+                    {hasVisibleCard ? (
+                      <ChatCardRenderer
+                        card={responseCard}
+                        onLaunchToken={(draft) => {
+                          void launchTokenFromCard(draft);
+                        }}
+                        onReviewLaunch={() => {
+                          void reviewPendingProposal();
+                        }}
+                      />
+                    ) : isCardLoading && cardLoading ? (
+                      <ChatCardSkeleton
+                        cardType={cardLoading.cardType}
+                        label={cardLoading.label}
+                      />
+                    ) : null}
 
-                    <MarkdownRenderer content={responseText} />
+                    {responseText ? <MarkdownRenderer content={responseText} /> : null}
 
                     {/* Actions bar */}
                     <View style={styles.actionsBar}>

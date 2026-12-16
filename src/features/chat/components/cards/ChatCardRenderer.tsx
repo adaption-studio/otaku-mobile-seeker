@@ -23,6 +23,7 @@ import {
   LimitOrderChatCard,
   SocialFeedChatCard,
   TokenLaunchChatCard,
+  type TokenLaunchSubmitDraft,
   TweetChatCard,
 } from './SocialAndOrderCards';
 import { TokenComparisonChatCard } from './TokenComparisonChatCard';
@@ -32,11 +33,15 @@ import { TokenOverviewChatCard } from './TokenOverviewChatCard';
 type ChatCardRendererProps = {
   readonly card?: OtakuCard;
   readonly onSelectToken?: (token: AttachedToken) => void;
+  readonly onLaunchToken?: (draft: TokenLaunchSubmitDraft) => void;
+  readonly onReviewLaunch?: () => void;
 };
 
 export const ChatCardRenderer = memo(function ChatCardRenderer({
   card,
   onSelectToken,
+  onLaunchToken,
+  onReviewLaunch,
 }: ChatCardRendererProps) {
   if (card === undefined) {
     return null;
@@ -72,7 +77,13 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
     case 'pnl_overview':
       return <PnlOverviewChatCard card={card} />;
     case 'token_launch':
-      return <TokenLaunchChatCard card={card} />;
+      return (
+        <TokenLaunchChatCard
+          card={card}
+          onLaunchToken={onLaunchToken}
+          onReviewLaunch={onReviewLaunch}
+        />
+      );
     case 'social_feed':
       return <SocialFeedChatCard card={card} />;
     case 'tweet':

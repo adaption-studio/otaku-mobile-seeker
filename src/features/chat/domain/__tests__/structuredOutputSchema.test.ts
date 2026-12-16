@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
 import { chatDisplayText } from '@/services/chat/chatProtocol';
-import { parseOtakuStructuredMessage, safeHttpsUrl } from '../structuredOutputSchema';
+import {
+  cardLoadingSchema,
+  parseOtakuStructuredMessage,
+  safeHttpsUrl,
+  tokenLaunchCardSchema,
+} from '../structuredOutputSchema';
 
 describe('structuredOutputSchema (12-card union + streaming parser)', () => {
   test('streams partial JSON content cleanly without exposing raw braces', () => {
@@ -318,5 +323,81 @@ describe('structuredOutputSchema (12-card union + streaming parser)', () => {
     expect(safeHttpsUrl('data:text/html,<script>alert(1)</script>')).toBeUndefined();
     expect(safeHttpsUrl('http://insecure.example.com')).toBeUndefined();
     expect(safeHttpsUrl('https://solscan.io/token/SOL')).toBe('https://solscan.io/token/SOL');
+  });
+
+  test('validates cardLoadingSchema and Jupiter Studio tokenLaunchCardSchema with legacy backward-compatibility', () => {
+    const loadingResult = cardLoadingSchema.safeParse({
+      toolName: 'prepareTokenLaunch',
+      cardType: 'token_launch',
+      status: 'loading',
+      label: 'Preparing Jupiter Studio launch...',
+    });
+
+    const readyResult = cardLoadingSchema.safeParse({
+      toolName: 'getTokenDetails',
+      cardType: 'token_overview',
+      label: 'Token overview ready',
+      status: 'ready',
+    });
+
+    const errorNftResult = cardLoadingSchema.safeParse({
+      toolName: 'getNftItem',
+      cardType: 'nft_item',
+      label: 'Failed to load NFT',
+      status: 'error',
+    });
+
+    expect(loadingResult.success).toBe(true);
+    expect(readyResult.success).toBe(true);
+    expect(errorNftResult.success).toBe(true);
+
+    const studioLaunch = tokenLaunchCardSchema.parse({
+      type: 'token_launch',
+      name: 'Otaku Coin',
+      ticker: 'OTAKU',
+      description: 'Launched directly on Jupiter Studio.',
+      imageUrl: 'https://example.com/otaku.png',
+      platform: 'jupiter_studio',
+      preset: 'meme',
+      mintAddress: 'So11111111111111111111111111111111111111112',
+      initialMarketCapUsd: 16000,
+      migrationMarketCapUsd: 69000,
+      antiSniping: true,
+      feeBps: 100,
+      isLpLocked: true,
+      studioUrl: 'https://jup.ag/studio/So11111111111111111111111111111111111111112',
+      websiteUrl: null,
+      twitterUrl: null,
+      telegramUrl: null,
+      initialBuySol: null,
+      status: 'ready',
+    });
+
+    expect(studioLaunch.platform).toBe('jupiter_studio');
+    expect(studioLaunch.preset).toBe('meme');
+    expect(studioLaunch.isLpLocked).toBe(true);
+
+    const legacyLaunch = tokenLaunchCardSchema.parse({
+      type: 'token_launch',
+      name: 'Legacy Coin',
+      ticker: 'LEG',
+      description: 'Persisted before Jupiter Studio upgrade.',
+      imageUrl: null,
+      platform: 'pump',
+      websiteUrl: null,
+      twitterUrl: null,
+      telegramUrl: null,
+      initialBuySol: 0.5,
+      status: 'preview',
+    });
+
+    expect(legacyLaunch.preset).toBeNull();
+    expect(legacyLaunch.mintAddress).toBeNull();
+    expect(legacyLaunch.initialMarketCapUsd).toBeNull();
+    expect(legacyLaunch.migrationMarketCapUsd).toBeNull();
+    expect(legacyLaunch.antiSniping).toBeNull();
+    expect(legacyLaunch.feeBps).toBeNull();
+    expect(legacyLaunch.isLpLocked).toBeNull();
+    expect(legacyLaunch.studioUrl).toBeNull();
   });
 });

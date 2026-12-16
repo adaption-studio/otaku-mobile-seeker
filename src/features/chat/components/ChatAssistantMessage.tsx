@@ -1,12 +1,14 @@
-import { memo, useDeferredValue, useEffect } from 'react';
+import { memo, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { AppText } from '@/design/components/AppText';
 import { Spacing } from '@/design/foundations/spacing';
 import type { AttachedToken, ToolCallItem } from '../domain/chatTypes';
-import type { OtakuCard } from '../domain/structuredOutputSchema';
+import type { CardLoadingState, OtakuCard } from '../domain/structuredOutputSchema';
 import { ChatCardRenderer } from './cards/ChatCardRenderer';
+import { ChatCardSkeleton, inferCardLoadingFromToolName } from './cards/ChatCardSkeleton';
+import type { TokenLaunchSubmitDraft } from './cards/SocialAndOrderCards';
 import { ChatToolMetadataRow } from './ChatToolMetadataRow';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
@@ -18,16 +20,20 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 const SmoothCardWrapper = memo(function SmoothCardWrapper({
   card,
   onSelectToken,
+  onLaunchToken,
+  onReviewLaunch,
 }: {
   readonly card: OtakuCard;
   readonly onSelectToken?: (token: AttachedToken) => void;
+  readonly onLaunchToken?: (draft: TokenLaunchSubmitDraft) => void;
+  readonly onReviewLaunch?: () => void;
 }) {
   const opacity = useSharedValue(0);
   const translateY = useSharedValue(6);
 
   useEffect(() => {
-    opacity.value = withTiming(1, { duration: 200 });
-    translateY.value = withTiming(0, { duration: 200 });
+    opacity.value = withTiming(1, { duration: 180 });
+    translateY.value = withTiming(0, { duration: 180 });
   }, [opacity, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -37,7 +43,12 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
 
   return (
     <Animated.View style={animatedStyle}>
-      <ChatCardRenderer card={card} onSelectToken={onSelectToken} />
+      <ChatCardRenderer
+        card={card}
+        onSelectToken={onSelectToken}
+        onLaunchToken={onLaunchToken}
+        onReviewLaunch={onReviewLaunch}
+      />
     </Animated.View>
   );
 });
@@ -45,12 +56,15 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
 interface ChatAssistantMessageProps {
   content: string;
   card?: OtakuCard;
+  cardLoading?: CardLoadingState;
   tools?: ToolCallItem[];
   tasksCount?: string;
   duration?: string;
   showMetadata?: boolean;
   isStreaming?: boolean;
   onSelectToken?: (token: AttachedToken) => void;
+  onLaunchToken?: (draft: TokenLaunchSubmitDraft) => void;
+  onReviewLaunch?: () => void;
 }
 
 function getToolProgressLabel(tools?: ToolCallItem[]): string {
@@ -94,7 +108,8 @@ function getToolProgressLabel(tools?: ToolCallItem[]): string {
     case 'searchTwitter':
       return 'Searching X posts…';
     case 'previewTokenLaunch':
-      return 'Preparing token launch preview…';
+    case 'prepareTokenLaunch':
+      return 'Preparing Jupiter Studio token launch…';
     case 'previewLimitOrder':
       return 'Preparing limit order preview…';
     case 'previewDcaSchedule':
@@ -109,25 +124,43 @@ function getToolProgressLabel(tools?: ToolCallItem[]): string {
 export const ChatAssistantMessage = memo(function ChatAssistantMessage({
   content,
   card,
+  cardLoading,
   tools,
   duration,
   showMetadata = true,
   isStreaming = false,
   onSelectToken,
+  onLaunchToken,
+  onReviewLaunch,
 }: ChatAssistantMessageProps) {
-  const deferredContent = useDeferredValue(content);
-  const renderedContent = isStreaming ? deferredContent : content;
   const hasVisibleCard = card !== undefined && card.type !== 'conversation';
+  const callingTool = tools?.find((tool) => tool.status === 'calling');
+  const inferredLoading = callingTool ? inferCardLoadingFromToolName(callingTool.toolName) : undefined;
+
+  const effectiveCardLoading =
+    cardLoading?.status === 'loading' ? cardLoading : inferredLoading;
 
   return (
     <View style={styles.container}>
       {hasVisibleCard ? (
-        <SmoothCardWrapper card={card} onSelectToken={onSelectToken} />
+        <SmoothCardWrapper
+          card={card}
+          onSelectToken={onSelectToken}
+          onLaunchToken={onLaunchToken}
+          onReviewLaunch={onReviewLaunch}
+        />
       ) : null}
 
-      {renderedContent.length > 0 ? <MarkdownRenderer content={renderedContent} /> : null}
+      {!hasVisibleCard && isStreaming && effectiveCardLoading ? (
+        <ChatCardSkeleton
+          cardType={effectiveCardLoading.cardType}
+          label={effectiveCardLoading.label}
+        />
+      ) : null}
 
-      {isStreaming && !renderedContent ? (
+      {content.length > 0 ? <MarkdownRenderer content={content} /> : null}
+
+      {isStreaming && !content && !effectiveCardLoading ? (
         <AppText color="textSecondary">{getToolProgressLabel(tools)}</AppText>
       ) : null}
 
