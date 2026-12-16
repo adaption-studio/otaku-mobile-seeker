@@ -1314,6 +1314,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 14,
     paddingBottom: 6,
+    overflow: "visible",
   },
   voiceCaptionCard: {
     width: "100%",
@@ -1432,6 +1433,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 12,
     paddingVertical: 4,
+    overflow: "visible",
   },
   voiceCircleBtn: {
     width: 48,
@@ -1442,10 +1444,10 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255, 255, 255, 0.14)",
     alignItems: "center",
     justifyContent: "center",
-    elevation: 10,
-    shadowColor: "#1A73F2",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
+    elevation: 4,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
   },
 });

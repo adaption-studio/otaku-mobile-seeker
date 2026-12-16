@@ -613,6 +613,8 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
         ViewGroup.LayoutParams.MATCH_PARENT
       )
       setBackgroundColor(Color.TRANSPARENT)
+      clipChildren = false
+      clipToPadding = false
       isClickable = true
       isFocusable = true
       setOnClickListener {
@@ -624,6 +626,8 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     // 2. Bottom Sheet Container (pinned to bottom with system bar + IME inset clearance)
     val sheetContainer = LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
+      clipChildren = false
+      clipToPadding = false
       layoutParams = FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1614,6 +1618,8 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     // 3. In-Overlay Live Voice Mode UI (stays floating over any app — never opens MainActivity)
     val voiceOverlay = FrameLayout(context).apply {
       visibility = View.GONE
+      clipChildren = false
+      clipToPadding = false
       layoutParams = FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT
@@ -1687,6 +1693,8 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     val voiceBottomColumn = LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
       gravity = Gravity.CENTER_HORIZONTAL
+      clipChildren = false
+      clipToPadding = false
       layoutParams = FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1920,6 +1928,8 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     val voiceDock = LinearLayout(context).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
+      clipChildren = false
+      clipToPadding = false
       layoutParams = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT,
         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1969,7 +1979,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       setImageDrawable(createVectorDrawable(KEYBOARD_ICON_PATH, 21f, Color.WHITE, 24f))
       background = glossyDarkCircleBg(false)
       scaleType = ImageView.ScaleType.CENTER
-      elevation = 10f * density
+      elevation = 4f * density
       isClickable = true
       contentDescription = "Switch to typing"
       layoutParams = LinearLayout.LayoutParams(dpToPx(42f), dpToPx(42f)).apply {
@@ -1984,7 +1994,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       setImageDrawable(lightPlusIcon)
       background = glossyDarkCircleBg(false)
       scaleType = ImageView.ScaleType.CENTER
-      elevation = 10f * density
+      elevation = 4f * density
       isClickable = true
       contentDescription = "Add screen, photo, camera, or file"
       layoutParams = LinearLayout.LayoutParams(dpToPx(42f), dpToPx(42f)).apply {
@@ -2000,7 +2010,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       setImageDrawable(createVectorDrawable(SCREEN_ICON_PATH, 20f, Color.WHITE, 24f))
       background = glossyDarkCircleBg(false)
       scaleType = ImageView.ScaleType.CENTER
-      elevation = 10f * density
+      elevation = 4f * density
       isClickable = true
       contentDescription = "Share screenshot"
       layoutParams = LinearLayout.LayoutParams(dpToPx(42f), dpToPx(42f)).apply {
@@ -2013,7 +2023,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     }
 
     val orbView = NativeFluidOrbView(context).apply {
-      elevation = 12f * density
+      elevation = 6f * density
       layoutParams = LinearLayout.LayoutParams(dpToPx(132f), dpToPx(50f))
     }
     nativeFluidOrbView = orbView
@@ -2022,7 +2032,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       setImageDrawable(lightCloseIcon)
       background = glossyDarkCircleBg(true)
       scaleType = ImageView.ScaleType.CENTER
-      elevation = 10f * density
+      elevation = 4f * density
       isClickable = true
       contentDescription = "Close assistant"
       layoutParams = LinearLayout.LayoutParams(dpToPx(42f), dpToPx(42f)).apply {

@@ -4,12 +4,14 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.view.Choreographer
 import android.view.View
+import android.view.ViewOutlineProvider
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -31,6 +33,17 @@ class NativeFluidOrbView(context: Context) : View(context) {
   private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     style = Paint.Style.STROKE
+  }
+
+  init {
+    outlineProvider = object : ViewOutlineProvider() {
+      override fun getOutline(view: View, outline: Outline) {
+        if (view.width > 0 && view.height > 0) {
+          outline.setRoundRect(0, 0, view.width, view.height, view.height / 2f)
+        }
+      }
+    }
+    clipToOutline = true
   }
 
   private val frameCallback = object : Choreographer.FrameCallback {
