@@ -242,7 +242,7 @@ subprojects { subproject ->
   afterEvaluate {
     if (subproject.plugins.hasPlugin("com.android.library")) {
       subproject.android {
-        compileSdkVersion 36
+        compileSdkVersion (rootProject.ext.has("compileSdkVersion") ? rootProject.ext.compileSdkVersion : 37)
       }
     }
   }
