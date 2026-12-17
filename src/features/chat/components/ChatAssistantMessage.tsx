@@ -10,6 +10,11 @@ import { ChatCardRenderer } from './cards/ChatCardRenderer';
 import { ChatCardSkeleton, inferCardLoadingFromToolName } from './cards/ChatCardSkeleton';
 import type { TokenLaunchSubmitDraft } from './cards/SocialAndOrderCards';
 import type { TokenCleanupSubmitSelection } from './cards/TokenCleanupChatCard';
+import type {
+  PerpPositionCardItem,
+  PredictionPositionCardItem,
+  StudioFeesCardData,
+} from './cards/PositionAndFeeCards';
 import { ChatToolMetadataRow } from './ChatToolMetadataRow';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
@@ -25,6 +30,11 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
   onReviewLaunch,
   onPrepareCleanup,
   onReviewCleanup,
+  onClosePredictionPosition,
+  onClaimPredictionPosition,
+  onClosePerpPosition,
+  onClaimStudioFees,
+  onReviewPendingProposal,
 }: {
   readonly card: OtakuCard;
   readonly onSelectToken?: (token: AttachedToken) => void;
@@ -32,6 +42,11 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
   readonly onReviewLaunch?: () => void;
   readonly onPrepareCleanup?: (selection: TokenCleanupSubmitSelection) => void;
   readonly onReviewCleanup?: () => void;
+  readonly onClosePredictionPosition?: (item: PredictionPositionCardItem) => void;
+  readonly onClaimPredictionPosition?: (item: PredictionPositionCardItem) => void;
+  readonly onClosePerpPosition?: (item: PerpPositionCardItem) => void;
+  readonly onClaimStudioFees?: (card: StudioFeesCardData) => void;
+  readonly onReviewPendingProposal?: () => void;
 }) {
   const opacity = useSharedValue(0);
   const translateY = useSharedValue(6);
@@ -55,6 +70,11 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
         onReviewLaunch={onReviewLaunch}
         onPrepareCleanup={onPrepareCleanup}
         onReviewCleanup={onReviewCleanup}
+        onClosePredictionPosition={onClosePredictionPosition}
+        onClaimPredictionPosition={onClaimPredictionPosition}
+        onClosePerpPosition={onClosePerpPosition}
+        onClaimStudioFees={onClaimStudioFees}
+        onReviewPendingProposal={onReviewPendingProposal}
       />
     </Animated.View>
   );
@@ -74,6 +94,11 @@ interface ChatAssistantMessageProps {
   onReviewLaunch?: () => void;
   onPrepareCleanup?: (selection: TokenCleanupSubmitSelection) => void;
   onReviewCleanup?: () => void;
+  onClosePredictionPosition?: (item: PredictionPositionCardItem) => void;
+  onClaimPredictionPosition?: (item: PredictionPositionCardItem) => void;
+  onClosePerpPosition?: (item: PerpPositionCardItem) => void;
+  onClaimStudioFees?: (card: StudioFeesCardData) => void;
+  onReviewPendingProposal?: () => void;
 }
 
 function getToolProgressLabel(tools?: ToolCallItem[]): string {
@@ -127,6 +152,20 @@ function getToolProgressLabel(tools?: ToolCallItem[]): string {
       return 'Scanning token accounts & reclaimable SOL…';
     case 'prepareTokenCleanupTransaction':
       return 'Building unsigned SOL reclaim transaction…';
+    case 'getMyPredictionPositions':
+      return 'Loading your prediction positions…';
+    case 'prepareClosePredictionPosition':
+      return 'Preparing prediction position exit…';
+    case 'prepareClaimPredictionWinnings':
+      return 'Preparing prediction winnings claim…';
+    case 'getMyPerpPositions':
+      return 'Loading your Phoenix perp positions…';
+    case 'prepareClosePerpPosition':
+      return 'Preparing perp close transaction…';
+    case 'getStudioCreatorFees':
+      return 'Checking Jupiter Studio creator fees…';
+    case 'prepareClaimStudioFees':
+      return 'Preparing Studio creator fee claim…';
     case 'agentMemory':
       return 'Updating memory…';
     default:
@@ -147,6 +186,11 @@ export const ChatAssistantMessage = memo(function ChatAssistantMessage({
   onReviewLaunch,
   onPrepareCleanup,
   onReviewCleanup,
+  onClosePredictionPosition,
+  onClaimPredictionPosition,
+  onClosePerpPosition,
+  onClaimStudioFees,
+  onReviewPendingProposal,
 }: ChatAssistantMessageProps) {
   const hasVisibleCard = card !== undefined && card.type !== 'conversation';
   const callingTool = tools?.find((tool) => tool.status === 'calling');
@@ -165,6 +209,11 @@ export const ChatAssistantMessage = memo(function ChatAssistantMessage({
           onReviewLaunch={onReviewLaunch}
           onPrepareCleanup={onPrepareCleanup}
           onReviewCleanup={onReviewCleanup}
+          onClosePredictionPosition={onClosePredictionPosition}
+          onClaimPredictionPosition={onClaimPredictionPosition}
+          onClosePerpPosition={onClosePerpPosition}
+          onClaimStudioFees={onClaimStudioFees}
+          onReviewPendingProposal={onReviewPendingProposal}
         />
       ) : null}
 

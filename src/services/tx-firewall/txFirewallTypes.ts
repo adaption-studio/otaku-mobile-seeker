@@ -2,25 +2,58 @@ import { z } from 'zod';
 
 import type { TokenDelta } from '@/services/solana/simulation';
 
+export type FirewallJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | { readonly [key: string]: FirewallJsonValue }
+  | readonly FirewallJsonValue[];
+
+const firewallJsonValueSchema: z.ZodType<FirewallJsonValue> = z.lazy(() =>
+  z.union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.array(firewallJsonValueSchema),
+    z.record(z.string(), firewallJsonValueSchema),
+  ]),
+);
+
+const firewallJsonObjectSchema: z.ZodType<Record<string, FirewallJsonValue>> = z.record(
+  z.string(),
+  firewallJsonValueSchema,
+);
+
 export const assistantTxProposalSchema = z.object({
   id: z.string().trim().min(1).max(128),
   kind: z.enum([
     'swap',
     'transfer',
     'perp_order',
+    'perp_close',
     'predict_order',
+    'predict_close',
+    'predict_claim',
     'token_launch',
     'token_cleanup',
+    'studio_claim_fee',
     'transaction',
   ]),
   transactionBase64: z.string().trim().min(32).max(16_384),
   /** Advisory label only — NEVER displayed inside the hardware approval sheet. */
   advisoryTitle: z.string().trim().max(120).optional(),
-  submitMode: z.enum(['rpc', 'jupiter_studio']).optional(),
+  submitMode: z.enum(['rpc', 'jupiter_studio', 'jupiter_prediction']).optional(),
   studioMeta: z
     .object({
       mint: z.string().trim().min(32).max(44),
       content: z.string().trim().max(500).optional(),
+    })
+    .optional(),
+  predictionMeta: z
+    .object({
+      executionContext: firewallJsonObjectSchema,
     })
     .optional(),
 });

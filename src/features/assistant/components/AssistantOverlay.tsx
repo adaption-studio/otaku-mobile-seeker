@@ -116,6 +116,10 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     submitPrompt,
     launchTokenFromCard,
     prepareCleanupFromCard,
+    closePredictionFromCard,
+    claimPredictionFromCard,
+    closePerpFromCard,
+    claimStudioFeesFromCard,
     reviewPendingProposal,
     approvePendingTx,
     dismissTxApproval,
@@ -504,6 +508,21 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                           void prepareCleanupFromCard(selection);
                         }}
                         onReviewCleanup={() => {
+                          void reviewPendingProposal();
+                        }}
+                        onClosePredictionPosition={(item) => {
+                          void closePredictionFromCard(item);
+                        }}
+                        onClaimPredictionPosition={(item) => {
+                          void claimPredictionFromCard(item);
+                        }}
+                        onClosePerpPosition={(item) => {
+                          void closePerpFromCard(item);
+                        }}
+                        onClaimStudioFees={(feesCard) => {
+                          void claimStudioFeesFromCard(feesCard);
+                        }}
+                        onReviewPendingProposal={() => {
                           void reviewPendingProposal();
                         }}
                       />

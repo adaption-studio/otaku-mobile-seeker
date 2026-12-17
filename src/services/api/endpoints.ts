@@ -79,6 +79,10 @@ export const Endpoints = {
     prepare: '/api/v1/studio/tokens/prepare',
     /** Submit signed Jupiter Studio launch tx to index & broadcast via Studio API (authenticated). */
     submit: '/api/v1/studio/tokens/submit',
+    /** Query unclaimed and total creator fees for a Jupiter Studio token mint or pool (authenticated). */
+    fees: '/api/v1/studio/fees',
+    /** Prepare unsigned Jupiter Studio creator fee claim tx (authenticated). */
+    claimFees: '/api/v1/studio/fees/claim',
   },
   cleanup: {
     /** Scan SPL Token / Token-2022 accounts for locked rent SOL & burnable dust (authenticated). */

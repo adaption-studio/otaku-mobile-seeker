@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { chatDisplayText } from '@/services/chat/chatProtocol';
 import {
   cardLoadingSchema,
+  otakuCardSchema,
   parseOtakuStructuredMessage,
   safeHttpsUrl,
   tokenCleanupCardSchema,
@@ -463,5 +464,101 @@ describe('structuredOutputSchema (12-card union + streaming parser)', () => {
     expect(parsedCleanup.emptyAccountCount).toBe(1);
     expect(parsedCleanup.burnableAccountCount).toBe(1);
     expect(parsedCleanup.selectedAccounts).toEqual(['11111111111111111111111111111112']);
+  });
+
+  test('validates prediction_positions, perp_positions, and studio_fees cards plus loading skeletons', () => {
+    const loadingCardTypes = ['prediction_positions', 'perp_positions', 'studio_fees'] as const;
+
+    for (const cardType of loadingCardTypes) {
+      const parsed = cardLoadingSchema.safeParse({
+        toolName: `tool_${cardType}`,
+        cardType,
+        label: 'Loading...',
+        status: 'loading',
+      });
+
+      expect(parsed.success).toBe(true);
+    }
+
+    const predictionPositions = otakuCardSchema.parse({
+      type: 'prediction_positions',
+      title: 'Prediction Positions',
+      walletAddress: '11111111111111111111111111111112',
+      totalValueUsd: 68.5,
+      totalPnlUsd: 25.7,
+      openCount: 2,
+      claimableCount: 1,
+      positions: [
+        {
+          positionPubkey: '11111111111111111111111111111113',
+          marketId: 'BTC-100K',
+          eventId: 'evt_btc',
+          title: 'BTC above $100k?',
+          imageUrl: 'https://example.com/btc.png',
+          side: 'yes',
+          shares: '50.00',
+          valueUsd: 50,
+          pnlUsd: 22.5,
+          phase: 'resolved',
+          claimable: true,
+          claimed: false,
+          canClose: false,
+        },
+      ],
+    });
+
+    expect(predictionPositions.type).toBe('prediction_positions');
+
+    const perpPositions = otakuCardSchema.parse({
+      type: 'perp_positions',
+      title: 'Phoenix Perp Positions',
+      walletAddress: '11111111111111111111111111111112',
+      totalNotionalUsd: 828,
+      totalUnrealizedPnlUsd: 63,
+      openCount: 1,
+      positions: [
+        {
+          id: 'SOL-long-0',
+          symbol: 'SOL',
+          side: 'long',
+          sizeBase: 4.5,
+          notionalUsd: 828,
+          entryPrice: 170,
+          markPrice: 184,
+          unrealizedPnlUsd: 63,
+          leverage: 5,
+        },
+      ],
+    });
+
+    expect(perpPositions.type).toBe('perp_positions');
+
+    const studioFees = otakuCardSchema.parse({
+      type: 'studio_fees',
+      title: 'Jupiter Studio Creator Fees',
+      mintAddress: '11111111111111111111111111111114',
+      poolAddress: '11111111111111111111111111111115',
+      tokenName: 'Otaku Coin',
+      tokenSymbol: 'OTK',
+      quoteSymbol: 'USDC',
+      unclaimedRaw: '5000000',
+      totalRaw: '25000000',
+      unclaimedUi: 5,
+      totalUi: 25,
+      canClaim: true,
+      status: 'ready',
+    });
+
+    expect(studioFees.type).toBe('studio_fees');
+
+    const structuredPayload = JSON.stringify({
+      content: 'Your unclaimed fees are ready to claim.',
+      card: studioFees,
+    });
+
+    const parsedMessage = parseOtakuStructuredMessage(structuredPayload, false);
+
+    expect(parsedMessage.card.type).toBe('studio_fees');
+    expect(parsedMessage.content).toBe('Your unclaimed fees are ready to claim.');
   });
 });

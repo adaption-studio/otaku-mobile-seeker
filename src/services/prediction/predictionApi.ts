@@ -1,6 +1,7 @@
 import { apiClient } from '@/services/api/apiClient';
 import { Endpoints } from '@/services/api/endpoints';
 import { parseJsonBody } from '@/services/api/json';
+import type { FirewallJsonValue } from '@/services/tx-firewall/txFirewallTypes';
 
 /** Panta prediction market contracts (mirror `panta.schema.ts`). */
 export type PredictSide = 'yes' | 'no';
@@ -337,4 +338,78 @@ export async function submitPredictOrder(input: {
   }
 
   return { orderId: envelope.data.orderId, signature: envelope.data.signature };
+}
+
+export interface PreparedPredictionPositionTx {
+  readonly transaction: string;
+  readonly executionContext?: Record<string, FirewallJsonValue>;
+}
+
+interface PreparedPositionEnvelope {
+  success?: boolean;
+  data?: PreparedPredictionPositionTx;
+}
+
+export async function prepareClosePredictionPosition(
+  positionPubkey: string,
+): Promise<PreparedPredictionPositionTx> {
+  const envelope = await apiClient.request<PreparedPositionEnvelope, Record<string, never>>({
+    method: 'POST',
+    path: `${Endpoints.prediction.positions}/${encodeURIComponent(positionPubkey)}/close`,
+    body: {},
+    auth: true,
+    retry: false,
+    parse: parseJsonBody<PreparedPositionEnvelope>,
+  });
+
+  if (envelope.data === undefined || !envelope.data.transaction) {
+    throw new Error('Prediction close transaction builder did not return a transaction.');
+  }
+
+  return envelope.data;
+}
+
+export async function prepareClaimPredictionPosition(
+  positionPubkey: string,
+): Promise<PreparedPredictionPositionTx> {
+  const envelope = await apiClient.request<PreparedPositionEnvelope, Record<string, never>>({
+    method: 'POST',
+    path: `${Endpoints.prediction.positions}/${encodeURIComponent(positionPubkey)}/claim`,
+    body: {},
+    auth: true,
+    retry: false,
+    parse: parseJsonBody<PreparedPositionEnvelope>,
+  });
+
+  if (envelope.data === undefined || !envelope.data.transaction) {
+    throw new Error('Prediction claim transaction builder did not return a transaction.');
+  }
+
+  return envelope.data;
+}
+
+export async function submitSignedPredictionTransaction(input: {
+  readonly signedTransaction: string;
+  readonly executionContext: Record<string, FirewallJsonValue>;
+}): Promise<{ readonly signature: string; readonly status: string }> {
+  const envelope = await apiClient.request<
+    { success?: boolean; data?: { signature: string; status: string } },
+    { signedTransaction: string; executionContext: Record<string, FirewallJsonValue> }
+  >({
+    method: 'POST',
+    path: Endpoints.prediction.submit,
+    body: input,
+    auth: true,
+    retry: false,
+    parse: parseJsonBody<{ success?: boolean; data?: { signature: string; status: string } }>,
+  });
+
+  if (envelope.data === undefined || !envelope.data.signature) {
+    throw new Error('Prediction execution response did not include a signature.');
+  }
+
+  return {
+    signature: envelope.data.signature,
+    status: envelope.data.status,
+  };
 }

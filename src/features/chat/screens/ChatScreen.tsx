@@ -77,6 +77,10 @@ export const ChatScreen = memo(function ChatScreen({
     reviewPendingProposal,
     launchTokenFromCard,
     prepareCleanupFromCard,
+    closePredictionFromCard,
+    claimPredictionFromCard,
+    closePerpFromCard,
+    claimStudioFeesFromCard,
     approvePendingTx,
     dismissTxApproval,
   } = useChatSession(initialToken, chatId);
@@ -137,8 +141,22 @@ export const ChatScreen = memo(function ChatScreen({
       onReviewLaunch={() => { void reviewPendingProposal(); }}
       onPrepareCleanup={(selection) => { void prepareCleanupFromCard(selection); }}
       onReviewCleanup={() => { void reviewPendingProposal(); }}
+      onClosePredictionPosition={(item) => { void closePredictionFromCard(item); }}
+      onClaimPredictionPosition={(item) => { void claimPredictionFromCard(item); }}
+      onClosePerpPosition={(item) => { void closePerpFromCard(item); }}
+      onClaimStudioFees={(feesCard) => { void claimStudioFeesFromCard(feesCard); }}
+      onReviewPendingProposal={() => { void reviewPendingProposal(); }}
     />;
-  }, [setAttachedToken, launchTokenFromCard, prepareCleanupFromCard, reviewPendingProposal]);
+  }, [
+    setAttachedToken,
+    launchTokenFromCard,
+    prepareCleanupFromCard,
+    closePredictionFromCard,
+    claimPredictionFromCard,
+    closePerpFromCard,
+    claimStudioFeesFromCard,
+    reviewPendingProposal,
+  ]);
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top, backgroundColor: theme.background }]}>

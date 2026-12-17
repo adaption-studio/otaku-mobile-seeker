@@ -26,6 +26,14 @@ import {
   type TokenLaunchSubmitDraft,
   TweetChatCard,
 } from './SocialAndOrderCards';
+import {
+  PerpPositionsChatCard,
+  PredictionPositionsChatCard,
+  StudioFeesChatCard,
+  type PerpPositionCardItem,
+  type PredictionPositionCardItem,
+  type StudioFeesCardData,
+} from './PositionAndFeeCards';
 import { TokenComparisonChatCard } from './TokenComparisonChatCard';
 import {
   TokenCleanupChatCard,
@@ -41,6 +49,11 @@ type ChatCardRendererProps = {
   readonly onReviewLaunch?: () => void;
   readonly onPrepareCleanup?: (selection: TokenCleanupSubmitSelection) => void;
   readonly onReviewCleanup?: () => void;
+  readonly onClosePredictionPosition?: (item: PredictionPositionCardItem) => void;
+  readonly onClaimPredictionPosition?: (item: PredictionPositionCardItem) => void;
+  readonly onClosePerpPosition?: (item: PerpPositionCardItem) => void;
+  readonly onClaimStudioFees?: (card: StudioFeesCardData) => void;
+  readonly onReviewPendingProposal?: () => void;
 };
 
 export const ChatCardRenderer = memo(function ChatCardRenderer({
@@ -50,6 +63,11 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
   onReviewLaunch,
   onPrepareCleanup,
   onReviewCleanup,
+  onClosePredictionPosition,
+  onClaimPredictionPosition,
+  onClosePerpPosition,
+  onClaimStudioFees,
+  onReviewPendingProposal,
 }: ChatCardRendererProps) {
   if (card === undefined) {
     return null;
@@ -106,6 +124,29 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
           card={card}
           onPrepareCleanup={onPrepareCleanup}
           onReviewCleanup={onReviewCleanup}
+        />
+      );
+    case 'prediction_positions':
+      return (
+        <PredictionPositionsChatCard
+          card={card}
+          onClosePredictionPosition={onClosePredictionPosition}
+          onClaimPredictionPosition={onClaimPredictionPosition}
+        />
+      );
+    case 'perp_positions':
+      return (
+        <PerpPositionsChatCard
+          card={card}
+          onClosePerpPosition={onClosePerpPosition}
+        />
+      );
+    case 'studio_fees':
+      return (
+        <StudioFeesChatCard
+          card={card}
+          onClaimStudioFees={onClaimStudioFees}
+          onReviewPendingProposal={onReviewPendingProposal}
         />
       );
   }

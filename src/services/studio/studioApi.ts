@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-import { tokenLaunchCardSchema, type OtakuCard } from '@/features/chat/domain/structuredOutputSchema';
+import {
+  studioFeesCardSchema,
+  tokenLaunchCardSchema,
+  type OtakuCard,
+} from '@/features/chat/domain/structuredOutputSchema';
 import { apiClient } from '@/services/api/apiClient';
 import { Endpoints } from '@/services/api/endpoints';
 import {
@@ -39,6 +43,17 @@ const submitStudioEnvelopeSchema = z.object({
   mint: z.string(),
   configKey: z.string(),
   studioUrl: z.string(),
+});
+
+const studioFeesQueryEnvelopeSchema = z.object({
+  success: z.literal(true),
+  card: studioFeesCardSchema,
+});
+
+const studioClaimFeesEnvelopeSchema = z.object({
+  success: z.literal(true),
+  proposal: assistantTxProposalSchema,
+  card: studioFeesCardSchema,
 });
 
 export async function prepareStudioTokenLaunch(input: PrepareStudioLaunchRequest): Promise<{
@@ -83,6 +98,61 @@ export async function submitSignedStudioLaunch(input: {
         mint: parsed.mint,
         configKey: parsed.configKey,
         studioUrl: parsed.studioUrl,
+      };
+    },
+  });
+}
+
+export async function fetchStudioCreatorFees(input: {
+  readonly mint?: string;
+  readonly poolAddress?: string;
+  readonly quoteSymbol?: 'USDC' | 'SOL';
+}): Promise<Extract<OtakuCard, { type: 'studio_fees' }>> {
+  const query: Record<string, string> = {};
+
+  if (input.mint) {
+    query.mint = input.mint;
+  }
+
+  if (input.poolAddress) {
+    query.poolAddress = input.poolAddress;
+  }
+
+  if (input.quoteSymbol) {
+    query.quoteSymbol = input.quoteSymbol;
+  }
+
+  return await apiClient.request({
+    method: 'GET',
+    path: Endpoints.studio.fees,
+    query,
+    parse: (rawBody) => {
+      const parsed = studioFeesQueryEnvelopeSchema.parse(JSON.parse(rawBody));
+
+      return parsed.card;
+    },
+  });
+}
+
+export async function prepareClaimStudioCreatorFees(input: {
+  readonly mint?: string;
+  readonly poolAddress?: string;
+  readonly maxQuoteAmount?: number;
+  readonly quoteSymbol?: 'USDC' | 'SOL';
+}): Promise<{
+  readonly proposal: AssistantTxProposal;
+  readonly card: Extract<OtakuCard, { type: 'studio_fees' }>;
+}> {
+  return await apiClient.request({
+    method: 'POST',
+    path: Endpoints.studio.claimFees,
+    body: input,
+    parse: (rawBody) => {
+      const parsed = studioClaimFeesEnvelopeSchema.parse(JSON.parse(rawBody));
+
+      return {
+        proposal: parsed.proposal,
+        card: parsed.card,
       };
     },
   });

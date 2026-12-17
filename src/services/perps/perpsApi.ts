@@ -428,3 +428,53 @@ export async function fetchPerpPositions(): Promise<PerpPositionDto[]> {
 
   return positions;
 }
+
+interface BuiltPerpOrderEnvelope {
+  success?: boolean;
+  data?: {
+    transaction?: string;
+    serializedTransaction?: string;
+  };
+}
+
+export async function prepareClosePerpPositionOrder(input: {
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  readonly size: string;
+  readonly maxSlippageBps?: number;
+}): Promise<{ readonly transactionBase64: string }> {
+  const normalized = normalizePerpSymbol(input.symbol);
+  const symbolParam = `${normalized}-PERP`;
+
+  const envelope = await apiClient.request<
+    BuiltPerpOrderEnvelope,
+    {
+      readonly symbol: string;
+      readonly side: 'buy' | 'sell';
+      readonly size: string;
+      readonly reduceOnly: true;
+      readonly maxSlippageBps?: number;
+    }
+  >({
+    method: 'POST',
+    path: Endpoints.perps.marketOrder,
+    body: {
+      symbol: symbolParam,
+      side: input.side,
+      size: input.size,
+      reduceOnly: true,
+      maxSlippageBps: input.maxSlippageBps,
+    },
+    auth: true,
+    retry: false,
+    parse: parseJsonBody<BuiltPerpOrderEnvelope>,
+  });
+
+  const txBase64 = envelope.data?.transaction ?? envelope.data?.serializedTransaction;
+
+  if (!txBase64) {
+    throw new Error('Phoenix Trade did not return a close transaction.');
+  }
+
+  return { transactionBase64: txBase64 };
+}

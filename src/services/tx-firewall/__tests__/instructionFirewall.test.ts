@@ -14,6 +14,7 @@ mock.module('@/services/solana/rpcClient', () => ({
 }));
 
 import { bytesToBase64 } from '@/services/solana/codec';
+import { assistantTxProposalSchema } from '../txFirewallTypes';
 
 const { decodeAltAddressesFromBytes } = await import('../altResolver');
 
@@ -394,5 +395,39 @@ describe('instructionFirewall & altResolver', () => {
       expect(verdict.allowed).toBe(false);
       expect(verdict.findings[0]?.code).toBe('blocked_close_account_external');
     }
+  });
+
+  it('validates predict_close, predict_claim, perp_close, and studio_claim_fee proposal envelopes', () => {
+    const validBase64 = 'A'.repeat(64);
+
+    for (const kind of ['predict_close', 'predict_claim', 'perp_close', 'studio_claim_fee'] as const) {
+      const parsed = assistantTxProposalSchema.safeParse({
+        id: `prop_${kind}`,
+        kind,
+        transactionBase64: validBase64,
+        submitMode: kind.startsWith('predict_') ? 'jupiter_prediction' : 'rpc',
+        predictionMeta: kind.startsWith('predict_')
+          ? { executionContext: { relayId: 'ctx_123' } }
+          : undefined,
+      });
+
+      expect(parsed.success).toBe(true);
+    }
+
+    expect(
+      assistantTxProposalSchema.safeParse({
+        id: 'prop_short',
+        kind: 'studio_claim_fee',
+        transactionBase64: 'short',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      assistantTxProposalSchema.safeParse({
+        id: 'prop_oversize',
+        kind: 'perp_close',
+        transactionBase64: 'A'.repeat(20_000),
+      }).success,
+    ).toBe(false);
   });
 });

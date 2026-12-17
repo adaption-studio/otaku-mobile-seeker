@@ -309,6 +309,9 @@ export const cardLoadingSchema = z.object({
     'limit_order',
     'dca_schedule',
     'token_cleanup',
+    'prediction_positions',
+    'perp_positions',
+    'studio_fees',
   ]),
   toolName: z.string(),
   label: z.string(),
@@ -415,6 +418,71 @@ export const tokenCleanupCardSchema = z.object({
   status: z.enum(['select', 'ready']),
 });
 
+export const predictionPositionItemSchema = z.object({
+  positionPubkey: z.string(),
+  marketId: z.string(),
+  eventId: z.string().nullable(),
+  title: z.string(),
+  imageUrl: z.string().nullable(),
+  side: z.enum(['yes', 'no']),
+  shares: z.string(),
+  valueUsd: z.number().nullable(),
+  pnlUsd: z.number().nullable(),
+  phase: z.enum(['primary', 'secondary', 'resolved', 'cancelled']),
+  claimable: z.boolean(),
+  claimed: z.boolean(),
+  canClose: z.boolean(),
+});
+
+export const predictionPositionsCardSchema = z.object({
+  type: z.literal('prediction_positions'),
+  title: z.string(),
+  walletAddress: z.string(),
+  totalValueUsd: z.number().nonnegative(),
+  totalPnlUsd: z.number(),
+  openCount: z.number().int().nonnegative(),
+  claimableCount: z.number().int().nonnegative(),
+  positions: z.array(predictionPositionItemSchema).max(20),
+});
+
+export const perpPositionItemSchema = z.object({
+  id: z.string(),
+  symbol: z.string(),
+  side: z.enum(['long', 'short']),
+  sizeBase: z.number().positive(),
+  notionalUsd: z.number().nonnegative(),
+  entryPrice: z.number().nonnegative(),
+  markPrice: z.number().nonnegative(),
+  unrealizedPnlUsd: z.number(),
+  leverage: z.number().nullable(),
+});
+
+export const perpPositionsCardSchema = z.object({
+  type: z.literal('perp_positions'),
+  title: z.string(),
+  walletAddress: z.string(),
+  totalNotionalUsd: z.number().nonnegative(),
+  totalUnrealizedPnlUsd: z.number(),
+  openCount: z.number().int().nonnegative(),
+  positions: z.array(perpPositionItemSchema).max(20),
+});
+
+export const studioFeesCardSchema = z.object({
+  type: z.literal('studio_fees'),
+  title: z.string(),
+  mintAddress: z.string().nullable(),
+  poolAddress: z.string(),
+  tokenName: z.string().nullable(),
+  tokenSymbol: z.string().nullable(),
+  quoteSymbol: z.string(),
+  unclaimedRaw: z.string(),
+  totalRaw: z.string(),
+  unclaimedUi: z.number().nonnegative(),
+  totalUi: z.number().nonnegative(),
+  canClaim: z.boolean(),
+  status: z.enum(['view', 'ready']),
+});
+
 export const otakuCardSchema = z.discriminatedUnion('type', [
   conversationCardSchema,
   tokenOverviewCardSchema,
@@ -436,6 +504,9 @@ export const otakuCardSchema = z.discriminatedUnion('type', [
   limitOrderCardSchema,
   dcaScheduleCardSchema,
   tokenCleanupCardSchema,
+  predictionPositionsCardSchema,
+  perpPositionsCardSchema,
+  studioFeesCardSchema,
 ]);
 
 export const otakuAgentResponseSchema = z.object({

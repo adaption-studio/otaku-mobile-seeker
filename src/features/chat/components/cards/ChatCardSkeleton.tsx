@@ -64,9 +64,16 @@ const TOOL_CARD_LOADING_MAP = new Map<
   ['searchPredictionMarkets', { cardType: 'prediction_market', label: 'Checking live prediction odds...' }],
   ['getPredictionMarkets', { cardType: 'prediction_market', label: 'Loading prediction markets...' }],
   ['preparePredictionOrder', { cardType: 'prediction_market', label: 'Preparing prediction order...' }],
+  ['getMyPredictionPositions', { cardType: 'prediction_positions', label: 'Loading prediction positions...' }],
+  ['prepareClosePredictionPosition', { cardType: 'prediction_positions', label: 'Preparing prediction exit...' }],
+  ['prepareClaimPredictionWinnings', { cardType: 'prediction_positions', label: 'Preparing winnings claim...' }],
   ['getPerpMarkets', { cardType: 'perp_market', label: 'Reading Phoenix perp markets...' }],
-  ['getPerpPositions', { cardType: 'perp_market', label: 'Loading perp positions...' }],
+  ['getPerpPositions', { cardType: 'perp_positions', label: 'Loading perp positions...' }],
+  ['getMyPerpPositions', { cardType: 'perp_positions', label: 'Loading Phoenix perp positions...' }],
+  ['prepareClosePerpPosition', { cardType: 'perp_positions', label: 'Preparing perp close order...' }],
   ['preparePerpOrder', { cardType: 'perp_market', label: 'Preparing perp order...' }],
+  ['getStudioCreatorFees', { cardType: 'studio_fees', label: 'Checking Jupiter Studio creator fees...' }],
+  ['prepareClaimStudioFees', { cardType: 'studio_fees', label: 'Preparing Studio fee claim...' }],
   ['getNftCollection', { cardType: 'nft_collection', label: 'Checking NFT collection stats...' }],
   ['getNftItem', { cardType: 'nft_item', label: 'Loading NFT metadata...' }],
   ['getTransactionDetails', { cardType: 'transaction_receipt', label: 'Inspecting transaction receipt...' }],
@@ -97,6 +104,10 @@ export function inferCardLoadingFromToolName(toolName: string): CardLoadingState
 
   const lower = toolName.toLowerCase();
 
+  if (lower.includes('studio') && lower.includes('fee')) {
+    return { toolName, cardType: 'studio_fees', status: 'loading', label: 'Checking Studio creator fees...' };
+  }
+
   if (lower.includes('launch') || lower.includes('studio')) {
     return { toolName, cardType: 'token_launch', status: 'loading', label: 'Preparing Jupiter Studio launch...' };
   }
@@ -125,8 +136,16 @@ export function inferCardLoadingFromToolName(toolName: string): CardLoadingState
     return { toolName, cardType: 'portfolio_snapshot', status: 'loading', label: 'Loading portfolio...' };
   }
 
+  if (lower.includes('predict') && (lower.includes('position') || lower.includes('claim') || lower.includes('close'))) {
+    return { toolName, cardType: 'prediction_positions', status: 'loading', label: 'Loading prediction positions...' };
+  }
+
   if (lower.includes('predict')) {
     return { toolName, cardType: 'prediction_market', status: 'loading', label: 'Loading prediction market...' };
+  }
+
+  if (lower.includes('perp') && (lower.includes('position') || lower.includes('close'))) {
+    return { toolName, cardType: 'perp_positions', status: 'loading', label: 'Loading perp positions...' };
   }
 
   if (lower.includes('perp')) {
@@ -227,7 +246,9 @@ export const ChatCardSkeleton = memo(function ChatCardSkeleton({
       {cardType === 'token_list' ||
       cardType === 'wallet_tx_history' ||
       cardType === 'social_feed' ||
-      cardType === 'token_cleanup' ? (
+      cardType === 'token_cleanup' ||
+      cardType === 'prediction_positions' ||
+      cardType === 'perp_positions' ? (
         <>
           <SkeletonWaveGroup progress={clock} index={0} style={styles.headerRow}>
             <View style={[styles.bone, styles.line150]} />
@@ -344,6 +365,7 @@ export const ChatCardSkeleton = memo(function ChatCardSkeleton({
 
       {cardType === 'prediction_market' ||
       cardType === 'perp_market' ||
+      cardType === 'studio_fees' ||
       cardType === 'nft_collection' ||
       cardType === 'nft_item' ||
       cardType === 'transaction_receipt' ||

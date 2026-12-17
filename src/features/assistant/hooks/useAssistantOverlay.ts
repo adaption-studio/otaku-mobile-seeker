@@ -7,9 +7,24 @@ import { streamAssistantChatReply } from '@/services/assistant/assistantChatStre
 import { inferCardLoadingFromToolName } from '@/features/chat/components/cards/ChatCardSkeleton';
 import type { TokenLaunchSubmitDraft } from '@/features/chat/components/cards/SocialAndOrderCards';
 import type { TokenCleanupSubmitSelection } from '@/features/chat/components/cards/TokenCleanupChatCard';
+import type {
+  PerpPositionCardItem,
+  PredictionPositionCardItem,
+  StudioFeesCardData,
+} from '@/features/chat/components/cards/PositionAndFeeCards';
 import type { CardLoadingState, OtakuCard } from '@/features/chat/domain/structuredOutputSchema';
 import { prepareTokenCleanup } from '@/services/cleanup/cleanupApi';
-import { prepareStudioTokenLaunch, submitSignedStudioLaunch } from '@/services/studio/studioApi';
+import { prepareClosePerpPositionOrder } from '@/services/perps/perpsApi';
+import {
+  prepareClaimPredictionPosition,
+  prepareClosePredictionPosition,
+  submitSignedPredictionTransaction,
+} from '@/services/prediction/predictionApi';
+import {
+  prepareClaimStudioCreatorFees,
+  prepareStudioTokenLaunch,
+  submitSignedStudioLaunch,
+} from '@/services/studio/studioApi';
 import {
   VoiceAssistantService,
   type AssistantAttachment,
@@ -214,6 +229,24 @@ function formatToolLabel(name: string): string {
       return 'Preparing limit order preview…';
     case 'previewDcaSchedule':
       return 'Preparing DCA schedule preview…';
+    case 'scanWalletTokenAccounts':
+      return 'Scanning token accounts & reclaimable SOL…';
+    case 'prepareTokenCleanupTransaction':
+      return 'Building unsigned SOL reclaim transaction…';
+    case 'getMyPredictionPositions':
+      return 'Loading your prediction positions…';
+    case 'prepareClosePredictionPosition':
+      return 'Preparing prediction position exit…';
+    case 'prepareClaimPredictionWinnings':
+      return 'Preparing prediction winnings claim…';
+    case 'getMyPerpPositions':
+      return 'Loading your Phoenix perp positions…';
+    case 'prepareClosePerpPosition':
+      return 'Preparing perp close order…';
+    case 'getStudioCreatorFees':
+      return 'Checking Jupiter Studio creator fees…';
+    case 'prepareClaimStudioFees':
+      return 'Preparing Studio fee claim…';
     case 'analyzeAttachment':
       return 'Inspecting attachment…';
     case 'agentMemory':
@@ -1046,6 +1079,224 @@ export function useAssistantOverlay() {
     [isPreparingApproval],
   );
 
+  const closePredictionFromCard = useCallback(
+    async (item: PredictionPositionCardItem) => {
+      if (isPreparingApproval) {
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        const prepared = await prepareClosePredictionPosition(item.positionPubkey);
+        const ctx = prepared.executionContext;
+        const hasContext = ctx !== undefined && Object.keys(ctx).length > 0;
+
+        const proposal: AssistantTxProposal = {
+          id: `prop_pred_close_${item.positionPubkey.slice(0, 8)}`,
+          kind: 'predict_close',
+          transactionBase64: prepared.transaction,
+          advisoryTitle: `Close Prediction: ${item.title}`,
+          submitMode: hasContext ? 'jupiter_prediction' : 'rpc',
+          predictionMeta: hasContext ? { executionContext: ctx } : undefined,
+        };
+
+        setPendingTxProposal(proposal);
+
+        const summary = await signingEnclave.prepareAssistantApproval(
+          proposal.transactionBase64,
+          activeAddress,
+        );
+
+        setApprovalSummary(summary);
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare prediction close transaction.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval],
+  );
+
+  const claimPredictionFromCard = useCallback(
+    async (item: PredictionPositionCardItem) => {
+      if (isPreparingApproval) {
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        const prepared = await prepareClaimPredictionPosition(item.positionPubkey);
+        const ctx = prepared.executionContext;
+        const hasContext = ctx !== undefined && Object.keys(ctx).length > 0;
+
+        const proposal: AssistantTxProposal = {
+          id: `prop_pred_claim_${item.positionPubkey.slice(0, 8)}`,
+          kind: 'predict_claim',
+          transactionBase64: prepared.transaction,
+          advisoryTitle: `Claim Winnings: ${item.title}`,
+          submitMode: hasContext ? 'jupiter_prediction' : 'rpc',
+          predictionMeta: hasContext ? { executionContext: ctx } : undefined,
+        };
+
+        setPendingTxProposal(proposal);
+
+        const summary = await signingEnclave.prepareAssistantApproval(
+          proposal.transactionBase64,
+          activeAddress,
+        );
+
+        setApprovalSummary(summary);
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare prediction claim transaction.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval],
+  );
+
+  const closePerpFromCard = useCallback(
+    async (item: PerpPositionCardItem) => {
+      if (isPreparingApproval) {
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        const closingSide: 'buy' | 'sell' = item.side === 'long' ? 'sell' : 'buy';
+        const formattedSize = item.sizeBase.toFixed(8).replace(/\.?0+$/u, '');
+
+        const prepared = await prepareClosePerpPositionOrder({
+          symbol: item.symbol,
+          side: closingSide,
+          size: formattedSize,
+        });
+
+        const proposal: AssistantTxProposal = {
+          id: `prop_perp_close_${item.symbol}`,
+          kind: 'perp_close',
+          transactionBase64: prepared.transactionBase64,
+          advisoryTitle: `Close ${item.sizeBase} ${item.symbol}-PERP (${item.side.toUpperCase()})`,
+          submitMode: 'rpc',
+        };
+
+        setPendingTxProposal(proposal);
+
+        const summary = await signingEnclave.prepareAssistantApproval(
+          proposal.transactionBase64,
+          activeAddress,
+        );
+
+        setApprovalSummary(summary);
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare perpetual close transaction.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval],
+  );
+
+  const claimStudioFeesFromCard = useCallback(
+    async (card: StudioFeesCardData) => {
+      if (isPreparingApproval) {
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        const prepared = await prepareClaimStudioCreatorFees({
+          mint: card.mintAddress ?? undefined,
+          poolAddress: card.poolAddress,
+          quoteSymbol: card.quoteSymbol === 'SOL' ? 'SOL' : 'USDC',
+        });
+
+        setResponseCard(prepared.card);
+        setPendingTxProposal(prepared.proposal);
+
+        const summary = await signingEnclave.prepareAssistantApproval(
+          prepared.proposal.transactionBase64,
+          activeAddress,
+        );
+
+        setApprovalSummary(summary);
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare Studio fee claim transaction.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval],
+  );
+
   const approvePendingTx = useCallback(
     async (pinOverride?: string) => {
       if (approvalSummary === null || isApprovingTx) {
@@ -1059,20 +1310,35 @@ export function useAssistantOverlay() {
         const currentProposal = pendingTxProposal;
         const isStudioLaunch = currentProposal?.submitMode === 'jupiter_studio';
 
+        const isPredictionRelay =
+          currentProposal?.submitMode === 'jupiter_prediction' &&
+          currentProposal.predictionMeta?.executionContext !== undefined;
+
+        const customBroadcaster = isStudioLaunch
+          ? async (signedTxBase64: string) => {
+              const submitted = await submitSignedStudioLaunch({
+                signedTransaction: signedTxBase64,
+                content: currentProposal.studioMeta?.content,
+              });
+
+              return submitted.mint;
+            }
+          : isPredictionRelay
+            ? async (signedTxBase64: string) => {
+                const submitted = await submitSignedPredictionTransaction({
+                  signedTransaction: signedTxBase64,
+                  executionContext: currentProposal.predictionMeta?.executionContext ?? {},
+                });
+
+                return submitted.signature;
+              }
+            : undefined;
+
         const result = await signingEnclave.executeApprovedEnvelope({
           approvalId: approvalSummary.approvalId,
           expectedDigestHex: approvalSummary.txDigestHex,
           pinOverride,
-          customBroadcaster: isStudioLaunch
-            ? async (signedTxBase64) => {
-                const submitted = await submitSignedStudioLaunch({
-                  signedTransaction: signedTxBase64,
-                  content: currentProposal.studioMeta?.content,
-                });
-
-                return submitted.mint;
-              }
-            : undefined,
+          customBroadcaster,
         });
 
         setApprovalSummary(null);
@@ -1094,7 +1360,15 @@ export function useAssistantOverlay() {
               ? `Token launched on Jupiter Studio!\nMint: ${result.signature}`
               : currentProposal?.kind === 'token_cleanup'
                 ? `SOL rent reclaimed!\nSignature: ${result.signature}`
-                : `Transaction confirmed.\nSignature: ${result.signature}`,
+                : currentProposal?.kind === 'studio_claim_fee'
+                  ? `Studio creator fees claimed!\nSignature: ${result.signature}`
+                  : currentProposal?.kind === 'predict_claim'
+                    ? `Prediction winnings claimed!\nSignature: ${result.signature}`
+                    : currentProposal?.kind === 'predict_close'
+                      ? `Prediction position closed!\nSignature: ${result.signature}`
+                      : currentProposal?.kind === 'perp_close'
+                        ? `Perp position closed!\nSignature: ${result.signature}`
+                        : `Transaction confirmed.\nSignature: ${result.signature}`,
           );
         }
       } catch (cause) {
@@ -1153,6 +1427,10 @@ export function useAssistantOverlay() {
     submitPrompt,
     launchTokenFromCard,
     prepareCleanupFromCard,
+    closePredictionFromCard,
+    claimPredictionFromCard,
+    closePerpFromCard,
+    claimStudioFeesFromCard,
     reviewPendingProposal,
     approvePendingTx,
     dismissTxApproval,
