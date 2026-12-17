@@ -79,6 +79,8 @@ const TOOL_CARD_LOADING_MAP = new Map<
   ['searchTwitter', { cardType: 'tweet', label: 'Searching X posts...' }],
   ['getTweets', { cardType: 'tweet', label: 'Fetching posts...' }],
   ['searchTweets', { cardType: 'tweet', label: 'Searching posts...' }],
+  ['scanWalletTokenAccounts', { cardType: 'token_cleanup', label: 'Scanning token accounts & reclaimable SOL...' }],
+  ['prepareTokenCleanupTransaction', { cardType: 'token_cleanup', label: 'Building unsigned SOL reclaim transaction...' }],
 ]);
 
 export function inferCardLoadingFromToolName(toolName: string): CardLoadingState | undefined {
@@ -160,6 +162,10 @@ export function inferCardLoadingFromToolName(toolName: string): CardLoadingState
     return { toolName, cardType: 'token_overview', status: 'loading', label: 'Loading token info...' };
   }
 
+  if (lower.includes('clean') || lower.includes('burn') || lower.includes('reclaim') || lower.includes('close')) {
+    return { toolName, cardType: 'token_cleanup', status: 'loading', label: 'Scanning token accounts...' };
+  }
+
   if (lower.includes('wallet')) {
     return { toolName, cardType: 'wallet_preview', status: 'loading', label: 'Inspecting wallet...' };
   }
@@ -218,7 +224,10 @@ export const ChatCardSkeleton = memo(function ChatCardSkeleton({
         </>
       ) : null}
 
-      {cardType === 'token_list' || cardType === 'wallet_tx_history' || cardType === 'social_feed' ? (
+      {cardType === 'token_list' ||
+      cardType === 'wallet_tx_history' ||
+      cardType === 'social_feed' ||
+      cardType === 'token_cleanup' ? (
         <>
           <SkeletonWaveGroup progress={clock} index={0} style={styles.headerRow}>
             <View style={[styles.bone, styles.line150]} />

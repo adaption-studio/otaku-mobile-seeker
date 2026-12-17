@@ -6,7 +6,9 @@ import { useSharedValue } from 'react-native-reanimated';
 import { streamAssistantChatReply } from '@/services/assistant/assistantChatStream';
 import { inferCardLoadingFromToolName } from '@/features/chat/components/cards/ChatCardSkeleton';
 import type { TokenLaunchSubmitDraft } from '@/features/chat/components/cards/SocialAndOrderCards';
+import type { TokenCleanupSubmitSelection } from '@/features/chat/components/cards/TokenCleanupChatCard';
 import type { CardLoadingState, OtakuCard } from '@/features/chat/domain/structuredOutputSchema';
+import { prepareTokenCleanup } from '@/services/cleanup/cleanupApi';
 import { prepareStudioTokenLaunch, submitSignedStudioLaunch } from '@/services/studio/studioApi';
 import {
   VoiceAssistantService,
@@ -294,6 +296,7 @@ export function useAssistantOverlay() {
   const nativeVoiceToolRef = useRef<string | null>(null);
   const nativeVoiceErrorRef = useRef<string | null>(null);
   const nativeVoiceCardJsonRef = useRef<string | null>(null);
+  const cleanupProposalQueueRef = useRef<AssistantTxProposal[]>([]);
 
   const pushNativeVoiceState = useCallback((energy: number) => {
     if (!isNativeVoiceRef.current) {
@@ -380,6 +383,7 @@ export function useAssistantOverlay() {
     setApprovalError(null);
     setIsPreparingApproval(false);
     setIsApprovingTx(false);
+    cleanupProposalQueueRef.current = [];
     signingEnclave.clearPending();
   }, [teardownVoiceSession]);
 
@@ -985,6 +989,63 @@ export function useAssistantOverlay() {
     [isPreparingApproval],
   );
 
+  const prepareCleanupFromCard = useCallback(
+    async (selection: TokenCleanupSubmitSelection) => {
+      if (isPreparingApproval) {
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        const prepared = await prepareTokenCleanup({
+          mode: selection.mode,
+          tokenAccounts: selection.tokenAccounts,
+        });
+
+        const firstProposal = prepared.proposals[0];
+
+        if (!firstProposal) {
+          setApprovalError('No eligible token cleanup transaction batch was produced.');
+
+          return;
+        }
+
+        cleanupProposalQueueRef.current = prepared.proposals.slice(1);
+        setResponseCard(prepared.card);
+        setPendingTxProposal(firstProposal);
+
+        const summary = await signingEnclave.prepareAssistantApproval(
+          firstProposal.transactionBase64,
+          activeAddress,
+        );
+
+        setApprovalSummary(summary);
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare token cleanup transaction.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval],
+  );
+
   const approvePendingTx = useCallback(
     async (pinOverride?: string) => {
       if (approvalSummary === null || isApprovingTx) {
@@ -1015,12 +1076,27 @@ export function useAssistantOverlay() {
         });
 
         setApprovalSummary(null);
-        setPendingTxProposal(null);
-        setResponseText(
-          isStudioLaunch
-            ? `Token launched on Jupiter Studio!\nMint: ${result.signature}`
-            : `Transaction confirmed.\nSignature: ${result.signature}`,
-        );
+
+        const remaining = cleanupProposalQueueRef.current;
+
+        if (remaining.length > 0) {
+          const nextProposal = remaining[0];
+
+          cleanupProposalQueueRef.current = remaining.slice(1);
+          setPendingTxProposal(nextProposal ?? null);
+          setResponseText(
+            `Batch confirmed (${result.signature.slice(0, 8)}…).\nTap Review & Approve for the next batch.`,
+          );
+        } else {
+          setPendingTxProposal(null);
+          setResponseText(
+            isStudioLaunch
+              ? `Token launched on Jupiter Studio!\nMint: ${result.signature}`
+              : currentProposal?.kind === 'token_cleanup'
+                ? `SOL rent reclaimed!\nSignature: ${result.signature}`
+                : `Transaction confirmed.\nSignature: ${result.signature}`,
+          );
+        }
       } catch (cause) {
         const msg =
           cause instanceof SigningEnclaveError
@@ -1076,6 +1152,7 @@ export function useAssistantOverlay() {
     stopVoiceMode,
     submitPrompt,
     launchTokenFromCard,
+    prepareCleanupFromCard,
     reviewPendingProposal,
     approvePendingTx,
     dismissTxApproval,

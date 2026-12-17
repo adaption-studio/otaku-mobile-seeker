@@ -115,6 +115,7 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     stopVoiceMode,
     submitPrompt,
     launchTokenFromCard,
+    prepareCleanupFromCard,
     reviewPendingProposal,
     approvePendingTx,
     dismissTxApproval,
@@ -497,6 +498,12 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                           void launchTokenFromCard(draft);
                         }}
                         onReviewLaunch={() => {
+                          void reviewPendingProposal();
+                        }}
+                        onPrepareCleanup={(selection) => {
+                          void prepareCleanupFromCard(selection);
+                        }}
+                        onReviewCleanup={() => {
                           void reviewPendingProposal();
                         }}
                       />

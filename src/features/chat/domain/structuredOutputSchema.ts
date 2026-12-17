@@ -308,6 +308,7 @@ export const cardLoadingSchema = z.object({
     'tweet',
     'limit_order',
     'dca_schedule',
+    'token_cleanup',
   ]),
   toolName: z.string(),
   label: z.string(),
@@ -382,6 +383,38 @@ export const dcaScheduleCardSchema = z.object({
   status: z.enum(['preview', 'active']),
 });
 
+export const tokenCleanupAccountSchema = z.object({
+  tokenAccount: z.string(),
+  mint: z.string(),
+  name: z.string(),
+  ticker: z.string(),
+  logoUrl: z.string().nullable(),
+  balanceUi: z.number(),
+  rawAmount: z.string(),
+  decimals: z.number().int().min(0).max(18),
+  usdValue: z.number().nullable(),
+  rentSol: z.number(),
+  tokenProgram: z.enum(['spl_token', 'token_2022']),
+  isEmpty: z.boolean(),
+  canBurn: z.boolean(),
+  isFrozen: z.boolean(),
+  isWrappedSol: z.boolean(),
+  ineligibleReason: z.string().nullable(),
+});
+
+export const tokenCleanupCardSchema = z.object({
+  type: z.literal('token_cleanup'),
+  title: z.string(),
+  mode: z.enum(['all', 'close_empty', 'burn_and_close']),
+  totalAccounts: z.number().int().nonnegative(),
+  emptyAccountCount: z.number().int().nonnegative(),
+  burnableAccountCount: z.number().int().nonnegative(),
+  totalReclaimableSol: z.number().nonnegative(),
+  accounts: z.array(tokenCleanupAccountSchema).max(30),
+  selectedAccounts: z.array(z.string()).max(48),
+  status: z.enum(['select', 'ready']),
+});
+
 export const otakuCardSchema = z.discriminatedUnion('type', [
   conversationCardSchema,
   tokenOverviewCardSchema,
@@ -402,6 +435,7 @@ export const otakuCardSchema = z.discriminatedUnion('type', [
   tweetCardSchema,
   limitOrderCardSchema,
   dcaScheduleCardSchema,
+  tokenCleanupCardSchema,
 ]);
 
 export const otakuAgentResponseSchema = z.object({

@@ -27,6 +27,10 @@ import {
   TweetChatCard,
 } from './SocialAndOrderCards';
 import { TokenComparisonChatCard } from './TokenComparisonChatCard';
+import {
+  TokenCleanupChatCard,
+  type TokenCleanupSubmitSelection,
+} from './TokenCleanupChatCard';
 import { TokenListChatCard } from './TokenListChatCard';
 import { TokenOverviewChatCard } from './TokenOverviewChatCard';
 
@@ -35,6 +39,8 @@ type ChatCardRendererProps = {
   readonly onSelectToken?: (token: AttachedToken) => void;
   readonly onLaunchToken?: (draft: TokenLaunchSubmitDraft) => void;
   readonly onReviewLaunch?: () => void;
+  readonly onPrepareCleanup?: (selection: TokenCleanupSubmitSelection) => void;
+  readonly onReviewCleanup?: () => void;
 };
 
 export const ChatCardRenderer = memo(function ChatCardRenderer({
@@ -42,6 +48,8 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
   onSelectToken,
   onLaunchToken,
   onReviewLaunch,
+  onPrepareCleanup,
+  onReviewCleanup,
 }: ChatCardRendererProps) {
   if (card === undefined) {
     return null;
@@ -92,5 +100,13 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
       return <LimitOrderChatCard card={card} />;
     case 'dca_schedule':
       return <DcaScheduleChatCard card={card} />;
+    case 'token_cleanup':
+      return (
+        <TokenCleanupChatCard
+          card={card}
+          onPrepareCleanup={onPrepareCleanup}
+          onReviewCleanup={onReviewCleanup}
+        />
+      );
   }
 });

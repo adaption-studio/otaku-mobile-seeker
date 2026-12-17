@@ -9,6 +9,7 @@ import type { CardLoadingState, OtakuCard } from '../domain/structuredOutputSche
 import { ChatCardRenderer } from './cards/ChatCardRenderer';
 import { ChatCardSkeleton, inferCardLoadingFromToolName } from './cards/ChatCardSkeleton';
 import type { TokenLaunchSubmitDraft } from './cards/SocialAndOrderCards';
+import type { TokenCleanupSubmitSelection } from './cards/TokenCleanupChatCard';
 import { ChatToolMetadataRow } from './ChatToolMetadataRow';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
@@ -22,11 +23,15 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
   onSelectToken,
   onLaunchToken,
   onReviewLaunch,
+  onPrepareCleanup,
+  onReviewCleanup,
 }: {
   readonly card: OtakuCard;
   readonly onSelectToken?: (token: AttachedToken) => void;
   readonly onLaunchToken?: (draft: TokenLaunchSubmitDraft) => void;
   readonly onReviewLaunch?: () => void;
+  readonly onPrepareCleanup?: (selection: TokenCleanupSubmitSelection) => void;
+  readonly onReviewCleanup?: () => void;
 }) {
   const opacity = useSharedValue(0);
   const translateY = useSharedValue(6);
@@ -48,6 +53,8 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
         onSelectToken={onSelectToken}
         onLaunchToken={onLaunchToken}
         onReviewLaunch={onReviewLaunch}
+        onPrepareCleanup={onPrepareCleanup}
+        onReviewCleanup={onReviewCleanup}
       />
     </Animated.View>
   );
@@ -65,6 +72,8 @@ interface ChatAssistantMessageProps {
   onSelectToken?: (token: AttachedToken) => void;
   onLaunchToken?: (draft: TokenLaunchSubmitDraft) => void;
   onReviewLaunch?: () => void;
+  onPrepareCleanup?: (selection: TokenCleanupSubmitSelection) => void;
+  onReviewCleanup?: () => void;
 }
 
 function getToolProgressLabel(tools?: ToolCallItem[]): string {
@@ -114,6 +123,10 @@ function getToolProgressLabel(tools?: ToolCallItem[]): string {
       return 'Preparing limit order preview…';
     case 'previewDcaSchedule':
       return 'Preparing DCA schedule preview…';
+    case 'scanWalletTokenAccounts':
+      return 'Scanning token accounts & reclaimable SOL…';
+    case 'prepareTokenCleanupTransaction':
+      return 'Building unsigned SOL reclaim transaction…';
     case 'agentMemory':
       return 'Updating memory…';
     default:
@@ -132,6 +145,8 @@ export const ChatAssistantMessage = memo(function ChatAssistantMessage({
   onSelectToken,
   onLaunchToken,
   onReviewLaunch,
+  onPrepareCleanup,
+  onReviewCleanup,
 }: ChatAssistantMessageProps) {
   const hasVisibleCard = card !== undefined && card.type !== 'conversation';
   const callingTool = tools?.find((tool) => tool.status === 'calling');
@@ -148,6 +163,8 @@ export const ChatAssistantMessage = memo(function ChatAssistantMessage({
           onSelectToken={onSelectToken}
           onLaunchToken={onLaunchToken}
           onReviewLaunch={onReviewLaunch}
+          onPrepareCleanup={onPrepareCleanup}
+          onReviewCleanup={onReviewCleanup}
         />
       ) : null}
 

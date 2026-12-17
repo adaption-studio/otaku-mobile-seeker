@@ -5,6 +5,7 @@ import {
   cardLoadingSchema,
   parseOtakuStructuredMessage,
   safeHttpsUrl,
+  tokenCleanupCardSchema,
   tokenLaunchCardSchema,
 } from '../structuredOutputSchema';
 
@@ -399,5 +400,68 @@ describe('structuredOutputSchema (12-card union + streaming parser)', () => {
     expect(legacyLaunch.feeBps).toBeNull();
     expect(legacyLaunch.isLpLocked).toBeNull();
     expect(legacyLaunch.studioUrl).toBeNull();
+
+    const cleanupLoading = cardLoadingSchema.safeParse({
+      toolName: 'scanWalletTokenAccounts',
+      cardType: 'token_cleanup',
+      label: 'Scanning token accounts...',
+      status: 'loading',
+    });
+
+    expect(cleanupLoading.success).toBe(true);
+
+    const parsedCleanup = tokenCleanupCardSchema.parse({
+      type: 'token_cleanup',
+      title: 'Reclaim SOL & Clean Wallet',
+      mode: 'all',
+      totalAccounts: 2,
+      emptyAccountCount: 1,
+      burnableAccountCount: 1,
+      totalReclaimableSol: 0.004078,
+      accounts: [
+        {
+          tokenAccount: '11111111111111111111111111111112',
+          mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+          name: 'Bonk',
+          ticker: 'BONK',
+          logoUrl: null,
+          balanceUi: 0,
+          rawAmount: '0',
+          decimals: 5,
+          usdValue: 0,
+          rentSol: 0.002039,
+          tokenProgram: 'spl_token',
+          isEmpty: true,
+          canBurn: true,
+          isFrozen: false,
+          isWrappedSol: false,
+          ineligibleReason: null,
+        },
+        {
+          tokenAccount: '11111111111111111111111111111113',
+          mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+          name: 'Jupiter',
+          ticker: 'JUP',
+          logoUrl: 'https://example.com/jup.png',
+          balanceUi: 1.5,
+          rawAmount: '1500000',
+          decimals: 6,
+          usdValue: 1.5,
+          rentSol: 0.002039,
+          tokenProgram: 'token_2022',
+          isEmpty: false,
+          canBurn: true,
+          isFrozen: false,
+          isWrappedSol: false,
+          ineligibleReason: null,
+        },
+      ],
+      selectedAccounts: ['11111111111111111111111111111112'],
+      status: 'select',
+    });
+
+    expect(parsedCleanup.emptyAccountCount).toBe(1);
+    expect(parsedCleanup.burnableAccountCount).toBe(1);
+    expect(parsedCleanup.selectedAccounts).toEqual(['11111111111111111111111111111112']);
   });
 });

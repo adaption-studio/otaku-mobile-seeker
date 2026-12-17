@@ -80,6 +80,12 @@ export const Endpoints = {
     /** Submit signed Jupiter Studio launch tx to index & broadcast via Studio API (authenticated). */
     submit: '/api/v1/studio/tokens/submit',
   },
+  cleanup: {
+    /** Scan SPL Token / Token-2022 accounts for locked rent SOL & burnable dust (authenticated). */
+    accounts: '/api/v1/wallet/cleanup/accounts',
+    /** Prepare unsigned native CloseAccount / BurnChecked+CloseAccount batches (authenticated). */
+    prepare: '/api/v1/wallet/cleanup/prepare',
+  },
   market: {
     /** Trending tokens (authenticated). */
     trending: '/api/v1/market/trending',

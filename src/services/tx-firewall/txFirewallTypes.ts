@@ -4,7 +4,15 @@ import type { TokenDelta } from '@/services/solana/simulation';
 
 export const assistantTxProposalSchema = z.object({
   id: z.string().trim().min(1).max(128),
-  kind: z.enum(['swap', 'transfer', 'perp_order', 'predict_order', 'token_launch', 'transaction']),
+  kind: z.enum([
+    'swap',
+    'transfer',
+    'perp_order',
+    'predict_order',
+    'token_launch',
+    'token_cleanup',
+    'transaction',
+  ]),
   transactionBase64: z.string().trim().min(32).max(16_384),
   /** Advisory label only — NEVER displayed inside the hardware approval sheet. */
   advisoryTitle: z.string().trim().max(120).optional(),

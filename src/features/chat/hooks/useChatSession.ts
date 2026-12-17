@@ -20,6 +20,8 @@ import {
 } from '../domain/structuredOutputSchema';
 import type { AttachedMedia, AttachedToken, ChatMessage, ChatUIMessage, ToolCallItem } from '../domain/chatTypes';
 import type { TokenLaunchSubmitDraft } from '../components/cards/SocialAndOrderCards';
+import type { TokenCleanupSubmitSelection } from '../components/cards/TokenCleanupChatCard';
+import { prepareTokenCleanup } from '@/services/cleanup/cleanupApi';
 import { prepareStudioTokenLaunch, submitSignedStudioLaunch } from '@/services/studio/studioApi';
 import { signingEnclave, SigningEnclaveError } from '@/services/tx-enclave/signingEnclave';
 import {
@@ -70,6 +72,7 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
   const startedAtRef = useRef(0);
   const busyRef = useRef(false);
   const historyLoadRef = useRef(0);
+  const cleanupProposalQueueRef = useRef<AssistantTxProposal[]>([]);
 
   const parsedCacheRef = useRef(
     new Map<
@@ -274,6 +277,7 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     setTxConfirmationNotice(null);
     setIsPreparingApproval(false);
     setIsApprovingTx(false);
+    cleanupProposalQueueRef.current = [];
     signingEnclave.clearPending();
     busyRef.current = false;
   }, [stop]);
@@ -505,6 +509,86 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     }
   }, [isPreparingApproval, setMessages]);
 
+  const prepareCleanupFromCard = useCallback(async (selection: TokenCleanupSubmitSelection) => {
+    if (isPreparingApproval) return;
+
+    const activeAddress = walletAccountService.getActiveAddress();
+
+    if (!activeAddress) {
+      setApprovalError('No active wallet account found.');
+
+      return;
+    }
+
+    setIsPreparingApproval(true);
+    setApprovalError(null);
+    setRequestError(undefined);
+    setTxConfirmationNotice(null);
+
+    try {
+      const prepared = await prepareTokenCleanup({
+        mode: selection.mode,
+        tokenAccounts: selection.tokenAccounts,
+      });
+
+      const firstProposal = prepared.proposals[0];
+
+      if (!firstProposal) {
+        setRequestError('No eligible token cleanup transaction batch was produced.');
+
+        return;
+      }
+
+      cleanupProposalQueueRef.current = prepared.proposals.slice(1);
+      setPendingTxProposal(firstProposal);
+      setMessages((prev) => {
+        const next = [...prev];
+
+        for (let i = next.length - 1; i >= 0; i -= 1) {
+          const msg = next[i];
+
+          if (msg?.role === 'assistant') {
+            const hasCleanupCard = msg.parts.some(
+              (part) => part.type === 'data-otaku-card' && part.data.type === 'token_cleanup',
+            );
+
+            const updatedParts: ChatUIMessage['parts'] = hasCleanupCard
+              ? msg.parts.map((part) =>
+                  part.type === 'data-otaku-card' && part.data.type === 'token_cleanup'
+                    ? { type: 'data-otaku-card', data: prepared.card }
+                    : part,
+                )
+              : [...msg.parts, { type: 'data-otaku-card', data: prepared.card }];
+
+            next[i] = { ...msg, parts: updatedParts };
+            break;
+          }
+        }
+
+        return next;
+      });
+
+      const summary = await signingEnclave.prepareAssistantApproval(
+        firstProposal.transactionBase64,
+        activeAddress,
+      );
+
+      setApprovalSummary(summary);
+    } catch (cause) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : 'Unable to prepare token cleanup transaction.';
+
+      setApprovalError(msg);
+      setRequestError(msg);
+    } finally {
+      setIsPreparingApproval(false);
+    }
+  }, [isPreparingApproval, setMessages]);
+
   const approvePendingTx = useCallback(async (pinOverride?: string) => {
     if (approvalSummary === null || isApprovingTx) return;
 
@@ -532,12 +616,26 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
       });
 
       setApprovalSummary(null);
-      setPendingTxProposal(null);
-      setTxConfirmationNotice(
-        isStudioLaunch
-          ? `Token launched on Jupiter Studio! Mint: ${result.signature}`
-          : `Transaction confirmed. Signature: ${result.signature}`,
-      );
+
+      const remaining = cleanupProposalQueueRef.current;
+
+      if (remaining.length > 0) {
+        const nextProposal = remaining[0];
+        cleanupProposalQueueRef.current = remaining.slice(1);
+        setPendingTxProposal(nextProposal ?? null);
+        setTxConfirmationNotice(
+          `Batch confirmed (${result.signature.slice(0, 8)}…). Tap Review & Approve for the next batch.`,
+        );
+      } else {
+        setPendingTxProposal(null);
+        setTxConfirmationNotice(
+          isStudioLaunch
+            ? `Token launched on Jupiter Studio! Mint: ${result.signature}`
+            : currentProposal?.kind === 'token_cleanup'
+              ? `SOL rent reclaimed! Signature: ${result.signature}`
+              : `Transaction confirmed. Signature: ${result.signature}`,
+        );
+      }
     } catch (cause) {
       const msg =
         cause instanceof SigningEnclaveError
@@ -580,6 +678,7 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     dismissConfirmationNotice: () => setTxConfirmationNotice(null),
     reviewPendingProposal,
     launchTokenFromCard,
+    prepareCleanupFromCard,
     approvePendingTx,
     dismissTxApproval,
   };

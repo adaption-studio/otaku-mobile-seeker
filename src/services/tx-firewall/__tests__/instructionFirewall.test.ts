@@ -327,4 +327,72 @@ describe('instructionFirewall & altResolver', () => {
     expect(innerCpiDrain.allowed).toBe(false);
     expect(innerCpiDrain.findings[0]?.code).toBe('blocked_set_authority');
   });
+
+  it('allows native SPL & Token-2022 BurnChecked [15] + self CloseAccount [9] while blocking external CloseAccount', () => {
+    for (const tokenProgram of [SPL_TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]) {
+      const burnAndCloseMsgBytes = new Uint8Array(
+        getCompiledTransactionMessageEncoder().encode({
+          version: 'legacy',
+          header: {
+            numSignerAccounts: 1,
+            numReadonlySignerAccounts: 0,
+            numReadonlyNonSignerAccounts: 1,
+          },
+          // [0] SIGNER, [1] tokenAccount/mint placeholder, [2] tokenProgram
+          // SAFETY: All test fixture account addresses are valid Base58 Solana addresses.
+          staticAccounts: [SIGNER as Address, ATTACKER as Address, tokenProgram as Address],
+          lifetimeToken: DUMMY_BLOCKHASH,
+          instructions: [
+            {
+              // BurnChecked (15) + 8B u64 amount + 1B decimals
+              programAddressIndex: 2,
+              accountIndices: [1, 1, 0],
+              data: new Uint8Array([15, 1, 0, 0, 0, 0, 0, 0, 0, 6]),
+            },
+            {
+              // CloseAccount (9): [tokenAccount, destination=SIGNER, authority=SIGNER]
+              programAddressIndex: 2,
+              accountIndices: [1, 0, 0],
+              data: new Uint8Array([9]),
+            },
+          ],
+        }),
+      );
+
+      // SAFETY: Encoded `burnAndCloseMsgBytes` and null signature slot match `@solana/kit` test encoding.
+      const safeBurnCloseTx = bytesToBase64(
+        new Uint8Array(
+          getTransactionEncoder().encode({
+            messageBytes: burnAndCloseMsgBytes as never,
+            signatures: { [SIGNER as Address]: null as SignatureBytes | null },
+          }),
+        ),
+      );
+
+      expect(
+        auditTransactionInstructions({
+          transactionBase64: safeBurnCloseTx,
+          resolvedAccountKeys: [SIGNER, ATTACKER, tokenProgram],
+          signerAddress: SIGNER,
+        }).allowed,
+      ).toBe(true);
+
+      // External CloseAccount (rent sent to ATTACKER) must remain hard-blocked
+      const unsafeCloseTx = buildTestTxBase64({
+        accounts: [SIGNER, ATTACKER, tokenProgram],
+        programIndex: 2,
+        accountIndices: [1, 1, 0],
+        data: new Uint8Array([9]),
+      });
+
+      const verdict = auditTransactionInstructions({
+        transactionBase64: unsafeCloseTx,
+        resolvedAccountKeys: [SIGNER, ATTACKER, tokenProgram],
+        signerAddress: SIGNER,
+      });
+
+      expect(verdict.allowed).toBe(false);
+      expect(verdict.findings[0]?.code).toBe('blocked_close_account_external');
+    }
+  });
 });
