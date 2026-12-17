@@ -13,16 +13,22 @@ mock.module('@/services/solana/rpcClient', () => ({
   },
 }));
 
-import { bytesToBase64 } from '@/services/solana/codec';
+import { base58ToBytes, bytesToBase64 } from '@/services/solana/codec';
 import { assistantTxProposalSchema } from '../txFirewallTypes';
 
 const { decodeAltAddressesFromBytes } = await import('../altResolver');
 
 const {
   auditTransactionInstructions,
+  DRIFT_PROGRAM_ID,
+  KAMINO_FARMS_PROGRAM_ID,
+  KAMINO_LEND_PROGRAM_ID,
+  KAMINO_VAULT_PROGRAM_ID,
+  MARINADE_PROGRAM_ID,
   METAPLEX_TOKEN_METADATA_PROGRAM_ID,
   METEORA_DBC_PROGRAM_ID,
   SPL_TOKEN_PROGRAM_ID,
+  STAKE_PROGRAM_ID,
   SYSTEM_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
 } = await import('../instructionFirewall');
@@ -465,5 +471,196 @@ describe('instructionFirewall & altResolver', () => {
         triggerMeta: { requestId: '' },
       }).success,
     ).toBe(false);
+  });
+
+  it('allowlists verified Yield.xyz Solana protocols and enforces Stake Program withdrawer/recipient security guards', () => {
+    for (const yieldProgram of [
+      MARINADE_PROGRAM_ID,
+      KAMINO_LEND_PROGRAM_ID,
+      KAMINO_VAULT_PROGRAM_ID,
+      KAMINO_FARMS_PROGRAM_ID,
+      DRIFT_PROGRAM_ID,
+    ]) {
+      const accounts = [SIGNER, ATTACKER, yieldProgram];
+
+      const tx = buildTestTxBase64({
+        accounts,
+        programIndex: 2,
+        accountIndices: [0, 1],
+        data: new Uint8Array([1, 2, 3, 4]),
+      });
+
+      expect(
+        auditTransactionInstructions({
+          transactionBase64: tx,
+          resolvedAccountKeys: accounts,
+          signerAddress: SIGNER,
+        }).allowed,
+      ).toBe(true);
+    }
+
+    const stakeAccounts = [SIGNER, ATTACKER, STAKE_PROGRAM_ID];
+    const signerBytes = base58ToBytes(SIGNER);
+    const attackerBytes = base58ToBytes(ATTACKER);
+
+    // 1. Stake::Initialize (0) allowed when withdrawer === SIGNER (even if staker is Marinade/ATTACKER)
+    const initAllowedData = new Uint8Array(68);
+    initAllowedData.set(u32le(0), 0);
+    initAllowedData.set(attackerBytes, 4); // staker
+    initAllowedData.set(signerBytes, 36); // withdrawer
+
+    const initAllowedTx = buildTestTxBase64({
+      accounts: stakeAccounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data: initAllowedData,
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: initAllowedTx,
+        resolvedAccountKeys: stakeAccounts,
+        signerAddress: SIGNER,
+      }).allowed,
+    ).toBe(true);
+
+    // 2. Stake::Initialize (0) hard-blocked when withdrawer !== SIGNER
+    const initBlockedData = new Uint8Array(68);
+    initBlockedData.set(u32le(0), 0);
+    initBlockedData.set(signerBytes, 4);
+    initBlockedData.set(attackerBytes, 36);
+
+    const initBlockedTx = buildTestTxBase64({
+      accounts: stakeAccounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data: initBlockedData,
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: initBlockedTx,
+        resolvedAccountKeys: stakeAccounts,
+        signerAddress: SIGNER,
+      }).findings[0]?.code,
+    ).toBe('blocked_stake_withdraw_authority');
+
+    // 3. Stake::Authorize (1) with Staker = 0 to external pubkey allowed (Marinade Native delegation)
+    const authStakerData = new Uint8Array(40);
+    authStakerData.set(u32le(1), 0);
+    authStakerData.set(attackerBytes, 4);
+    authStakerData.set(u32le(0), 36); // Staker
+
+    const authStakerTx = buildTestTxBase64({
+      accounts: stakeAccounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data: authStakerData,
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: authStakerTx,
+        resolvedAccountKeys: stakeAccounts,
+        signerAddress: SIGNER,
+      }).allowed,
+    ).toBe(true);
+
+    // 4. Stake::Authorize (1) with Withdrawer = 1 to ATTACKER hard-blocked
+    const authWithdrawerData = new Uint8Array(40);
+    authWithdrawerData.set(u32le(1), 0);
+    authWithdrawerData.set(attackerBytes, 4);
+    authWithdrawerData.set(u32le(1), 36); // Withdrawer
+
+    const authWithdrawerTx = buildTestTxBase64({
+      accounts: stakeAccounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data: authWithdrawerData,
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: authWithdrawerTx,
+        resolvedAccountKeys: stakeAccounts,
+        signerAddress: SIGNER,
+      }).findings[0]?.code,
+    ).toBe('blocked_stake_withdraw_authority');
+
+    // 5. Stake::AuthorizeChecked (10) with Withdrawer = 1 to ATTACKER (index 1) hard-blocked
+    const authCheckedData = new Uint8Array(8);
+    authCheckedData.set(u32le(10), 0);
+    authCheckedData.set(u32le(1), 4);
+
+    const authCheckedTx = buildTestTxBase64({
+      accounts: stakeAccounts,
+      programIndex: 2,
+      accountIndices: [0, 0, 0, 1],
+      data: authCheckedData,
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: authCheckedTx,
+        resolvedAccountKeys: stakeAccounts,
+        signerAddress: SIGNER,
+      }).findings[0]?.code,
+    ).toBe('blocked_stake_withdraw_authority');
+
+    // 6. Stake::Withdraw (4) hard-blocked when recipient !== SIGNER, allowed when recipient === SIGNER
+    const withdrawData = new Uint8Array(12);
+    withdrawData.set(u32le(4), 0);
+
+    const withdrawExternalTx = buildTestTxBase64({
+      accounts: stakeAccounts,
+      programIndex: 2,
+      accountIndices: [0, 1],
+      data: withdrawData,
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: withdrawExternalTx,
+        resolvedAccountKeys: stakeAccounts,
+        signerAddress: SIGNER,
+      }).findings[0]?.code,
+    ).toBe('blocked_stake_withdraw_external');
+
+    const withdrawSelfTx = buildTestTxBase64({
+      accounts: stakeAccounts,
+      programIndex: 2,
+      accountIndices: [1, 0],
+      data: withdrawData,
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: withdrawSelfTx,
+        resolvedAccountKeys: stakeAccounts,
+        signerAddress: SIGNER,
+      }).allowed,
+    ).toBe(true);
+  });
+
+  it('validates yield_enter, yield_exit, and yield_manage proposal envelopes with yieldMeta', () => {
+    const validBase64 = 'C'.repeat(64);
+
+    for (const kind of ['yield_enter', 'yield_exit', 'yield_manage'] as const) {
+      const parsed = assistantTxProposalSchema.safeParse({
+        id: `prop_${kind}`,
+        kind,
+        transactionBase64: validBase64,
+        submitMode: 'yield_xyz_rpc',
+        yieldMeta: {
+          transactionId: 'tx_yield_1',
+          actionId: 'act_yield_1',
+          yieldId: 'solana-sol-native-multivalidator-staking',
+          stepIndex: 0,
+          totalSteps: 2,
+        },
+      });
+
+      expect(parsed.success).toBe(true);
+    }
   });
 });

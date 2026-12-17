@@ -18,6 +18,18 @@ import type {
   PredictionPositionCardItem,
   StudioFeesCardData,
 } from '@/features/chat/components/cards/PositionAndFeeCards';
+import type {
+  EnterYieldSubmitInput,
+  ExitYieldSubmitInput,
+  ManageYieldSubmitInput,
+} from '@/features/chat/components/cards/YieldCards';
+import {
+  buildYieldProposalBroadcaster,
+  getYieldConfirmationNotice,
+  prepareEnterYield,
+  prepareExitYield,
+  prepareManageYield,
+} from '@/services/yield/yieldApi';
 import type { CardLoadingState, OtakuCard } from '@/features/chat/domain/structuredOutputSchema';
 import { prepareTokenCleanup } from '@/services/cleanup/cleanupApi';
 import { prepareClosePerpPositionOrder } from '@/services/perps/perpsApi';
@@ -265,6 +277,18 @@ function formatToolLabel(name: string): string {
       return 'Checking Jupiter Studio creator fees…';
     case 'prepareClaimStudioFees':
       return 'Preparing Studio fee claim…';
+    case 'getSolanaYields':
+      return 'Fetching Solana staking & earn yields…';
+    case 'getYieldValidators':
+      return 'Loading Solana validators…';
+    case 'getMyYieldPositions':
+      return 'Scanning Solana staking & earn positions…';
+    case 'prepareEnterYield':
+      return 'Preparing Solana staking transaction…';
+    case 'prepareExitYield':
+      return 'Preparing unstake transaction…';
+    case 'prepareManageYield':
+      return 'Preparing yield action…';
     case 'analyzeAttachment':
       return 'Inspecting attachment…';
     case 'agentMemory':
@@ -540,8 +564,13 @@ export function useAssistantOverlay() {
       }
 
       case 'tx.proposal':
-        setPendingTxProposal(event.proposal);
-        setApprovalError(null);
+        if (event.proposal.yieldMeta && event.proposal.yieldMeta.stepIndex > 0) {
+          cleanupProposalQueueRef.current = [...cleanupProposalQueueRef.current, event.proposal];
+        } else {
+          cleanupProposalQueueRef.current = [];
+          setPendingTxProposal(event.proposal);
+          setApprovalError(null);
+        }
 
         if (isNativeVoiceRef.current) {
           void VoiceAssistantService.showNativeTxProposal(event.proposal.advisoryTitle ?? null);
@@ -747,8 +776,13 @@ export function useAssistantOverlay() {
         },
         onTxProposal: (proposal) => {
           if (abortControllerRef.current === controller) {
-            setPendingTxProposal(proposal);
-            setApprovalError(null);
+            if (proposal.yieldMeta && proposal.yieldMeta.stepIndex > 0) {
+              cleanupProposalQueueRef.current = [...cleanupProposalQueueRef.current, proposal];
+            } else {
+              cleanupProposalQueueRef.current = [];
+              setPendingTxProposal(proposal);
+              setApprovalError(null);
+            }
           }
         },
         onUpdate: (text, _isFinal, card) => {
@@ -1571,6 +1605,121 @@ export function useAssistantOverlay() {
     }
   }, [isPreparingApproval, responseCard?.type]);
 
+  const queueYieldProposals = useCallback(
+    async (proposals: AssistantTxProposal[], fallbackMsg: string) => {
+      const firstProposal = proposals[0];
+
+      if (!firstProposal) {
+        setResponseText(fallbackMsg);
+
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        const msg = 'No active wallet account found.';
+
+        setApprovalError(msg);
+        setResponseText(msg);
+
+        return;
+      }
+
+      cleanupProposalQueueRef.current = proposals.slice(1);
+      setPendingTxProposal(firstProposal);
+
+      const summary = await signingEnclave.prepareAssistantApproval(
+        firstProposal.transactionBase64,
+        activeAddress,
+      );
+
+      setApprovalSummary(summary);
+    },
+    [],
+  );
+
+  const enterYieldFromCard = useCallback(
+    async (input: EnterYieldSubmitInput) => {
+      if (isPreparingApproval) return;
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        const proposals = await prepareEnterYield(input);
+        await queueYieldProposals(proposals, 'No unsigned staking transaction was produced.');
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare Solana staking transaction.';
+
+        setApprovalError(msg);
+        setResponseText(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval, queueYieldProposals],
+  );
+
+  const exitYieldFromCard = useCallback(
+    async (input: ExitYieldSubmitInput) => {
+      if (isPreparingApproval) return;
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        const proposals = await prepareExitYield(input);
+        await queueYieldProposals(proposals, 'No unsigned unstake transaction was produced.');
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare unstake transaction.';
+
+        setApprovalError(msg);
+        setResponseText(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval, queueYieldProposals],
+  );
+
+  const manageYieldFromCard = useCallback(
+    async (input: ManageYieldSubmitInput) => {
+      if (isPreparingApproval) return;
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        const proposals = await prepareManageYield(input);
+        await queueYieldProposals(proposals, 'No unsigned yield action transaction was produced.');
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare yield action transaction.';
+
+        setApprovalError(msg);
+        setResponseText(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval, queueYieldProposals],
+  );
+
   const approvePendingTx = useCallback(
     async (pinOverride?: string) => {
       if (approvalSummary === null || isApprovingTx) {
@@ -1590,8 +1739,14 @@ export function useAssistantOverlay() {
 
         const triggerBroadcaster = buildTriggerProposalBroadcaster(currentProposal);
 
-        const customBroadcaster = triggerBroadcaster
-          ?? (isStudioLaunch
+        const yieldBroadcaster = currentProposal
+          ? buildYieldProposalBroadcaster(currentProposal)
+          : undefined;
+
+        const customBroadcaster =
+          triggerBroadcaster ??
+          yieldBroadcaster ??
+          (isStudioLaunch
             ? async (signedTxBase64: string) => {
                 const submitted = await submitSignedStudioLaunch({
                   signedTransaction: signedTxBase64,
@@ -1634,8 +1789,13 @@ export function useAssistantOverlay() {
           setPendingTxProposal(null);
           const triggerNotice = getTriggerConfirmationNotice(currentProposal, result.signature);
 
+          const yieldNotice = currentProposal
+            ? getYieldConfirmationNotice(currentProposal, result.signature)
+            : null;
+
           setResponseText(
             triggerNotice ??
+              yieldNotice ??
               (isStudioLaunch
                 ? `Token launched on Jupiter Studio!\nMint: ${result.signature}`
                 : currentProposal?.kind === 'token_cleanup'
@@ -1716,6 +1876,9 @@ export function useAssistantOverlay() {
     createDcaOrderFromCard,
     cancelDcaOrderFromCard,
     connectTriggerSession,
+    enterYieldFromCard,
+    exitYieldFromCard,
+    manageYieldFromCard,
     reviewPendingProposal,
     approvePendingTx,
     dismissTxApproval,

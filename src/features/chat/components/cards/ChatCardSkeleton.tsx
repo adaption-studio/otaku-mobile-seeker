@@ -94,6 +94,12 @@ const TOOL_CARD_LOADING_MAP = new Map<
   ['searchTweets', { cardType: 'tweet', label: 'Searching posts...' }],
   ['scanWalletTokenAccounts', { cardType: 'token_cleanup', label: 'Scanning token accounts & reclaimable SOL...' }],
   ['prepareTokenCleanupTransaction', { cardType: 'token_cleanup', label: 'Building unsigned SOL reclaim transaction...' }],
+  ['getSolanaYields', { cardType: 'yield_opportunities', label: 'Fetching Solana staking & earn yields...' }],
+  ['getYieldValidators', { cardType: 'yield_opportunities', label: 'Loading Solana validators...' }],
+  ['prepareEnterYield', { cardType: 'yield_opportunities', label: 'Preparing unsigned Solana staking transaction...' }],
+  ['getMyYieldPositions', { cardType: 'yield_positions', label: 'Scanning Solana staking & earn positions...' }],
+  ['prepareExitYield', { cardType: 'yield_positions', label: 'Preparing unsigned unstake transaction...' }],
+  ['prepareManageYield', { cardType: 'yield_positions', label: 'Preparing yield lifecycle transaction...' }],
 ]);
 
 export function inferCardLoadingFromToolName(toolName: string): CardLoadingState | undefined {
@@ -199,6 +205,14 @@ export function inferCardLoadingFromToolName(toolName: string): CardLoadingState
     return { toolName, cardType: 'token_cleanup', status: 'loading', label: 'Scanning token accounts...' };
   }
 
+  if (lower.includes('yield') && (lower.includes('position') || lower.includes('exit') || lower.includes('manage'))) {
+    return { toolName, cardType: 'yield_positions', status: 'loading', label: 'Loading Solana yield positions...' };
+  }
+
+  if (lower.includes('yield') || lower.includes('stak')) {
+    return { toolName, cardType: 'yield_opportunities', status: 'loading', label: 'Fetching Solana yield opportunities...' };
+  }
+
   if (lower.includes('wallet')) {
     return { toolName, cardType: 'wallet_preview', status: 'loading', label: 'Inspecting wallet...' };
   }
@@ -264,7 +278,9 @@ export const ChatCardSkeleton = memo(function ChatCardSkeleton({
       cardType === 'prediction_positions' ||
       cardType === 'perp_positions' ||
       cardType === 'limit_orders_list' ||
-      cardType === 'dca_orders_list' ? (
+      cardType === 'dca_orders_list' ||
+      cardType === 'yield_opportunities' ||
+      cardType === 'yield_positions' ? (
         <>
           <SkeletonWaveGroup progress={clock} index={0} style={styles.headerRow}>
             <View style={[styles.bone, styles.line150]} />

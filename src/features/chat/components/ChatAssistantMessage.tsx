@@ -21,6 +21,11 @@ import type {
   PredictionPositionCardItem,
   StudioFeesCardData,
 } from './cards/PositionAndFeeCards';
+import type {
+  EnterYieldSubmitInput,
+  ExitYieldSubmitInput,
+  ManageYieldSubmitInput,
+} from './cards/YieldCards';
 import { ChatToolMetadataRow } from './ChatToolMetadataRow';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
@@ -45,6 +50,9 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
   onCreateDcaOrder,
   onCancelDcaOrder,
   onConnectTrigger,
+  onEnterYield,
+  onExitYield,
+  onManageYield,
   onReviewPendingProposal,
 }: {
   readonly card: OtakuCard;
@@ -62,6 +70,9 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
   readonly onCreateDcaOrder?: (card: DcaScheduleCardData) => void;
   readonly onCancelDcaOrder?: (item: DcaOrdersListItemData) => void;
   readonly onConnectTrigger?: () => void;
+  readonly onEnterYield?: (input: EnterYieldSubmitInput) => void;
+  readonly onExitYield?: (input: ExitYieldSubmitInput) => void;
+  readonly onManageYield?: (input: ManageYieldSubmitInput) => void;
   readonly onReviewPendingProposal?: () => void;
 }) {
   const opacity = useSharedValue(0);
@@ -95,6 +106,9 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
         onCreateDcaOrder={onCreateDcaOrder}
         onCancelDcaOrder={onCancelDcaOrder}
         onConnectTrigger={onConnectTrigger}
+        onEnterYield={onEnterYield}
+        onExitYield={onExitYield}
+        onManageYield={onManageYield}
         onReviewPendingProposal={onReviewPendingProposal}
       />
     </Animated.View>
@@ -124,6 +138,9 @@ interface ChatAssistantMessageProps {
   onCreateDcaOrder?: (card: DcaScheduleCardData) => void;
   onCancelDcaOrder?: (item: DcaOrdersListItemData) => void;
   onConnectTrigger?: () => void;
+  onEnterYield?: (input: EnterYieldSubmitInput) => void;
+  onExitYield?: (input: ExitYieldSubmitInput) => void;
+  onManageYield?: (input: ManageYieldSubmitInput) => void;
   onReviewPendingProposal?: () => void;
 }
 
@@ -202,6 +219,18 @@ function getToolProgressLabel(tools?: ToolCallItem[]): string {
       return 'Checking Jupiter Studio creator fees…';
     case 'prepareClaimStudioFees':
       return 'Preparing Studio creator fee claim…';
+    case 'getSolanaYields':
+      return 'Fetching Solana staking & earn yields…';
+    case 'getYieldValidators':
+      return 'Loading Solana validators…';
+    case 'getMyYieldPositions':
+      return 'Scanning Solana staking & earn positions…';
+    case 'prepareEnterYield':
+      return 'Preparing Solana staking transaction…';
+    case 'prepareExitYield':
+      return 'Preparing unstake transaction…';
+    case 'prepareManageYield':
+      return 'Preparing yield action…';
     case 'agentMemory':
       return 'Updating memory…';
     default:
@@ -231,6 +260,9 @@ export const ChatAssistantMessage = memo(function ChatAssistantMessage({
   onCreateDcaOrder,
   onCancelDcaOrder,
   onConnectTrigger,
+  onEnterYield,
+  onExitYield,
+  onManageYield,
   onReviewPendingProposal,
 }: ChatAssistantMessageProps) {
   const hasVisibleCard = card !== undefined && card.type !== 'conversation';
@@ -259,6 +291,9 @@ export const ChatAssistantMessage = memo(function ChatAssistantMessage({
           onCreateDcaOrder={onCreateDcaOrder}
           onCancelDcaOrder={onCancelDcaOrder}
           onConnectTrigger={onConnectTrigger}
+          onEnterYield={onEnterYield}
+          onExitYield={onExitYield}
+          onManageYield={onManageYield}
           onReviewPendingProposal={onReviewPendingProposal}
         />
       ) : null}

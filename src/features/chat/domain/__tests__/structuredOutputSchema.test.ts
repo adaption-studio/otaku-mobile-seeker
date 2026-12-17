@@ -674,4 +674,77 @@ describe('structuredOutputSchema (12-card union + streaming parser)', () => {
 
     expect(parsedDcaList.type).toBe('dca_orders_list');
   });
+
+  test('validates yield_opportunities, yield_positions, and cardLoadingSchema yield variants', () => {
+    for (const cardType of ['yield_opportunities', 'yield_positions'] as const) {
+      expect(
+        cardLoadingSchema.safeParse({
+          toolName: `tool_${cardType}`,
+          cardType,
+          label: 'Loading...',
+          status: 'loading',
+        }).success,
+      ).toBe(true);
+    }
+
+    const parsedOpps = otakuCardSchema.parse({
+      type: 'yield_opportunities',
+      title: 'Solana Yield & Staking',
+      subtitle: 'Staking · SOL',
+      opportunities: [
+        {
+          id: 'solana-sol-native-multivalidator-staking',
+          name: 'Solana Native Staking',
+          providerId: 'solana-native',
+          mechanicsType: 'staking',
+          apyPct: 7.6,
+          rateType: 'APY',
+          tvlUsd: 1_250_000_000,
+          tokenSymbol: 'SOL',
+          tokenAddress: 'So11111111111111111111111111111111111111112',
+          tokenLogoUri: 'https://yield.xyz/sol.png',
+          logoUri: 'https://yield.xyz/native.png',
+          canEnter: true,
+          requiresValidatorSelection: true,
+          cooldownDays: 2,
+        },
+      ],
+    });
+
+    expect(parsedOpps.type).toBe('yield_opportunities');
+
+    const parsedPositions = otakuCardSchema.parse({
+      type: 'yield_positions',
+      title: 'Your Solana Yield Positions',
+      walletAddress: '11111111111111111111111111111112',
+      totalUsd: 450.25,
+      positions: [
+        {
+          yieldId: 'solana-sol-native-multivalidator-staking',
+          yieldName: 'Solana Native Staking',
+          providerId: 'solana-native',
+          balanceType: 'active',
+          amount: '2.5',
+          amountUsd: 450.25,
+          apyPct: 7.6,
+          isEarning: true,
+          availableDate: null,
+          tokenSymbol: 'SOL',
+          tokenLogoUri: 'https://yield.xyz/sol.png',
+          validatorAddress: '11111111111111111111111111111112',
+          validatorName: 'Helius Validator',
+          pendingActions: [
+            {
+              intent: 'claim',
+              type: 'CLAIM_REWARDS',
+              passthrough: 'cursor_123',
+              amount: '0.042',
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(parsedPositions.type).toBe('yield_positions');
+  });
 });

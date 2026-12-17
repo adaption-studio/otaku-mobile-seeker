@@ -43,6 +43,9 @@ export const assistantTxProposalSchema = z.object({
     'limit_order_cancel',
     'dca_order_create',
     'dca_order_cancel',
+    'yield_enter',
+    'yield_exit',
+    'yield_manage',
     'transaction',
   ]),
   transactionBase64: z.string().trim().min(32).max(16_384),
@@ -57,6 +60,7 @@ export const assistantTxProposalSchema = z.object({
       'jupiter_trigger_cancel_price',
       'jupiter_trigger_create_dca',
       'jupiter_trigger_cancel_dca',
+      'yield_xyz_rpc',
     ])
     .optional(),
   studioMeta: z
@@ -76,6 +80,15 @@ export const assistantTxProposalSchema = z.object({
       orderId: z.string().trim().min(1).max(128).optional(),
     })
     .optional(),
+  yieldMeta: z
+    .object({
+      transactionId: z.string().trim().min(1).max(128),
+      actionId: z.string().trim().min(1).max(128),
+      yieldId: z.string().trim().min(1).max(128),
+      stepIndex: z.number().int().min(0),
+      totalSteps: z.number().int().min(1),
+    })
+    .optional(),
 });
 
 export type AssistantTxProposal = z.infer<typeof assistantTxProposalSchema>;
@@ -89,6 +102,8 @@ export type FirewallBlockCode =
   | 'blocked_set_authority'
   | 'blocked_delegate_approve'
   | 'blocked_close_account_external'
+  | 'blocked_stake_withdraw_authority'
+  | 'blocked_stake_withdraw_external'
   | 'disallowed_program'
   | 'simulation_failed';
 

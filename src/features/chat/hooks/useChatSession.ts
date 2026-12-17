@@ -32,6 +32,18 @@ import type {
   PredictionPositionCardItem,
   StudioFeesCardData,
 } from '../components/cards/PositionAndFeeCards';
+import type {
+  EnterYieldSubmitInput,
+  ExitYieldSubmitInput,
+  ManageYieldSubmitInput,
+} from '../components/cards/YieldCards';
+import {
+  buildYieldProposalBroadcaster,
+  getYieldConfirmationNotice,
+  prepareEnterYield,
+  prepareExitYield,
+  prepareManageYield,
+} from '@/services/yield/yieldApi';
 import { prepareTokenCleanup } from '@/services/cleanup/cleanupApi';
 import { prepareClosePerpPositionOrder } from '@/services/perps/perpsApi';
 import {
@@ -173,9 +185,16 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     },
     onData: (part) => {
       if (part.type === 'data-tx-proposal') {
-        setPendingTxProposal(part.data);
-        setApprovalError(null);
-        setTxConfirmationNotice(null);
+        const incoming = part.data;
+
+        if (incoming.yieldMeta && incoming.yieldMeta.stepIndex > 0) {
+          cleanupProposalQueueRef.current = [...cleanupProposalQueueRef.current, incoming];
+        } else {
+          cleanupProposalQueueRef.current = [];
+          setPendingTxProposal(incoming);
+          setApprovalError(null);
+          setTxConfirmationNotice(null);
+        }
       }
     },
     onError: (cause) => {
@@ -947,6 +966,124 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     }
   }, [isPreparingApproval, replaceLatestCardOfType]);
 
+  const queueYieldProposals = useCallback(
+    async (proposals: AssistantTxProposal[], fallbackMsg: string) => {
+      const firstProposal = proposals[0];
+
+      if (!firstProposal) {
+        setRequestError(fallbackMsg);
+
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      cleanupProposalQueueRef.current = proposals.slice(1);
+      setPendingTxProposal(firstProposal);
+
+      const summary = await signingEnclave.prepareAssistantApproval(
+        firstProposal.transactionBase64,
+        activeAddress,
+      );
+
+      setApprovalSummary(summary);
+    },
+    [],
+  );
+
+  const enterYieldFromCard = useCallback(
+    async (input: EnterYieldSubmitInput) => {
+      if (isPreparingApproval) return;
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+      setRequestError(undefined);
+      setTxConfirmationNotice(null);
+
+      try {
+        const proposals = await prepareEnterYield(input);
+        await queueYieldProposals(proposals, 'No unsigned staking transaction was produced.');
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare Solana staking transaction.';
+
+        setApprovalError(msg);
+        setRequestError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval, queueYieldProposals],
+  );
+
+  const exitYieldFromCard = useCallback(
+    async (input: ExitYieldSubmitInput) => {
+      if (isPreparingApproval) return;
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+      setRequestError(undefined);
+      setTxConfirmationNotice(null);
+
+      try {
+        const proposals = await prepareExitYield(input);
+        await queueYieldProposals(proposals, 'No unsigned unstake transaction was produced.');
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare unstake transaction.';
+
+        setApprovalError(msg);
+        setRequestError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval, queueYieldProposals],
+  );
+
+  const manageYieldFromCard = useCallback(
+    async (input: ManageYieldSubmitInput) => {
+      if (isPreparingApproval) return;
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+      setRequestError(undefined);
+      setTxConfirmationNotice(null);
+
+      try {
+        const proposals = await prepareManageYield(input);
+        await queueYieldProposals(proposals, 'No unsigned yield manage transaction was produced.');
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare yield action transaction.';
+
+        setApprovalError(msg);
+        setRequestError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval, queueYieldProposals],
+  );
+
   const cancelLimitOrderFromCard = useCallback(async (item: LimitOrdersListItemData) => {
     if (isPreparingApproval) return;
 
@@ -1134,8 +1271,14 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
 
       const triggerBroadcaster = buildTriggerProposalBroadcaster(currentProposal);
 
-      const customBroadcaster = triggerBroadcaster
-        ?? (isStudioLaunch
+      const yieldBroadcaster = currentProposal
+        ? buildYieldProposalBroadcaster(currentProposal)
+        : undefined;
+
+      const customBroadcaster =
+        triggerBroadcaster ??
+        yieldBroadcaster ??
+        (isStudioLaunch
           ? async (signedTxBase64: string) => {
               const submitted = await submitSignedStudioLaunch({
                 signedTransaction: signedTxBase64,
@@ -1177,8 +1320,13 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
         setPendingTxProposal(null);
         const triggerNotice = getTriggerConfirmationNotice(currentProposal, result.signature);
 
+        const yieldNotice = currentProposal
+          ? getYieldConfirmationNotice(currentProposal, result.signature)
+          : null;
+
         setTxConfirmationNotice(
           triggerNotice ??
+            yieldNotice ??
             (isStudioLaunch
               ? `Token launched on Jupiter Studio! Mint: ${result.signature}`
               : currentProposal?.kind === 'token_cleanup'
@@ -1246,6 +1394,9 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     createDcaOrderFromCard,
     cancelDcaOrderFromCard,
     connectTriggerSession,
+    enterYieldFromCard,
+    exitYieldFromCard,
+    manageYieldFromCard,
     approvePendingTx,
     dismissTxApproval,
   };

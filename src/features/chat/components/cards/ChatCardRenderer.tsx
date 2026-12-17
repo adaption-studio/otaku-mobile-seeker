@@ -47,6 +47,13 @@ import {
 } from './TokenCleanupChatCard';
 import { TokenListChatCard } from './TokenListChatCard';
 import { TokenOverviewChatCard } from './TokenOverviewChatCard';
+import {
+  YieldOpportunitiesChatCard,
+  YieldPositionsChatCard,
+  type EnterYieldSubmitInput,
+  type ExitYieldSubmitInput,
+  type ManageYieldSubmitInput,
+} from './YieldCards';
 
 type ChatCardRendererProps = {
   readonly card?: OtakuCard;
@@ -64,6 +71,9 @@ type ChatCardRendererProps = {
   readonly onCreateDcaOrder?: (card: DcaScheduleCardData) => void;
   readonly onCancelDcaOrder?: (item: DcaOrdersListItemData) => void;
   readonly onConnectTrigger?: () => void;
+  readonly onEnterYield?: (input: EnterYieldSubmitInput) => void;
+  readonly onExitYield?: (input: ExitYieldSubmitInput) => void;
+  readonly onManageYield?: (input: ManageYieldSubmitInput) => void;
   readonly onReviewPendingProposal?: () => void;
 };
 
@@ -83,6 +93,9 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
   onCreateDcaOrder,
   onCancelDcaOrder,
   onConnectTrigger,
+  onEnterYield,
+  onExitYield,
+  onManageYield,
   onReviewPendingProposal,
 }: ChatCardRendererProps) {
   if (card === undefined) {
@@ -191,6 +204,16 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
           card={card}
           onClaimStudioFees={onClaimStudioFees}
           onReviewPendingProposal={onReviewPendingProposal}
+        />
+      );
+    case 'yield_opportunities':
+      return <YieldOpportunitiesChatCard card={card} onEnterYield={onEnterYield} />;
+    case 'yield_positions':
+      return (
+        <YieldPositionsChatCard
+          card={card}
+          onExitYield={onExitYield}
+          onManageYield={onManageYield}
         />
       );
   }

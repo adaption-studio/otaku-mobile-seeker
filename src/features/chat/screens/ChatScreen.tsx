@@ -86,6 +86,9 @@ export const ChatScreen = memo(function ChatScreen({
     createDcaOrderFromCard,
     cancelDcaOrderFromCard,
     connectTriggerSession,
+    enterYieldFromCard,
+    exitYieldFromCard,
+    manageYieldFromCard,
     approvePendingTx,
     dismissTxApproval,
   } = useChatSession(initialToken, chatId);
@@ -155,6 +158,9 @@ export const ChatScreen = memo(function ChatScreen({
       onCreateDcaOrder={(dcaCard) => { void createDcaOrderFromCard(dcaCard); }}
       onCancelDcaOrder={(item) => { void cancelDcaOrderFromCard(item); }}
       onConnectTrigger={() => { void connectTriggerSession(); }}
+      onEnterYield={(input) => { void enterYieldFromCard(input); }}
+      onExitYield={(input) => { void exitYieldFromCard(input); }}
+      onManageYield={(input) => { void manageYieldFromCard(input); }}
       onReviewPendingProposal={() => { void reviewPendingProposal(); }}
     />;
   }, [
@@ -170,6 +176,9 @@ export const ChatScreen = memo(function ChatScreen({
     createDcaOrderFromCard,
     cancelDcaOrderFromCard,
     connectTriggerSession,
+    enterYieldFromCard,
+    exitYieldFromCard,
+    manageYieldFromCard,
     reviewPendingProposal,
   ]);
 

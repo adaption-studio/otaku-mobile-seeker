@@ -314,6 +314,8 @@ export const cardLoadingSchema = z.object({
     'prediction_positions',
     'perp_positions',
     'studio_fees',
+    'yield_opportunities',
+    'yield_positions',
   ]),
   toolName: z.string(),
   label: z.string(),
@@ -543,6 +545,63 @@ export const studioFeesCardSchema = z.object({
   status: z.enum(['view', 'ready']),
 });
 
+export const yieldOpportunityCardItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  providerId: z.string(),
+  mechanicsType: z.enum(['staking', 'restaking', 'lending', 'vault', 'liquid-staking', 'other']),
+  apyPct: z.number(),
+  rateType: z.string(),
+  tvlUsd: z.number().nullable(),
+  tokenSymbol: z.string(),
+  tokenAddress: z.string(),
+  tokenLogoUri: z.string().nullable(),
+  logoUri: z.string().nullable(),
+  canEnter: z.boolean(),
+  requiresValidatorSelection: z.boolean(),
+  cooldownDays: z.number().nullable(),
+  defaultValidatorAddress: z.string().nullable().optional(),
+});
+
+export const yieldOpportunitiesCardSchema = z.object({
+  type: z.literal('yield_opportunities'),
+  title: z.string(),
+  subtitle: z.string().nullable(),
+  opportunities: z.array(yieldOpportunityCardItemSchema).max(12),
+});
+
+export const yieldPositionPendingActionSchema = z.object({
+  intent: z.string(),
+  type: z.string(),
+  passthrough: z.string(),
+  amount: z.string().nullable(),
+});
+
+export const yieldPositionCardItemSchema = z.object({
+  yieldId: z.string(),
+  yieldName: z.string(),
+  providerId: z.string(),
+  balanceType: z.string(),
+  amount: z.string(),
+  amountUsd: z.number().nullable(),
+  apyPct: z.number().nullable(),
+  isEarning: z.boolean(),
+  availableDate: z.string().nullable(),
+  tokenSymbol: z.string(),
+  tokenLogoUri: z.string().nullable(),
+  validatorAddress: z.string().nullable(),
+  validatorName: z.string().nullable(),
+  pendingActions: z.array(yieldPositionPendingActionSchema).max(6),
+});
+
+export const yieldPositionsCardSchema = z.object({
+  type: z.literal('yield_positions'),
+  title: z.string(),
+  walletAddress: z.string(),
+  totalUsd: z.number().nonnegative(),
+  positions: z.array(yieldPositionCardItemSchema).max(25),
+});
+
 export const otakuCardSchema = z.discriminatedUnion('type', [
   conversationCardSchema,
   tokenOverviewCardSchema,
@@ -569,6 +628,8 @@ export const otakuCardSchema = z.discriminatedUnion('type', [
   predictionPositionsCardSchema,
   perpPositionsCardSchema,
   studioFeesCardSchema,
+  yieldOpportunitiesCardSchema,
+  yieldPositionsCardSchema,
 ]);
 
 export const otakuAgentResponseSchema = z.object({

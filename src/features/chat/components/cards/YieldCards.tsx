@@ -1,0 +1,638 @@
+import { Ionicons } from '@expo/vector-icons';
+import { memo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+
+import { AppText } from '@/design/components/AppText';
+import { Fonts } from '@/design/foundations/fonts';
+import type { OtakuCard } from '../../domain/structuredOutputSchema';
+import {
+  ChatCardSurface,
+  PrimaryCardButton,
+  TokenAvatar,
+  WebCardHeader,
+  useCardCurrencyFormatters,
+} from './CardPrimitives';
+
+type YieldOpportunitiesCardData = Extract<OtakuCard, { type: 'yield_opportunities' }>;
+
+export type YieldOpportunityCardItem = YieldOpportunitiesCardData['opportunities'][number];
+
+type YieldPositionsCardData = Extract<OtakuCard, { type: 'yield_positions' }>;
+
+export type YieldPositionCardItem = YieldPositionsCardData['positions'][number];
+
+export type YieldPositionPendingAction = YieldPositionCardItem['pendingActions'][number];
+
+export type EnterYieldSubmitInput = {
+  readonly yieldId: string;
+  readonly amount: string;
+  readonly validatorAddress?: string | null;
+};
+
+export type ExitYieldSubmitInput = {
+  readonly yieldId: string;
+  readonly amount?: string | null;
+  readonly validatorAddress?: string | null;
+};
+
+export type ManageYieldSubmitInput = {
+  readonly yieldId: string;
+  readonly action: string;
+  readonly passthrough: string;
+  readonly amount?: string | null;
+};
+
+function formatCompactTvl(tvlUsd: number | null): string | null {
+  if (tvlUsd === null || !Number.isFinite(tvlUsd) || tvlUsd <= 0) {
+    return null;
+  }
+
+  if (tvlUsd >= 1_000_000_000) {
+    return `$${(tvlUsd / 1_000_000_000).toFixed(2)}B TVL`;
+  }
+
+  if (tvlUsd >= 1_000_000) {
+    return `$${(tvlUsd / 1_000_000).toFixed(1)}M TVL`;
+  }
+
+  if (tvlUsd >= 1_000) {
+    return `$${(tvlUsd / 1_000).toFixed(0)}K TVL`;
+  }
+
+  return `$${tvlUsd.toFixed(0)} TVL`;
+}
+
+function formatMechanicsLabel(mechanicsType: YieldOpportunityCardItem['mechanicsType']): string {
+  switch (mechanicsType) {
+    case 'liquid-staking':
+      return 'Liquid Stake';
+    case 'staking':
+      return 'Native Stake';
+    case 'lending':
+      return 'Lending';
+    case 'vault':
+      return 'Vault';
+    case 'restaking':
+      return 'Restake';
+    default:
+      return 'Earn';
+  }
+}
+
+type YieldBalanceStatusBadge = {
+  readonly label: string;
+  readonly tone: 'green' | 'amber' | 'neutral';
+};
+
+function formatBalanceTypeLabel(balanceType: string): YieldBalanceStatusBadge {
+  switch (balanceType.toLowerCase()) {
+    case 'active':
+      return { label: 'Earning', tone: 'green' };
+    case 'entering':
+      return { label: 'Activating', tone: 'amber' };
+    case 'exiting':
+      return { label: 'Unstaking', tone: 'amber' };
+    case 'withdrawable':
+    case 'claimable':
+      return { label: 'Ready', tone: 'green' };
+    default:
+      return { label: balanceType, tone: 'neutral' };
+  }
+}
+
+function formatPendingActionTitle(actionType: string, intent: string): string {
+  const normalized = actionType.toUpperCase();
+
+  if (normalized === 'CLAIM_REWARDS' || intent === 'claim') {
+    return 'Claim Rewards';
+  }
+
+  if (normalized === 'WITHDRAW_ALL' || normalized === 'WITHDRAW' || normalized === 'CLAIM_UNSTAKED') {
+    return 'Withdraw';
+  }
+
+  return actionType
+    .toLowerCase()
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+export const YieldOpportunitiesChatCard = memo(function YieldOpportunitiesChatCard({
+  card,
+  onEnterYield,
+}: {
+  readonly card: YieldOpportunitiesCardData;
+  readonly onEnterYield?: (input: EnterYieldSubmitInput) => void;
+}) {
+  const [expandedId, setExpandedId] = useState<string | null>(
+    card.opportunities[0]?.id ?? null,
+  );
+
+  const [amountInput, setAmountInput] = useState<string>('1');
+
+  const topApy = card.opportunities.reduce((max, item) => Math.max(max, item.apyPct), 0);
+
+  const pills: Array<{ readonly label: string; readonly tone: 'neutral' | 'green' | 'amber' }> = [
+    { label: `${card.opportunities.length} Yields`, tone: 'neutral' },
+  ];
+
+  if (topApy > 0) {
+    pills.push({ label: `Up to ${topApy.toFixed(2)}% APY`, tone: 'green' });
+  }
+
+  return (
+    <ChatCardSurface>
+      <WebCardHeader title={card.title} pills={pills} />
+
+      {card.subtitle ? (
+        <AppText style={styles.subtitleText} numberOfLines={1}>
+          {card.subtitle}
+        </AppText>
+      ) : null}
+
+      {card.opportunities.length > 0 ? (
+        <ScrollView
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+          style={styles.scrollList}
+          contentContainerStyle={styles.listContent}
+        >
+          {card.opportunities.map((opp) => {
+            const isExpanded = expandedId === opp.id;
+            const tvlLabel = formatCompactTvl(opp.tvlUsd);
+            const presets = opp.tokenSymbol.toUpperCase() === 'USDC' ? ['25', '100', '500'] : ['0.5', '1', '5'];
+
+            return (
+              <View key={opp.id} style={styles.rowCard}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Select ${opp.name} ${opp.apyPct.toFixed(2)}% ${opp.rateType}`}
+                  onPress={() => setExpandedId((prev) => (prev === opp.id ? null : opp.id))}
+                  style={styles.rowTop}
+                >
+                  <TokenAvatar
+                    uri={opp.logoUri ?? opp.tokenLogoUri}
+                    label={opp.tokenSymbol}
+                    size={36}
+                  />
+
+                  <View style={styles.rowMeta}>
+                    <AppText style={styles.rowTitle} numberOfLines={1}>
+                      {opp.name}
+                    </AppText>
+                    <View style={styles.badgeRow}>
+                      <View style={styles.typePill}>
+                        <AppText style={styles.typePillText} numberOfLines={1}>
+                          {formatMechanicsLabel(opp.mechanicsType)}
+                        </AppText>
+                      </View>
+                      {tvlLabel ? (
+                        <AppText style={styles.rowSubText} numberOfLines={1}>
+                          {tvlLabel}
+                        </AppText>
+                      ) : null}
+                      {opp.cooldownDays !== null && opp.cooldownDays > 0 ? (
+                        <AppText style={styles.rowSubText} numberOfLines={1}>
+                          · {opp.cooldownDays}d unlock
+                        </AppText>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  <View style={styles.rowRight}>
+                    <AppText style={styles.apyText} numberOfLines={1}>
+                      {opp.apyPct.toFixed(2)}%
+                    </AppText>
+                    <AppText style={styles.rateTypeText} numberOfLines={1}>
+                      {opp.rateType}
+                    </AppText>
+                  </View>
+                </Pressable>
+
+                {isExpanded && opp.canEnter ? (
+                  <View style={styles.enterPanel}>
+                    <View style={styles.presetRow}>
+                      {presets.map((preset) => {
+                        const selected = amountInput.trim() === preset;
+
+                        return (
+                          <Pressable
+                            key={preset}
+                            accessibilityRole="button"
+                            onPress={() => setAmountInput(preset)}
+                            style={[styles.presetBtn, selected && styles.presetBtnSelected]}
+                          >
+                            <AppText
+                              style={[
+                                styles.presetText,
+                                selected && styles.presetTextSelected,
+                              ]}
+                            >
+                              {preset} {opp.tokenSymbol}
+                            </AppText>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+
+                    <View style={styles.inputRow}>
+                      <TextInput
+                        value={amountInput}
+                        onChangeText={setAmountInput}
+                        keyboardType="decimal-pad"
+                        placeholder={`Amount (${opp.tokenSymbol})`}
+                        placeholderTextColor="rgba(255, 255, 255, 0.4)"
+                        style={styles.amountInput}
+                      />
+                      <View style={styles.ctaWrap}>
+                        <PrimaryCardButton
+                          label={`Stake ${opp.tokenSymbol}`}
+                          onPress={() => {
+                            const clean = amountInput.trim() || presets[1] || '1';
+                            onEnterYield?.({
+                              yieldId: opp.id,
+                              amount: clean,
+                              validatorAddress: opp.defaultValidatorAddress ?? null,
+                            });
+                          }}
+                        />
+                      </View>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </ScrollView>
+      ) : (
+        <View style={styles.emptyBox}>
+          <Ionicons name="layers-outline" size={20} color="rgba(255, 255, 255, 0.5)" />
+          <AppText style={styles.emptyText}>No Solana yield opportunities matched that filter.</AppText>
+        </View>
+      )}
+    </ChatCardSurface>
+  );
+});
+
+export const YieldPositionsChatCard = memo(function YieldPositionsChatCard({
+  card,
+  onExitYield,
+  onManageYield,
+}: {
+  readonly card: YieldPositionsCardData;
+  readonly onExitYield?: (input: ExitYieldSubmitInput) => void;
+  readonly onManageYield?: (input: ManageYieldSubmitInput) => void;
+}) {
+  const { formatPrice } = useCardCurrencyFormatters();
+
+  const pills: Array<{ readonly label: string; readonly tone: 'neutral' | 'green' | 'amber' }> = [
+    { label: `${card.positions.length} Positions`, tone: 'neutral' },
+    { label: `Total: ${formatPrice(card.totalUsd)}`, tone: 'green' },
+  ];
+
+  return (
+    <ChatCardSurface>
+      <WebCardHeader title={card.title} pills={pills} />
+
+      {card.positions.length > 0 ? (
+        <ScrollView
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+          style={styles.scrollList}
+          contentContainerStyle={styles.listContent}
+        >
+          {card.positions.map((pos, index) => {
+            const status = formatBalanceTypeLabel(pos.balanceType);
+            const canUnstake = pos.balanceType.toLowerCase() === 'active';
+
+            return (
+              <View
+                key={`${pos.yieldId}-${pos.balanceType}-${pos.validatorAddress ?? index}`}
+                style={styles.rowCard}
+              >
+                <View style={styles.rowTop}>
+                  <TokenAvatar uri={pos.tokenLogoUri} label={pos.tokenSymbol} size={34} />
+
+                  <View style={styles.rowMeta}>
+                    <AppText style={styles.rowTitle} numberOfLines={1}>
+                      {pos.yieldName}
+                    </AppText>
+                    <View style={styles.badgeRow}>
+                      <View
+                        style={[
+                          styles.statusPill,
+                          status.tone === 'green'
+                            ? styles.statusGreenBg
+                            : status.tone === 'amber'
+                              ? styles.statusAmberBg
+                              : styles.typePill,
+                        ]}
+                      >
+                        <AppText
+                          style={[
+                            styles.statusPillText,
+                            status.tone === 'green'
+                              ? styles.apyText
+                              : status.tone === 'amber'
+                                ? styles.amberText
+                                : styles.typePillText,
+                          ]}
+                        >
+                          {status.label}
+                        </AppText>
+                      </View>
+                      <AppText style={styles.rowSubText} numberOfLines={1}>
+                        {pos.amount} {pos.tokenSymbol}
+                      </AppText>
+                    </View>
+                    {pos.validatorName ? (
+                      <AppText style={styles.validatorText} numberOfLines={1}>
+                        Validator: {pos.validatorName}
+                      </AppText>
+                    ) : null}
+                    {pos.availableDate ? (
+                      <AppText style={styles.validatorText} numberOfLines={1}>
+                        Unlock: {pos.availableDate.slice(0, 10)}
+                      </AppText>
+                    ) : null}
+                  </View>
+
+                  <View style={styles.rowRight}>
+                    <AppText style={styles.valueText} numberOfLines={1}>
+                      {pos.amountUsd !== null ? formatPrice(pos.amountUsd) : `${pos.amount} ${pos.tokenSymbol}`}
+                    </AppText>
+                    {pos.apyPct !== null ? (
+                      <AppText style={styles.apySubText} numberOfLines={1}>
+                        {pos.apyPct.toFixed(2)}% APY
+                      </AppText>
+                    ) : null}
+                  </View>
+                </View>
+
+                {canUnstake || pos.pendingActions.length > 0 ? (
+                  <View style={styles.actionRow}>
+                    {pos.pendingActions.map((act) => (
+                      <Pressable
+                        key={`${act.type}-${act.passthrough.slice(0, 12)}`}
+                        accessibilityRole="button"
+                        onPress={() =>
+                          onManageYield?.({
+                            yieldId: pos.yieldId,
+                            action: act.type,
+                            passthrough: act.passthrough,
+                            amount: act.amount,
+                          })
+                        }
+                        style={({ pressed }) => [
+                          styles.inlineActionBtn,
+                          styles.inlineClaimBtn,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons name="checkmark-circle-outline" size={13} color="#30D158" />
+                        <AppText style={styles.inlineClaimText}>
+                          {formatPendingActionTitle(act.type, act.intent)}
+                          {act.amount ? ` (${act.amount})` : ''}
+                        </AppText>
+                      </Pressable>
+                    ))}
+
+                    {canUnstake ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() =>
+                          onExitYield?.({
+                            yieldId: pos.yieldId,
+                            amount: pos.amount,
+                            validatorAddress: pos.validatorAddress,
+                          })
+                        }
+                        style={({ pressed }) => [
+                          styles.inlineActionBtn,
+                          styles.inlineExitBtn,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons name="arrow-up-circle-outline" size={13} color="#FFFFFF" />
+                        <AppText style={styles.inlineActionText}>Unstake</AppText>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </ScrollView>
+      ) : (
+        <View style={styles.emptyBox}>
+          <Ionicons name="leaf-outline" size={20} color="rgba(255, 255, 255, 0.5)" />
+          <AppText style={styles.emptyText}>No active Solana staking or earn positions yet.</AppText>
+        </View>
+      )}
+    </ChatCardSurface>
+  );
+});
+
+const styles = StyleSheet.create({
+  subtitleText: {
+    color: 'rgba(255, 255, 255, 0.55)',
+    fontSize: 12,
+    fontFamily: Fonts.regular,
+    marginBottom: 8,
+  },
+  scrollList: {
+    maxHeight: 330,
+  },
+  listContent: {
+    gap: 8,
+  },
+  rowCard: {
+    backgroundColor: '#252525',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 8,
+  },
+  rowTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  rowMeta: {
+    flex: 1,
+    gap: 3,
+  },
+  rowTitle: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontFamily: Fonts.semibold,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  typePill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  typePillText: {
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontSize: 10,
+    fontFamily: Fonts.semibold,
+  },
+  statusPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  statusGreenBg: {
+    backgroundColor: 'rgba(48, 209, 88, 0.18)',
+  },
+  statusAmberBg: {
+    backgroundColor: 'rgba(245, 158, 11, 0.18)',
+  },
+  statusPillText: {
+    fontSize: 10,
+    fontFamily: Fonts.semibold,
+  },
+  rowSubText: {
+    color: 'rgba(255, 255, 255, 0.6)',
+    fontSize: 11,
+    fontFamily: Fonts.medium,
+  },
+  validatorText: {
+    color: 'rgba(255, 255, 255, 0.45)',
+    fontSize: 11,
+    fontFamily: Fonts.regular,
+  },
+  rowRight: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  apyText: {
+    color: '#30D158',
+    fontSize: 14,
+    fontFamily: Fonts.bold,
+  },
+  apySubText: {
+    color: '#30D158',
+    fontSize: 11,
+    fontFamily: Fonts.semibold,
+  },
+  amberText: {
+    color: '#FBBF24',
+    fontSize: 10,
+    fontFamily: Fonts.semibold,
+  },
+  rateTypeText: {
+    color: 'rgba(255, 255, 255, 0.5)',
+    fontSize: 10,
+    fontFamily: Fonts.medium,
+  },
+  valueText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontFamily: Fonts.semibold,
+  },
+  enterPanel: {
+    gap: 8,
+    paddingTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  presetRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  presetBtn: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: 9,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  presetBtnSelected: {
+    backgroundColor: '#FFFFFF',
+  },
+  presetText: {
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontSize: 11,
+    fontFamily: Fonts.semibold,
+  },
+  presetTextSelected: {
+    color: '#111111',
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  amountInput: {
+    flex: 1,
+    height: 38,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontFamily: Fonts.medium,
+  },
+  ctaWrap: {
+    flex: 1,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingTop: 4,
+  },
+  inlineActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  inlineClaimBtn: {
+    backgroundColor: 'rgba(48, 209, 88, 0.18)',
+  },
+  inlineExitBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  inlineClaimText: {
+    color: '#30D158',
+    fontSize: 12,
+    fontFamily: Fonts.semibold,
+  },
+  inlineActionText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontFamily: Fonts.semibold,
+  },
+  pressed: {
+    opacity: 0.72,
+  },
+  emptyBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: '#252525',
+  },
+  emptyText: {
+    color: 'rgba(255, 255, 255, 0.65)',
+    fontSize: 12,
+    fontFamily: Fonts.regular,
+    flex: 1,
+  },
+});

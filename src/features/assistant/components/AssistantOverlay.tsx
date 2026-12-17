@@ -70,7 +70,7 @@ const CRYPTO_MENU_OPTIONS: ReadonlyArray<{
     title: "Staking",
     subtitle: "Stake SOL and earn validator yield",
     icon: "layers-outline",
-    prompt: "How can I stake my SOL for yield?",
+    prompt: "Show top Solana staking and earn yields",
   },
   {
     title: "Offramp",
@@ -125,6 +125,9 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     createDcaOrderFromCard,
     cancelDcaOrderFromCard,
     connectTriggerSession,
+    enterYieldFromCard,
+    exitYieldFromCard,
+    manageYieldFromCard,
     reviewPendingProposal,
     approvePendingTx,
     dismissTxApproval,
@@ -541,6 +544,15 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                         }}
                         onConnectTrigger={() => {
                           void connectTriggerSession();
+                        }}
+                        onEnterYield={(input) => {
+                          void enterYieldFromCard(input);
+                        }}
+                        onExitYield={(input) => {
+                          void exitYieldFromCard(input);
+                        }}
+                        onManageYield={(input) => {
+                          void manageYieldFromCard(input);
                         }}
                         onReviewPendingProposal={() => {
                           void reviewPendingProposal();

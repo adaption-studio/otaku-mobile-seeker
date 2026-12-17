@@ -183,4 +183,22 @@ export const Endpoints = {
     confirmCancelDcaOrder: (orderId: string) =>
       `/api/v1/trigger/orders/dca/${encodeURIComponent(orderId)}/confirm-cancel`,
   },
+  yield: {
+    /** List curated Solana staking and DeFi earn yield opportunities. */
+    opportunities: '/api/v1/yield/opportunities',
+    /** List preferred Solana validators for a native staking yield. */
+    validators: (yieldId: string) =>
+      `/api/v1/yield/opportunities/${encodeURIComponent(yieldId)}/validators`,
+    /** Fetch authenticated wallet's active/exiting/claimable Solana yield positions. */
+    positions: '/api/v1/yield/positions',
+    /** Prepare unsigned staking/deposit transactions. */
+    enter: '/api/v1/yield/actions/enter',
+    /** Prepare unsigned unstake/withdraw transactions. */
+    exit: '/api/v1/yield/actions/exit',
+    /** Prepare unsigned pending manage actions (CLAIM_REWARDS, WITHDRAW, etc.). */
+    manage: '/api/v1/yield/actions/manage',
+    /** Report signed Solana tx hash back to Yield.xyz lifecycle tracker. */
+    submitHash: (transactionId: string) =>
+      `/api/v1/yield/transactions/${encodeURIComponent(transactionId)}/submit-hash`,
+  },
 } as const;
