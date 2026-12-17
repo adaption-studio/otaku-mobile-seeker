@@ -430,4 +430,40 @@ describe('instructionFirewall & altResolver', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('validates limit_order and dca_order Jupiter Trigger V2 proposal envelopes with triggerMeta', () => {
+    const validBase64 = 'B'.repeat(64);
+
+    const triggerCases = [
+      { kind: 'limit_order_create', submitMode: 'jupiter_trigger_create_price', orderId: undefined },
+      { kind: 'limit_order_cancel', submitMode: 'jupiter_trigger_cancel_price', orderId: 'ord_price_1' },
+      { kind: 'dca_order_create', submitMode: 'jupiter_trigger_create_dca', orderId: undefined },
+      { kind: 'dca_order_cancel', submitMode: 'jupiter_trigger_cancel_dca', orderId: 'ord_dca_1' },
+    ] as const;
+
+    for (const tc of triggerCases) {
+      const parsed = assistantTxProposalSchema.safeParse({
+        id: `prop_${tc.kind}`,
+        kind: tc.kind,
+        transactionBase64: validBase64,
+        submitMode: tc.submitMode,
+        triggerMeta: {
+          requestId: 'req_trigger_123',
+          orderId: tc.orderId,
+        },
+      });
+
+      expect(parsed.success).toBe(true);
+    }
+
+    expect(
+      assistantTxProposalSchema.safeParse({
+        id: 'prop_bad_meta',
+        kind: 'limit_order_create',
+        transactionBase64: validBase64,
+        submitMode: 'jupiter_trigger_create_price',
+        triggerMeta: { requestId: '' },
+      }).success,
+    ).toBe(false);
+  });
 });

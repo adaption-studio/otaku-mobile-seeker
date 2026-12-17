@@ -53,11 +53,17 @@ const TOOL_CARD_LOADING_MAP = new Map<
   ['getSwapQuote', { cardType: 'swap_preview', label: 'Fetching best Jupiter route...' }],
   ['prepareSwapTransaction', { cardType: 'swap_preview', label: 'Preparing swap transaction...' }],
   ['previewLimitOrder', { cardType: 'limit_order', label: 'Preparing limit order preview...' }],
+  ['prepareCreateLimitOrder', { cardType: 'limit_order', label: 'Preparing Jupiter Trigger limit order...' }],
   ['prepareLimitOrder', { cardType: 'limit_order', label: 'Preparing limit order...' }],
-  ['getLimitOrders', { cardType: 'limit_order', label: 'Loading limit orders...' }],
+  ['getLimitOrders', { cardType: 'limit_orders_list', label: 'Loading limit orders...' }],
+  ['getOpenLimitOrders', { cardType: 'limit_orders_list', label: 'Loading Jupiter Trigger limit orders...' }],
+  ['prepareCancelLimitOrder', { cardType: 'limit_orders_list', label: 'Preparing limit order cancellation...' }],
   ['previewDcaSchedule', { cardType: 'dca_schedule', label: 'Preparing DCA schedule preview...' }],
+  ['prepareCreateDcaOrder', { cardType: 'dca_schedule', label: 'Preparing Jupiter Trigger DCA schedule...' }],
   ['prepareDcaOrder', { cardType: 'dca_schedule', label: 'Preparing DCA schedule...' }],
-  ['getDcaOrders', { cardType: 'dca_schedule', label: 'Loading DCA schedules...' }],
+  ['getDcaOrders', { cardType: 'dca_orders_list', label: 'Loading DCA schedules...' }],
+  ['getActiveDcaOrders', { cardType: 'dca_orders_list', label: 'Loading active DCA schedules...' }],
+  ['prepareCancelDcaOrder', { cardType: 'dca_orders_list', label: 'Preparing DCA cancellation...' }],
   ['previewTokenLaunch', { cardType: 'token_launch', label: 'Preparing token launch preview...' }],
   ['prepareTokenLaunch', { cardType: 'token_launch', label: 'Preparing Jupiter Studio launch...' }],
   ['launchToken', { cardType: 'token_launch', label: 'Preparing token launch...' }],
@@ -116,8 +122,16 @@ export function inferCardLoadingFromToolName(toolName: string): CardLoadingState
     return { toolName, cardType: 'swap_preview', status: 'loading', label: 'Fetching swap quote...' };
   }
 
+  if (lower.includes('limit') && (lower.includes('open') || lower.includes('list') || lower.includes('cancel'))) {
+    return { toolName, cardType: 'limit_orders_list', status: 'loading', label: 'Loading limit orders...' };
+  }
+
   if (lower.includes('limit')) {
     return { toolName, cardType: 'limit_order', status: 'loading', label: 'Loading limit order...' };
+  }
+
+  if (lower.includes('dca') && (lower.includes('active') || lower.includes('list') || lower.includes('cancel'))) {
+    return { toolName, cardType: 'dca_orders_list', status: 'loading', label: 'Loading DCA schedules...' };
   }
 
   if (lower.includes('dca')) {
@@ -248,7 +262,9 @@ export const ChatCardSkeleton = memo(function ChatCardSkeleton({
       cardType === 'social_feed' ||
       cardType === 'token_cleanup' ||
       cardType === 'prediction_positions' ||
-      cardType === 'perp_positions' ? (
+      cardType === 'perp_positions' ||
+      cardType === 'limit_orders_list' ||
+      cardType === 'dca_orders_list' ? (
         <>
           <SkeletonWaveGroup progress={clock} index={0} style={styles.headerRow}>
             <View style={[styles.bone, styles.line150]} />

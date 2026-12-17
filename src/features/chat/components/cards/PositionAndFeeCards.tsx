@@ -24,6 +24,14 @@ export type PerpPositionCardItem = PerpPositionsCardData['positions'][number];
 
 export type StudioFeesCardData = Extract<OtakuCard, { type: 'studio_fees' }>;
 
+type LimitOrdersListCardData = Extract<OtakuCard, { type: 'limit_orders_list' }>;
+
+export type LimitOrdersListItemData = LimitOrdersListCardData['orders'][number];
+
+type DcaOrdersListCardData = Extract<OtakuCard, { type: 'dca_orders_list' }>;
+
+export type DcaOrdersListItemData = DcaOrdersListCardData['orders'][number];
+
 function shortAddress(address: string): string {
   if (address.length <= 12) {
     return address;
@@ -369,6 +377,207 @@ export const StudioFeesChatCard = memo(function StudioFeesChatCard({
   );
 });
 
+export const LimitOrdersListChatCard = memo(function LimitOrdersListChatCard({
+  card,
+  onCancelLimitOrder,
+  onConnectTrigger,
+}: {
+  readonly card: LimitOrdersListCardData;
+  readonly onCancelLimitOrder?: (item: LimitOrdersListItemData) => void;
+  readonly onConnectTrigger?: () => void;
+}) {
+  const { formatPrice } = useCardCurrencyFormatters();
+
+  return (
+    <ChatCardSurface>
+      <WebCardHeader
+        title={card.title}
+        pills={[
+          { label: `${card.openCount} Open`, tone: card.openCount > 0 ? 'green' : 'neutral' },
+          { label: 'Jupiter Trigger V2', tone: 'neutral' },
+        ]}
+      />
+
+      {card.requiresTriggerAuth ? (
+        <View style={styles.authBox}>
+          <AppText style={styles.emptyText}>
+            Authorize your Jupiter Trigger V2 session to view and manage live on-chain limit orders.
+          </AppText>
+          {onConnectTrigger ? (
+            <PrimaryCardButton
+              label="Connect Jupiter Trigger"
+              tone="green"
+              icon="key-outline"
+              onPress={onConnectTrigger}
+            />
+          ) : null}
+        </View>
+      ) : card.orders.length > 0 ? (
+        <ScrollView
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+          style={styles.scrollList}
+          contentContainerStyle={styles.listContent}
+        >
+          {card.orders.map((item) => {
+            const fillPct = item.fillPercent !== null ? Math.round(item.fillPercent * 100) : 0;
+
+            return (
+              <View key={item.orderId} style={styles.rowCard}>
+                <View style={styles.rowTop}>
+                  <TokenAvatar uri={null} label={item.outputSymbol} size={34} />
+                  <View style={styles.rowMeta}>
+                    <AppText style={styles.rowTitle} numberOfLines={1}>
+                      {item.inputSymbol} → {item.outputSymbol}
+                    </AppText>
+                    <View style={styles.badgeRow}>
+                      <View style={[styles.sidePill, styles.neutralPillBg]}>
+                        <AppText style={[styles.sidePillText, styles.neutralPillText]}>
+                          {item.orderType.toUpperCase()}
+                        </AppText>
+                      </View>
+                      <AppText style={styles.rowSubText} numberOfLines={1}>
+                        {item.triggerCondition ? `${item.triggerCondition} ` : ''}
+                        {item.triggerPriceUsd !== null ? formatPrice(item.triggerPriceUsd) : item.orderState}
+                      </AppText>
+                    </View>
+                  </View>
+                  <View style={styles.rowRight}>
+                    <AppText style={styles.valueText}>{fillPct}% filled</AppText>
+                    <AppText style={styles.rowSubText}>{shortAddress(item.orderId)}</AppText>
+                  </View>
+                </View>
+
+                <View style={styles.rowFooter}>
+                  <AppText style={styles.phaseText} numberOfLines={1}>
+                    State: {item.orderState}
+                  </AppText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Cancel limit order ${item.inputSymbol} to ${item.outputSymbol}`}
+                    onPress={() => onCancelLimitOrder?.(item)}
+                    style={({ pressed }) => [
+                      styles.inlineActionBtn,
+                      styles.inlineCloseBtn,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons name="close-circle-outline" size={13} color="#FF453A" />
+                    <AppText style={styles.inlineCloseText}>Cancel Order</AppText>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
+        </ScrollView>
+      ) : (
+        <View style={styles.emptyBox}>
+          <AppText style={styles.emptyText}>No open Jupiter Trigger limit orders for this wallet.</AppText>
+        </View>
+      )}
+    </ChatCardSurface>
+  );
+});
+
+export const DcaOrdersListChatCard = memo(function DcaOrdersListChatCard({
+  card,
+  onCancelDcaOrder,
+  onConnectTrigger,
+}: {
+  readonly card: DcaOrdersListCardData;
+  readonly onCancelDcaOrder?: (item: DcaOrdersListItemData) => void;
+  readonly onConnectTrigger?: () => void;
+}) {
+  return (
+    <ChatCardSurface>
+      <WebCardHeader
+        title={card.title}
+        pills={[
+          { label: `${card.activeCount} Active`, tone: card.activeCount > 0 ? 'green' : 'neutral' },
+          { label: 'Jupiter DCA', tone: 'neutral' },
+        ]}
+      />
+
+      {card.requiresTriggerAuth ? (
+        <View style={styles.authBox}>
+          <AppText style={styles.emptyText}>
+            Authorize your Jupiter Trigger V2 session to inspect and manage active DCA schedules.
+          </AppText>
+          {onConnectTrigger ? (
+            <PrimaryCardButton
+              label="Connect Jupiter Trigger"
+              tone="green"
+              icon="key-outline"
+              onPress={onConnectTrigger}
+            />
+          ) : null}
+        </View>
+      ) : card.orders.length > 0 ? (
+        <ScrollView
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+          style={styles.scrollList}
+          contentContainerStyle={styles.listContent}
+        >
+          {card.orders.map((item) => {
+            const fillPct = Math.round(item.fillPercent * 100);
+
+            return (
+              <View key={item.orderId} style={styles.rowCard}>
+                <View style={styles.rowTop}>
+                  <TokenAvatar uri={null} label={item.outputSymbol} size={34} />
+                  <View style={styles.rowMeta}>
+                    <AppText style={styles.rowTitle} numberOfLines={1}>
+                      {item.inputSymbol} → {item.outputSymbol}
+                    </AppText>
+                    <View style={styles.badgeRow}>
+                      <View style={[styles.sidePill, styles.sideYesBg]}>
+                        <AppText style={[styles.sidePillText, styles.positiveText]}>
+                          {item.frequencyLabel}
+                        </AppText>
+                      </View>
+                      <AppText style={styles.rowSubText} numberOfLines={1}>
+                        {item.roundsFilled}/{item.totalRounds} rounds
+                      </AppText>
+                    </View>
+                  </View>
+                  <View style={styles.rowRight}>
+                    <AppText style={styles.positiveValueText}>{fillPct}%</AppText>
+                    <AppText style={styles.rowSubText}>{item.displayState}</AppText>
+                  </View>
+                </View>
+
+                <View style={styles.rowFooter}>
+                  <AppText style={styles.phaseText} numberOfLines={1}>
+                    {item.dcaMode === 'price_conditional' ? 'Price-Conditional' : 'Time-Based'} · {shortAddress(item.orderId)}
+                  </AppText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Cancel DCA ${item.inputSymbol} to ${item.outputSymbol}`}
+                    onPress={() => onCancelDcaOrder?.(item)}
+                    style={({ pressed }) => [
+                      styles.inlineActionBtn,
+                      styles.inlineCloseBtn,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons name="close-circle-outline" size={13} color="#FF453A" />
+                    <AppText style={styles.inlineCloseText}>Cancel DCA</AppText>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
+        </ScrollView>
+      ) : (
+        <View style={styles.emptyBox}>
+          <AppText style={styles.emptyText}>No active Jupiter DCA schedules found for this wallet.</AppText>
+        </View>
+      )}
+    </ChatCardSurface>
+  );
+});
+
 const styles = StyleSheet.create({
   scrollList: {
     maxHeight: 320,
@@ -526,6 +735,19 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 12,
     alignItems: 'center',
+  },
+  authBox: {
+    backgroundColor: '#252525',
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    gap: 10,
+  },
+  neutralPillBg: {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  neutralPillText: {
+    color: 'rgba(255, 255, 255, 0.82)',
   },
   emptyText: {
     fontFamily: Fonts.regular,

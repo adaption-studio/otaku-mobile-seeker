@@ -308,6 +308,8 @@ export const cardLoadingSchema = z.object({
     'tweet',
     'limit_order',
     'dca_schedule',
+    'limit_orders_list',
+    'dca_orders_list',
     'token_cleanup',
     'prediction_positions',
     'perp_positions',
@@ -356,6 +358,7 @@ export const tweetCardSchema = z.object({
 
 export const limitOrderCardSchema = z.object({
   type: z.literal('limit_order'),
+  orderId: z.string().nullable().optional().default(null),
   orderType: z.string(),
   orderKind: z.enum(['single', 'oco', 'otoco']),
   inputSymbol: z.string(),
@@ -366,12 +369,17 @@ export const limitOrderCardSchema = z.object({
   totalValueUsd: z.number().nullable(),
   currentPriceUsd: z.number().nullable(),
   targetPriceLabel: z.string(),
+  triggerPriceUsd: z.number().nullable().optional().default(null),
+  tpPriceUsd: z.number().nullable().optional().default(null),
+  slPriceUsd: z.number().nullable().optional().default(null),
   expiresInDays: z.number(),
-  status: z.enum(['preview', 'open']),
+  requiresTriggerAuth: z.boolean().optional().default(false),
+  status: z.enum(['preview', 'ready', 'open']).optional().default('preview'),
 });
 
 export const dcaScheduleCardSchema = z.object({
   type: z.literal('dca_schedule'),
+  orderId: z.string().nullable().optional().default(null),
   inputSymbol: z.string(),
   inputMint: z.string(),
   outputSymbol: z.string(),
@@ -379,11 +387,63 @@ export const dcaScheduleCardSchema = z.object({
   totalAmount: z.string(),
   orderAmount: z.string(),
   frequency: z.string(),
+  intervalSeconds: z.number().int().positive().nullable().optional().default(null),
   totalOrders: z.number(),
   completedOrders: z.number(),
   avgEntryPrice: z.string(),
   nextExecution: z.string(),
-  status: z.enum(['preview', 'active']),
+  requiresTriggerAuth: z.boolean().optional().default(false),
+  status: z.enum(['preview', 'ready', 'active']).optional().default('preview'),
+});
+
+export const limitOrdersListItemSchema = z.object({
+  orderId: z.string(),
+  orderType: z.enum(['single', 'oco', 'otoco']),
+  orderState: z.string(),
+  inputSymbol: z.string(),
+  inputMint: z.string(),
+  outputSymbol: z.string(),
+  outputMint: z.string(),
+  remainingInputRaw: z.string(),
+  triggerCondition: z.enum(['above', 'below']).nullable(),
+  triggerPriceUsd: z.number().nullable(),
+  expiresAtMs: z.number().nullable(),
+  fillPercent: z.number().nullable(),
+});
+
+export const limitOrdersListCardSchema = z.object({
+  type: z.literal('limit_orders_list'),
+  title: z.string(),
+  walletAddress: z.string(),
+  openCount: z.number().int().nonnegative(),
+  requiresTriggerAuth: z.boolean().optional().default(false),
+  orders: z.array(limitOrdersListItemSchema).max(20),
+});
+
+export const dcaOrdersListItemSchema = z.object({
+  orderId: z.string(),
+  dcaMode: z.enum(['time_based', 'price_conditional']),
+  inputSymbol: z.string(),
+  inputMint: z.string(),
+  outputSymbol: z.string(),
+  outputMint: z.string(),
+  inputAmountInitialRaw: z.string(),
+  amountPerRoundRaw: z.string(),
+  frequencyLabel: z.string(),
+  roundsFilled: z.number().int().nonnegative(),
+  totalRounds: z.number().int().positive(),
+  fillPercent: z.number(),
+  nextFillAt: z.string().nullable(),
+  displayState: z.string(),
+});
+
+export const dcaOrdersListCardSchema = z.object({
+  type: z.literal('dca_orders_list'),
+  title: z.string(),
+  walletAddress: z.string(),
+  activeCount: z.number().int().nonnegative(),
+  requiresTriggerAuth: z.boolean().optional().default(false),
+  orders: z.array(dcaOrdersListItemSchema).max(20),
 });
 
 export const tokenCleanupAccountSchema = z.object({
@@ -503,6 +563,8 @@ export const otakuCardSchema = z.discriminatedUnion('type', [
   tweetCardSchema,
   limitOrderCardSchema,
   dcaScheduleCardSchema,
+  limitOrdersListCardSchema,
+  dcaOrdersListCardSchema,
   tokenCleanupCardSchema,
   predictionPositionsCardSchema,
   perpPositionsCardSchema,

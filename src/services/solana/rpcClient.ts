@@ -275,4 +275,17 @@ export const rpcClient = {
 
     return result.value;
   },
+
+  async getTokenDecimals(mint: string): Promise<number | null> {
+    const result = await rpcCall<{
+      context: RpcContext;
+      value: { decimals: number } | null;
+    }>('getTokenSupply', [mint]);
+
+    const decimals = result.value?.decimals;
+
+    return decimals !== undefined && Number.isInteger(decimals) && decimals >= 0 && decimals <= 18
+      ? decimals
+      : null;
+  },
 };

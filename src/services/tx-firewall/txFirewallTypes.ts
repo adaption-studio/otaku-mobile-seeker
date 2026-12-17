@@ -39,12 +39,26 @@ export const assistantTxProposalSchema = z.object({
     'token_launch',
     'token_cleanup',
     'studio_claim_fee',
+    'limit_order_create',
+    'limit_order_cancel',
+    'dca_order_create',
+    'dca_order_cancel',
     'transaction',
   ]),
   transactionBase64: z.string().trim().min(32).max(16_384),
   /** Advisory label only — NEVER displayed inside the hardware approval sheet. */
   advisoryTitle: z.string().trim().max(120).optional(),
-  submitMode: z.enum(['rpc', 'jupiter_studio', 'jupiter_prediction']).optional(),
+  submitMode: z
+    .enum([
+      'rpc',
+      'jupiter_studio',
+      'jupiter_prediction',
+      'jupiter_trigger_create_price',
+      'jupiter_trigger_cancel_price',
+      'jupiter_trigger_create_dca',
+      'jupiter_trigger_cancel_dca',
+    ])
+    .optional(),
   studioMeta: z
     .object({
       mint: z.string().trim().min(32).max(44),
@@ -54,6 +68,12 @@ export const assistantTxProposalSchema = z.object({
   predictionMeta: z
     .object({
       executionContext: firewallJsonObjectSchema,
+    })
+    .optional(),
+  triggerMeta: z
+    .object({
+      requestId: z.string().trim().min(1).max(128),
+      orderId: z.string().trim().min(1).max(128).optional(),
     })
     .optional(),
 });

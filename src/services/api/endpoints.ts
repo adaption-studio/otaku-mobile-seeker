@@ -151,4 +151,36 @@ export const Endpoints = {
     /** Unique username availability check. */
     checkUsername: '/api/v1/user/username/check',
   },
+  trigger: {
+    /** Trigger V2 connection status for the authenticated wallet. */
+    session: '/api/v1/trigger/session',
+    /** Request Jupiter Trigger V2 SIWS challenge message. */
+    authChallenge: '/api/v1/trigger/auth/challenge',
+    /** Verify signed Trigger V2 challenge and store encrypted session. */
+    authVerify: '/api/v1/trigger/auth/verify',
+    /** List open/past Trigger V2 limit/TP/SL/OCO orders. */
+    priceOrders: '/api/v1/trigger/orders/price',
+    /** Prepare unsigned vault deposit transaction for a limit/TP/SL/OCO order. */
+    preparePriceOrder: '/api/v1/trigger/orders/price/prepare',
+    /** Submit signed deposit tx to register price order with Trigger V2. */
+    confirmPriceOrder: '/api/v1/trigger/orders/price/confirm',
+    /** Prepare unsigned withdrawal tx to cancel a limit order. */
+    cancelPriceOrder: (orderId: string) =>
+      `/api/v1/trigger/orders/price/${encodeURIComponent(orderId)}/cancel`,
+    /** Submit signed cancellation tx to confirm price order removal. */
+    confirmCancelPriceOrder: (orderId: string) =>
+      `/api/v1/trigger/orders/price/${encodeURIComponent(orderId)}/confirm-cancel`,
+    /** List active/past Trigger V2 DCA schedules. */
+    dcaOrders: '/api/v1/trigger/orders/dca',
+    /** Prepare unsigned vault deposit transaction for a DCA schedule. */
+    prepareDcaOrder: '/api/v1/trigger/orders/dca/prepare',
+    /** Submit signed deposit tx to register DCA schedule with Trigger V2. */
+    confirmDcaOrder: '/api/v1/trigger/orders/dca/confirm',
+    /** Prepare unsigned withdrawal tx to cancel an active DCA schedule. */
+    cancelDcaOrder: (orderId: string) =>
+      `/api/v1/trigger/orders/dca/${encodeURIComponent(orderId)}/cancel`,
+    /** Submit signed cancellation tx to confirm DCA schedule removal. */
+    confirmCancelDcaOrder: (orderId: string) =>
+      `/api/v1/trigger/orders/dca/${encodeURIComponent(orderId)}/confirm-cancel`,
+  },
 } as const;

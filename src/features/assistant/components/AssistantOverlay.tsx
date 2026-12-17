@@ -120,6 +120,11 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     claimPredictionFromCard,
     closePerpFromCard,
     claimStudioFeesFromCard,
+    createLimitOrderFromCard,
+    cancelLimitOrderFromCard,
+    createDcaOrderFromCard,
+    cancelDcaOrderFromCard,
+    connectTriggerSession,
     reviewPendingProposal,
     approvePendingTx,
     dismissTxApproval,
@@ -521,6 +526,21 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                         }}
                         onClaimStudioFees={(feesCard) => {
                           void claimStudioFeesFromCard(feesCard);
+                        }}
+                        onCreateLimitOrder={(limitCard) => {
+                          void createLimitOrderFromCard(limitCard);
+                        }}
+                        onCancelLimitOrder={(item) => {
+                          void cancelLimitOrderFromCard(item);
+                        }}
+                        onCreateDcaOrder={(dcaCard) => {
+                          void createDcaOrderFromCard(dcaCard);
+                        }}
+                        onCancelDcaOrder={(item) => {
+                          void cancelDcaOrderFromCard(item);
+                        }}
+                        onConnectTrigger={() => {
+                          void connectTriggerSession();
                         }}
                         onReviewPendingProposal={() => {
                           void reviewPendingProposal();

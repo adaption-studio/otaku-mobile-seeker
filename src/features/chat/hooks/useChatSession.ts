@@ -19,9 +19,15 @@ import {
   type OtakuCard,
 } from '../domain/structuredOutputSchema';
 import type { AttachedMedia, AttachedToken, ChatMessage, ChatUIMessage, ToolCallItem } from '../domain/chatTypes';
-import type { TokenLaunchSubmitDraft } from '../components/cards/SocialAndOrderCards';
+import type {
+  DcaScheduleCardData,
+  LimitOrderCardData,
+  TokenLaunchSubmitDraft,
+} from '../components/cards/SocialAndOrderCards';
 import type { TokenCleanupSubmitSelection } from '../components/cards/TokenCleanupChatCard';
 import type {
+  DcaOrdersListItemData,
+  LimitOrdersListItemData,
   PerpPositionCardItem,
   PredictionPositionCardItem,
   StudioFeesCardData,
@@ -38,6 +44,17 @@ import {
   prepareStudioTokenLaunch,
   submitSignedStudioLaunch,
 } from '@/services/studio/studioApi';
+import {
+  buildTriggerProposalBroadcaster,
+  ensureTriggerSession,
+  getTriggerConfirmationNotice,
+  listTriggerDcaOrders,
+  listTriggerLimitOrders,
+  prepareTriggerCancelDcaOrder,
+  prepareTriggerCancelLimitOrder,
+  prepareTriggerDcaOrder,
+  prepareTriggerLimitOrder,
+} from '@/services/trigger/triggerApi';
 import { signingEnclave, SigningEnclaveError } from '@/services/tx-enclave/signingEnclave';
 import {
   assistantTxProposalSchema,
@@ -839,6 +856,267 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     }
   }, [isPreparingApproval, setMessages]);
 
+  const replaceLatestCardOfType = useCallback(
+    (cardType: OtakuCard['type'], nextCard: OtakuCard) => {
+      setMessages((prev) => {
+        const next = [...prev];
+
+        for (let i = next.length - 1; i >= 0; i -= 1) {
+          const msg = next[i];
+
+          if (msg?.role === 'assistant') {
+            const hasTarget = msg.parts.some(
+              (part) => part.type === 'data-otaku-card' && part.data.type === cardType,
+            );
+
+            if (!hasTarget) {
+              continue;
+            }
+
+            const updatedParts: ChatUIMessage['parts'] = msg.parts.map((part) =>
+              part.type === 'data-otaku-card' && part.data.type === cardType
+                ? { type: 'data-otaku-card', data: nextCard }
+                : part,
+            );
+
+            next[i] = { ...msg, parts: updatedParts };
+            break;
+          }
+        }
+
+        return next;
+      });
+    },
+    [setMessages],
+  );
+
+  const createLimitOrderFromCard = useCallback(async (card: LimitOrderCardData) => {
+    if (isPreparingApproval) return;
+
+    const activeAddress = walletAccountService.getActiveAddress();
+
+    if (!activeAddress) {
+      setApprovalError('No active wallet account found.');
+
+      return;
+    }
+
+    setIsPreparingApproval(true);
+    setApprovalError(null);
+    setRequestError(undefined);
+    setTxConfirmationNotice(null);
+
+    try {
+      await ensureTriggerSession();
+
+      const prepared = await prepareTriggerLimitOrder({
+        orderKind: card.orderKind,
+        inputMint: card.inputMint,
+        outputMint: card.outputMint,
+        amountUi: card.amount,
+        inputSymbol: card.inputSymbol,
+        outputSymbol: card.outputSymbol,
+        triggerPriceUsd: card.triggerPriceUsd ?? undefined,
+        tpPriceUsd: card.tpPriceUsd ?? undefined,
+        slPriceUsd: card.slPriceUsd ?? undefined,
+        expiresInDays: card.expiresInDays,
+      });
+
+      setPendingTxProposal(prepared.proposal);
+      replaceLatestCardOfType('limit_order', prepared.card);
+
+      const summary = await signingEnclave.prepareAssistantApproval(
+        prepared.proposal.transactionBase64,
+        activeAddress,
+      );
+
+      setApprovalSummary(summary);
+    } catch (cause) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : 'Unable to prepare Jupiter Trigger limit order.';
+
+      setApprovalError(msg);
+      setRequestError(msg);
+    } finally {
+      setIsPreparingApproval(false);
+    }
+  }, [isPreparingApproval, replaceLatestCardOfType]);
+
+  const cancelLimitOrderFromCard = useCallback(async (item: LimitOrdersListItemData) => {
+    if (isPreparingApproval) return;
+
+    const activeAddress = walletAccountService.getActiveAddress();
+
+    if (!activeAddress) {
+      setApprovalError('No active wallet account found.');
+
+      return;
+    }
+
+    setIsPreparingApproval(true);
+    setApprovalError(null);
+    setRequestError(undefined);
+    setTxConfirmationNotice(null);
+
+    try {
+      await ensureTriggerSession();
+      const prepared = await prepareTriggerCancelLimitOrder(item.orderId);
+
+      setPendingTxProposal(prepared.proposal);
+
+      const summary = await signingEnclave.prepareAssistantApproval(
+        prepared.proposal.transactionBase64,
+        activeAddress,
+      );
+
+      setApprovalSummary(summary);
+    } catch (cause) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : 'Unable to prepare limit order cancellation.';
+
+      setApprovalError(msg);
+      setRequestError(msg);
+    } finally {
+      setIsPreparingApproval(false);
+    }
+  }, [isPreparingApproval]);
+
+  const createDcaOrderFromCard = useCallback(async (card: DcaScheduleCardData) => {
+    if (isPreparingApproval) return;
+
+    const activeAddress = walletAccountService.getActiveAddress();
+
+    if (!activeAddress) {
+      setApprovalError('No active wallet account found.');
+
+      return;
+    }
+
+    setIsPreparingApproval(true);
+    setApprovalError(null);
+    setRequestError(undefined);
+    setTxConfirmationNotice(null);
+
+    try {
+      await ensureTriggerSession();
+
+      const prepared = await prepareTriggerDcaOrder({
+        inputMint: card.inputMint,
+        outputMint: card.outputMint,
+        totalAmountUi: card.totalAmount,
+        inputSymbol: card.inputSymbol,
+        outputSymbol: card.outputSymbol,
+        orderCount: card.totalOrders,
+        intervalSeconds: card.intervalSeconds ?? 86_400,
+      });
+
+      setPendingTxProposal(prepared.proposal);
+      replaceLatestCardOfType('dca_schedule', prepared.card);
+
+      const summary = await signingEnclave.prepareAssistantApproval(
+        prepared.proposal.transactionBase64,
+        activeAddress,
+      );
+
+      setApprovalSummary(summary);
+    } catch (cause) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : 'Unable to prepare Jupiter Trigger DCA schedule.';
+
+      setApprovalError(msg);
+      setRequestError(msg);
+    } finally {
+      setIsPreparingApproval(false);
+    }
+  }, [isPreparingApproval, replaceLatestCardOfType]);
+
+  const cancelDcaOrderFromCard = useCallback(async (item: DcaOrdersListItemData) => {
+    if (isPreparingApproval) return;
+
+    const activeAddress = walletAccountService.getActiveAddress();
+
+    if (!activeAddress) {
+      setApprovalError('No active wallet account found.');
+
+      return;
+    }
+
+    setIsPreparingApproval(true);
+    setApprovalError(null);
+    setRequestError(undefined);
+    setTxConfirmationNotice(null);
+
+    try {
+      await ensureTriggerSession();
+      const prepared = await prepareTriggerCancelDcaOrder(item.orderId);
+
+      setPendingTxProposal(prepared.proposal);
+
+      const summary = await signingEnclave.prepareAssistantApproval(
+        prepared.proposal.transactionBase64,
+        activeAddress,
+      );
+
+      setApprovalSummary(summary);
+    } catch (cause) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : 'Unable to prepare DCA cancellation.';
+
+      setApprovalError(msg);
+      setRequestError(msg);
+    } finally {
+      setIsPreparingApproval(false);
+    }
+  }, [isPreparingApproval]);
+
+  const connectTriggerSession = useCallback(async () => {
+    if (isPreparingApproval) return;
+
+    setIsPreparingApproval(true);
+    setApprovalError(null);
+    setRequestError(undefined);
+
+    try {
+      await ensureTriggerSession();
+
+      const [limitCard, dcaCard] = await Promise.all([
+        listTriggerLimitOrders({ state: 'active' }),
+        listTriggerDcaOrders({ state: 'active' }),
+      ]);
+
+      replaceLatestCardOfType('limit_orders_list', limitCard);
+      replaceLatestCardOfType('dca_orders_list', dcaCard);
+      setTxConfirmationNotice('Jupiter Trigger V2 authorized & live orders refreshed.');
+    } catch (cause) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : 'Unable to authorize Jupiter Trigger V2 session.';
+
+      setRequestError(msg);
+    } finally {
+      setIsPreparingApproval(false);
+    }
+  }, [isPreparingApproval, replaceLatestCardOfType]);
+
   const approvePendingTx = useCallback(async (pinOverride?: string) => {
     if (approvalSummary === null || isApprovingTx) return;
 
@@ -853,25 +1131,28 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
         currentProposal?.submitMode === 'jupiter_prediction' &&
         currentProposal.predictionMeta?.executionContext !== undefined;
 
-      const customBroadcaster = isStudioLaunch
-        ? async (signedTxBase64: string) => {
-            const submitted = await submitSignedStudioLaunch({
-              signedTransaction: signedTxBase64,
-              content: currentProposal.studioMeta?.content,
-            });
+      const triggerBroadcaster = buildTriggerProposalBroadcaster(currentProposal);
 
-            return submitted.mint;
-          }
-        : isPredictionRelay
+      const customBroadcaster = triggerBroadcaster
+        ?? (isStudioLaunch
           ? async (signedTxBase64: string) => {
-              const submitted = await submitSignedPredictionTransaction({
+              const submitted = await submitSignedStudioLaunch({
                 signedTransaction: signedTxBase64,
-                executionContext: currentProposal.predictionMeta?.executionContext ?? {},
+                content: currentProposal.studioMeta?.content,
               });
 
-              return submitted.signature;
+              return submitted.mint;
             }
-          : undefined;
+          : isPredictionRelay
+            ? async (signedTxBase64: string) => {
+                const submitted = await submitSignedPredictionTransaction({
+                  signedTransaction: signedTxBase64,
+                  executionContext: currentProposal.predictionMeta?.executionContext ?? {},
+                });
+
+                return submitted.signature;
+              }
+            : undefined);
 
       const result = await signingEnclave.executeApprovedEnvelope({
         approvalId: approvalSummary.approvalId,
@@ -893,20 +1174,23 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
         );
       } else {
         setPendingTxProposal(null);
+        const triggerNotice = getTriggerConfirmationNotice(currentProposal, result.signature);
+
         setTxConfirmationNotice(
-          isStudioLaunch
-            ? `Token launched on Jupiter Studio! Mint: ${result.signature}`
-            : currentProposal?.kind === 'token_cleanup'
-              ? `SOL rent reclaimed! Signature: ${result.signature}`
-              : currentProposal?.kind === 'studio_claim_fee'
-                ? `Studio creator fees claimed! Signature: ${result.signature}`
-                : currentProposal?.kind === 'predict_claim'
-                  ? `Prediction winnings claimed! Signature: ${result.signature}`
-                  : currentProposal?.kind === 'predict_close'
-                    ? `Prediction position closed! Signature: ${result.signature}`
-                    : currentProposal?.kind === 'perp_close'
-                      ? `Perp position closed! Signature: ${result.signature}`
-                      : `Transaction confirmed. Signature: ${result.signature}`,
+          triggerNotice ??
+            (isStudioLaunch
+              ? `Token launched on Jupiter Studio! Mint: ${result.signature}`
+              : currentProposal?.kind === 'token_cleanup'
+                ? `SOL rent reclaimed! Signature: ${result.signature}`
+                : currentProposal?.kind === 'studio_claim_fee'
+                  ? `Studio creator fees claimed! Signature: ${result.signature}`
+                  : currentProposal?.kind === 'predict_claim'
+                    ? `Prediction winnings claimed! Signature: ${result.signature}`
+                    : currentProposal?.kind === 'predict_close'
+                      ? `Prediction position closed! Signature: ${result.signature}`
+                      : currentProposal?.kind === 'perp_close'
+                        ? `Perp position closed! Signature: ${result.signature}`
+                        : `Transaction confirmed. Signature: ${result.signature}`),
         );
       }
     } catch (cause) {
@@ -956,6 +1240,11 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     claimPredictionFromCard,
     closePerpFromCard,
     claimStudioFeesFromCard,
+    createLimitOrderFromCard,
+    cancelLimitOrderFromCard,
+    createDcaOrderFromCard,
+    cancelDcaOrderFromCard,
+    connectTriggerSession,
     approvePendingTx,
     dismissTxApproval,
   };

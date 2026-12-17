@@ -20,16 +20,22 @@ import {
 } from './PortfolioAndWalletCards';
 import {
   DcaScheduleChatCard,
+  type DcaScheduleCardData,
   LimitOrderChatCard,
+  type LimitOrderCardData,
   SocialFeedChatCard,
   TokenLaunchChatCard,
   type TokenLaunchSubmitDraft,
   TweetChatCard,
 } from './SocialAndOrderCards';
 import {
+  DcaOrdersListChatCard,
+  LimitOrdersListChatCard,
   PerpPositionsChatCard,
   PredictionPositionsChatCard,
   StudioFeesChatCard,
+  type DcaOrdersListItemData,
+  type LimitOrdersListItemData,
   type PerpPositionCardItem,
   type PredictionPositionCardItem,
   type StudioFeesCardData,
@@ -53,6 +59,11 @@ type ChatCardRendererProps = {
   readonly onClaimPredictionPosition?: (item: PredictionPositionCardItem) => void;
   readonly onClosePerpPosition?: (item: PerpPositionCardItem) => void;
   readonly onClaimStudioFees?: (card: StudioFeesCardData) => void;
+  readonly onCreateLimitOrder?: (card: LimitOrderCardData) => void;
+  readonly onCancelLimitOrder?: (item: LimitOrdersListItemData) => void;
+  readonly onCreateDcaOrder?: (card: DcaScheduleCardData) => void;
+  readonly onCancelDcaOrder?: (item: DcaOrdersListItemData) => void;
+  readonly onConnectTrigger?: () => void;
   readonly onReviewPendingProposal?: () => void;
 };
 
@@ -67,6 +78,11 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
   onClaimPredictionPosition,
   onClosePerpPosition,
   onClaimStudioFees,
+  onCreateLimitOrder,
+  onCancelLimitOrder,
+  onCreateDcaOrder,
+  onCancelDcaOrder,
+  onConnectTrigger,
   onReviewPendingProposal,
 }: ChatCardRendererProps) {
   if (card === undefined) {
@@ -115,9 +131,37 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
     case 'tweet':
       return <TweetChatCard card={card} />;
     case 'limit_order':
-      return <LimitOrderChatCard card={card} />;
+      return (
+        <LimitOrderChatCard
+          card={card}
+          onCreateLimitOrder={onCreateLimitOrder}
+          onReviewPendingProposal={onReviewPendingProposal}
+        />
+      );
     case 'dca_schedule':
-      return <DcaScheduleChatCard card={card} />;
+      return (
+        <DcaScheduleChatCard
+          card={card}
+          onCreateDcaOrder={onCreateDcaOrder}
+          onReviewPendingProposal={onReviewPendingProposal}
+        />
+      );
+    case 'limit_orders_list':
+      return (
+        <LimitOrdersListChatCard
+          card={card}
+          onCancelLimitOrder={onCancelLimitOrder}
+          onConnectTrigger={onConnectTrigger}
+        />
+      );
+    case 'dca_orders_list':
+      return (
+        <DcaOrdersListChatCard
+          card={card}
+          onCancelDcaOrder={onCancelDcaOrder}
+          onConnectTrigger={onConnectTrigger}
+        />
+      );
     case 'token_cleanup':
       return (
         <TokenCleanupChatCard

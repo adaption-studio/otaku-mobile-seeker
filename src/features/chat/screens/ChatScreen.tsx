@@ -81,6 +81,11 @@ export const ChatScreen = memo(function ChatScreen({
     claimPredictionFromCard,
     closePerpFromCard,
     claimStudioFeesFromCard,
+    createLimitOrderFromCard,
+    cancelLimitOrderFromCard,
+    createDcaOrderFromCard,
+    cancelDcaOrderFromCard,
+    connectTriggerSession,
     approvePendingTx,
     dismissTxApproval,
   } = useChatSession(initialToken, chatId);
@@ -145,6 +150,11 @@ export const ChatScreen = memo(function ChatScreen({
       onClaimPredictionPosition={(item) => { void claimPredictionFromCard(item); }}
       onClosePerpPosition={(item) => { void closePerpFromCard(item); }}
       onClaimStudioFees={(feesCard) => { void claimStudioFeesFromCard(feesCard); }}
+      onCreateLimitOrder={(limitCard) => { void createLimitOrderFromCard(limitCard); }}
+      onCancelLimitOrder={(item) => { void cancelLimitOrderFromCard(item); }}
+      onCreateDcaOrder={(dcaCard) => { void createDcaOrderFromCard(dcaCard); }}
+      onCancelDcaOrder={(item) => { void cancelDcaOrderFromCard(item); }}
+      onConnectTrigger={() => { void connectTriggerSession(); }}
       onReviewPendingProposal={() => { void reviewPendingProposal(); }}
     />;
   }, [
@@ -155,6 +165,11 @@ export const ChatScreen = memo(function ChatScreen({
     claimPredictionFromCard,
     closePerpFromCard,
     claimStudioFeesFromCard,
+    createLimitOrderFromCard,
+    cancelLimitOrderFromCard,
+    createDcaOrderFromCard,
+    cancelDcaOrderFromCard,
+    connectTriggerSession,
     reviewPendingProposal,
   ]);
 

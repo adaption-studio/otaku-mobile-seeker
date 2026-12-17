@@ -8,9 +8,15 @@ import type { AttachedToken, ToolCallItem } from '../domain/chatTypes';
 import type { CardLoadingState, OtakuCard } from '../domain/structuredOutputSchema';
 import { ChatCardRenderer } from './cards/ChatCardRenderer';
 import { ChatCardSkeleton, inferCardLoadingFromToolName } from './cards/ChatCardSkeleton';
-import type { TokenLaunchSubmitDraft } from './cards/SocialAndOrderCards';
+import type {
+  DcaScheduleCardData,
+  LimitOrderCardData,
+  TokenLaunchSubmitDraft,
+} from './cards/SocialAndOrderCards';
 import type { TokenCleanupSubmitSelection } from './cards/TokenCleanupChatCard';
 import type {
+  DcaOrdersListItemData,
+  LimitOrdersListItemData,
   PerpPositionCardItem,
   PredictionPositionCardItem,
   StudioFeesCardData,
@@ -34,6 +40,11 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
   onClaimPredictionPosition,
   onClosePerpPosition,
   onClaimStudioFees,
+  onCreateLimitOrder,
+  onCancelLimitOrder,
+  onCreateDcaOrder,
+  onCancelDcaOrder,
+  onConnectTrigger,
   onReviewPendingProposal,
 }: {
   readonly card: OtakuCard;
@@ -46,6 +57,11 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
   readonly onClaimPredictionPosition?: (item: PredictionPositionCardItem) => void;
   readonly onClosePerpPosition?: (item: PerpPositionCardItem) => void;
   readonly onClaimStudioFees?: (card: StudioFeesCardData) => void;
+  readonly onCreateLimitOrder?: (card: LimitOrderCardData) => void;
+  readonly onCancelLimitOrder?: (item: LimitOrdersListItemData) => void;
+  readonly onCreateDcaOrder?: (card: DcaScheduleCardData) => void;
+  readonly onCancelDcaOrder?: (item: DcaOrdersListItemData) => void;
+  readonly onConnectTrigger?: () => void;
   readonly onReviewPendingProposal?: () => void;
 }) {
   const opacity = useSharedValue(0);
@@ -74,6 +90,11 @@ const SmoothCardWrapper = memo(function SmoothCardWrapper({
         onClaimPredictionPosition={onClaimPredictionPosition}
         onClosePerpPosition={onClosePerpPosition}
         onClaimStudioFees={onClaimStudioFees}
+        onCreateLimitOrder={onCreateLimitOrder}
+        onCancelLimitOrder={onCancelLimitOrder}
+        onCreateDcaOrder={onCreateDcaOrder}
+        onCancelDcaOrder={onCancelDcaOrder}
+        onConnectTrigger={onConnectTrigger}
         onReviewPendingProposal={onReviewPendingProposal}
       />
     </Animated.View>
@@ -98,6 +119,11 @@ interface ChatAssistantMessageProps {
   onClaimPredictionPosition?: (item: PredictionPositionCardItem) => void;
   onClosePerpPosition?: (item: PerpPositionCardItem) => void;
   onClaimStudioFees?: (card: StudioFeesCardData) => void;
+  onCreateLimitOrder?: (card: LimitOrderCardData) => void;
+  onCancelLimitOrder?: (item: LimitOrdersListItemData) => void;
+  onCreateDcaOrder?: (card: DcaScheduleCardData) => void;
+  onCancelDcaOrder?: (item: DcaOrdersListItemData) => void;
+  onConnectTrigger?: () => void;
   onReviewPendingProposal?: () => void;
 }
 
@@ -145,9 +171,19 @@ function getToolProgressLabel(tools?: ToolCallItem[]): string {
     case 'prepareTokenLaunch':
       return 'Preparing Jupiter Studio token launch…';
     case 'previewLimitOrder':
-      return 'Preparing limit order preview…';
+    case 'prepareCreateLimitOrder':
+      return 'Preparing Jupiter Trigger limit order…';
+    case 'getOpenLimitOrders':
+      return 'Loading Jupiter Trigger limit orders…';
+    case 'prepareCancelLimitOrder':
+      return 'Preparing limit order cancellation…';
     case 'previewDcaSchedule':
-      return 'Preparing DCA schedule preview…';
+    case 'prepareCreateDcaOrder':
+      return 'Preparing Jupiter Trigger DCA schedule…';
+    case 'getActiveDcaOrders':
+      return 'Loading active DCA schedules…';
+    case 'prepareCancelDcaOrder':
+      return 'Preparing DCA schedule cancellation…';
     case 'scanWalletTokenAccounts':
       return 'Scanning token accounts & reclaimable SOL…';
     case 'prepareTokenCleanupTransaction':
@@ -190,6 +226,11 @@ export const ChatAssistantMessage = memo(function ChatAssistantMessage({
   onClaimPredictionPosition,
   onClosePerpPosition,
   onClaimStudioFees,
+  onCreateLimitOrder,
+  onCancelLimitOrder,
+  onCreateDcaOrder,
+  onCancelDcaOrder,
+  onConnectTrigger,
   onReviewPendingProposal,
 }: ChatAssistantMessageProps) {
   const hasVisibleCard = card !== undefined && card.type !== 'conversation';
@@ -213,6 +254,11 @@ export const ChatAssistantMessage = memo(function ChatAssistantMessage({
           onClaimPredictionPosition={onClaimPredictionPosition}
           onClosePerpPosition={onClosePerpPosition}
           onClaimStudioFees={onClaimStudioFees}
+          onCreateLimitOrder={onCreateLimitOrder}
+          onCancelLimitOrder={onCancelLimitOrder}
+          onCreateDcaOrder={onCreateDcaOrder}
+          onCancelDcaOrder={onCancelDcaOrder}
+          onConnectTrigger={onConnectTrigger}
           onReviewPendingProposal={onReviewPendingProposal}
         />
       ) : null}

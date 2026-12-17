@@ -22,9 +22,9 @@ type TweetCardData = Extract<OtakuCard, { type: 'tweet' }>;
 
 type TokenLaunchCardData = Extract<OtakuCard, { type: 'token_launch' }>;
 
-type LimitOrderCardData = Extract<OtakuCard, { type: 'limit_order' }>;
+export type LimitOrderCardData = Extract<OtakuCard, { type: 'limit_order' }>;
 
-type DcaScheduleCardData = Extract<OtakuCard, { type: 'dca_schedule' }>;
+export type DcaScheduleCardData = Extract<OtakuCard, { type: 'dca_schedule' }>;
 
 function shortDate(raw: string): string {
   const parsed = new Date(raw);
@@ -418,18 +418,30 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
 
 export const LimitOrderChatCard = memo(function LimitOrderChatCard({
   card,
+  onCreateLimitOrder,
+  onReviewPendingProposal,
 }: {
-  card: LimitOrderCardData;
+  readonly card: LimitOrderCardData;
+  readonly onCreateLimitOrder?: (card: LimitOrderCardData) => void;
+  readonly onReviewPendingProposal?: () => void;
 }) {
   const { formatPrice } = useCardCurrencyFormatters();
 
   return (
     <ChatCardSurface>
       <WebCardHeader
-        title={`${card.orderType} Preview`}
+        title={`${card.orderType}`}
         pills={[
           { label: `${card.inputSymbol} → ${card.outputSymbol}` },
-          { label: card.status === 'open' ? 'Open' : 'Preview', tone: 'amber' },
+          {
+            label:
+              card.status === 'ready'
+                ? 'Ready to Sign'
+                : card.status === 'open'
+                  ? 'Open'
+                  : 'Preview',
+            tone: card.status === 'ready' ? 'green' : card.status === 'open' ? 'green' : 'amber',
+          },
         ]}
       />
 
@@ -447,22 +459,46 @@ export const LimitOrderChatCard = memo(function LimitOrderChatCard({
         <StatPill label="Expiry" value={`${card.expiresInDays}d`} />
       </View>
 
-      <PrimaryCardButton
-        label="Open in Swap"
-        tone="neutral"
-        icon="swap-horizontal"
-        onPress={() => {
-          router.push({ pathname: '/(app)/swap', params: { inputToken: card.inputSymbol } });
-        }}
-      />
+      {card.status === 'ready' && onReviewPendingProposal ? (
+        <PrimaryCardButton
+          label="Review & Approve Order"
+          tone="green"
+          icon="shield-checkmark-outline"
+          onPress={onReviewPendingProposal}
+        />
+      ) : onCreateLimitOrder ? (
+        <PrimaryCardButton
+          label={
+            card.requiresTriggerAuth
+              ? 'Connect & Create Limit Order'
+              : 'Create On-Chain Limit Order'
+          }
+          tone="green"
+          icon={card.requiresTriggerAuth ? 'key-outline' : 'flash-outline'}
+          onPress={() => onCreateLimitOrder(card)}
+        />
+      ) : (
+        <PrimaryCardButton
+          label="Open in Swap"
+          tone="neutral"
+          icon="swap-horizontal"
+          onPress={() => {
+            router.push({ pathname: '/(app)/swap', params: { inputToken: card.inputSymbol } });
+          }}
+        />
+      )}
     </ChatCardSurface>
   );
 });
 
 export const DcaScheduleChatCard = memo(function DcaScheduleChatCard({
   card,
+  onCreateDcaOrder,
+  onReviewPendingProposal,
 }: {
-  card: DcaScheduleCardData;
+  readonly card: DcaScheduleCardData;
+  readonly onCreateDcaOrder?: (card: DcaScheduleCardData) => void;
+  readonly onReviewPendingProposal?: () => void;
 }) {
   const progressRatio =
     card.totalOrders > 0 ? Math.min(1, Math.max(0.05, card.completedOrders / card.totalOrders)) : 0.05;
@@ -474,15 +510,20 @@ export const DcaScheduleChatCard = memo(function DcaScheduleChatCard({
         pills={[
           { label: `${card.inputSymbol} → ${card.outputSymbol}` },
           {
-            label: card.status === 'active' ? 'Active' : 'Preview',
-            tone: card.status === 'active' ? 'green' : 'amber',
+            label:
+              card.status === 'ready'
+                ? 'Ready to Sign'
+                : card.status === 'active'
+                  ? 'Active'
+                  : 'Preview',
+            tone: card.status === 'ready' || card.status === 'active' ? 'green' : 'amber',
           },
         ]}
       />
 
       <View style={styles.orderBox}>
         <AppText style={styles.subtitle}>
-          Progress ({card.completedOrders} / {card.totalOrders} orders)
+          Total {card.totalAmount} {card.inputSymbol} ({card.completedOrders} / {card.totalOrders} orders)
         </AppText>
         <View style={styles.progressTrack}>
           <View style={[styles.progressFill, { flex: progressRatio }]} />
@@ -495,6 +536,22 @@ export const DcaScheduleChatCard = memo(function DcaScheduleChatCard({
         <StatPill label="Frequency" value={card.frequency} />
         <StatPill label="Next" value={card.nextExecution} />
       </View>
+
+      {card.status === 'ready' && onReviewPendingProposal ? (
+        <PrimaryCardButton
+          label="Review & Approve DCA"
+          tone="green"
+          icon="shield-checkmark-outline"
+          onPress={onReviewPendingProposal}
+        />
+      ) : onCreateDcaOrder ? (
+        <PrimaryCardButton
+          label={card.requiresTriggerAuth ? 'Connect & Start DCA' : 'Start On-Chain DCA'}
+          tone="green"
+          icon={card.requiresTriggerAuth ? 'key-outline' : 'repeat-outline'}
+          onPress={() => onCreateDcaOrder(card)}
+        />
+      ) : null}
     </ChatCardSurface>
   );
 });

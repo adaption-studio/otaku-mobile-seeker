@@ -5,9 +5,15 @@ import { useSharedValue } from 'react-native-reanimated';
 
 import { streamAssistantChatReply } from '@/services/assistant/assistantChatStream';
 import { inferCardLoadingFromToolName } from '@/features/chat/components/cards/ChatCardSkeleton';
-import type { TokenLaunchSubmitDraft } from '@/features/chat/components/cards/SocialAndOrderCards';
+import type {
+  DcaScheduleCardData,
+  LimitOrderCardData,
+  TokenLaunchSubmitDraft,
+} from '@/features/chat/components/cards/SocialAndOrderCards';
 import type { TokenCleanupSubmitSelection } from '@/features/chat/components/cards/TokenCleanupChatCard';
 import type {
+  DcaOrdersListItemData,
+  LimitOrdersListItemData,
   PerpPositionCardItem,
   PredictionPositionCardItem,
   StudioFeesCardData,
@@ -25,6 +31,17 @@ import {
   prepareStudioTokenLaunch,
   submitSignedStudioLaunch,
 } from '@/services/studio/studioApi';
+import {
+  buildTriggerProposalBroadcaster,
+  ensureTriggerSession,
+  getTriggerConfirmationNotice,
+  listTriggerDcaOrders,
+  listTriggerLimitOrders,
+  prepareTriggerCancelDcaOrder,
+  prepareTriggerCancelLimitOrder,
+  prepareTriggerDcaOrder,
+  prepareTriggerLimitOrder,
+} from '@/services/trigger/triggerApi';
 import {
   VoiceAssistantService,
   type AssistantAttachment,
@@ -1297,6 +1314,245 @@ export function useAssistantOverlay() {
     [isPreparingApproval],
   );
 
+  const createLimitOrderFromCard = useCallback(
+    async (card: LimitOrderCardData) => {
+      if (isPreparingApproval) {
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        await ensureTriggerSession();
+
+        const prepared = await prepareTriggerLimitOrder({
+          orderKind: card.orderKind,
+          inputMint: card.inputMint,
+          outputMint: card.outputMint,
+          amountUi: card.amount,
+          inputSymbol: card.inputSymbol,
+          outputSymbol: card.outputSymbol,
+          triggerPriceUsd: card.triggerPriceUsd ?? undefined,
+          tpPriceUsd: card.tpPriceUsd ?? undefined,
+          slPriceUsd: card.slPriceUsd ?? undefined,
+          expiresInDays: card.expiresInDays,
+        });
+
+        setResponseCard(prepared.card);
+        setPendingTxProposal(prepared.proposal);
+
+        const summary = await signingEnclave.prepareAssistantApproval(
+          prepared.proposal.transactionBase64,
+          activeAddress,
+        );
+
+        setApprovalSummary(summary);
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare Jupiter Trigger limit order.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval],
+  );
+
+  const cancelLimitOrderFromCard = useCallback(
+    async (item: LimitOrdersListItemData) => {
+      if (isPreparingApproval) {
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        await ensureTriggerSession();
+        const prepared = await prepareTriggerCancelLimitOrder(item.orderId);
+
+        setPendingTxProposal(prepared.proposal);
+
+        const summary = await signingEnclave.prepareAssistantApproval(
+          prepared.proposal.transactionBase64,
+          activeAddress,
+        );
+
+        setApprovalSummary(summary);
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare limit order cancellation.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval],
+  );
+
+  const createDcaOrderFromCard = useCallback(
+    async (card: DcaScheduleCardData) => {
+      if (isPreparingApproval) {
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        await ensureTriggerSession();
+
+        const prepared = await prepareTriggerDcaOrder({
+          inputMint: card.inputMint,
+          outputMint: card.outputMint,
+          totalAmountUi: card.totalAmount,
+          inputSymbol: card.inputSymbol,
+          outputSymbol: card.outputSymbol,
+          orderCount: card.totalOrders,
+          intervalSeconds: card.intervalSeconds ?? 86_400,
+        });
+
+        setResponseCard(prepared.card);
+        setPendingTxProposal(prepared.proposal);
+
+        const summary = await signingEnclave.prepareAssistantApproval(
+          prepared.proposal.transactionBase64,
+          activeAddress,
+        );
+
+        setApprovalSummary(summary);
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare Jupiter Trigger DCA schedule.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval],
+  );
+
+  const cancelDcaOrderFromCard = useCallback(
+    async (item: DcaOrdersListItemData) => {
+      if (isPreparingApproval) {
+        return;
+      }
+
+      const activeAddress = walletAccountService.getActiveAddress();
+
+      if (!activeAddress) {
+        setApprovalError('No active wallet account found.');
+
+        return;
+      }
+
+      setIsPreparingApproval(true);
+      setApprovalError(null);
+
+      try {
+        await ensureTriggerSession();
+        const prepared = await prepareTriggerCancelDcaOrder(item.orderId);
+
+        setPendingTxProposal(prepared.proposal);
+
+        const summary = await signingEnclave.prepareAssistantApproval(
+          prepared.proposal.transactionBase64,
+          activeAddress,
+        );
+
+        setApprovalSummary(summary);
+      } catch (cause) {
+        const msg =
+          cause instanceof SigningEnclaveError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : 'Unable to prepare DCA cancellation.';
+
+        setApprovalError(msg);
+      } finally {
+        setIsPreparingApproval(false);
+      }
+    },
+    [isPreparingApproval],
+  );
+
+  const connectTriggerSession = useCallback(async () => {
+    if (isPreparingApproval) {
+      return;
+    }
+
+    setIsPreparingApproval(true);
+    setApprovalError(null);
+
+    try {
+      await ensureTriggerSession();
+
+      if (responseCard?.type === 'dca_orders_list') {
+        const dcaCard = await listTriggerDcaOrders({ state: 'active' });
+
+        setResponseCard(dcaCard);
+      } else {
+        const limitCard = await listTriggerLimitOrders({ state: 'active' });
+
+        setResponseCard(limitCard);
+      }
+
+      setResponseText('Jupiter Trigger V2 authorized & live orders loaded.');
+    } catch (cause) {
+      const msg =
+        cause instanceof SigningEnclaveError
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : 'Unable to authorize Jupiter Trigger V2 session.';
+
+      setApprovalError(msg);
+    } finally {
+      setIsPreparingApproval(false);
+    }
+  }, [isPreparingApproval, responseCard?.type]);
+
   const approvePendingTx = useCallback(
     async (pinOverride?: string) => {
       if (approvalSummary === null || isApprovingTx) {
@@ -1314,25 +1570,28 @@ export function useAssistantOverlay() {
           currentProposal?.submitMode === 'jupiter_prediction' &&
           currentProposal.predictionMeta?.executionContext !== undefined;
 
-        const customBroadcaster = isStudioLaunch
-          ? async (signedTxBase64: string) => {
-              const submitted = await submitSignedStudioLaunch({
-                signedTransaction: signedTxBase64,
-                content: currentProposal.studioMeta?.content,
-              });
+        const triggerBroadcaster = buildTriggerProposalBroadcaster(currentProposal);
 
-              return submitted.mint;
-            }
-          : isPredictionRelay
+        const customBroadcaster = triggerBroadcaster
+          ?? (isStudioLaunch
             ? async (signedTxBase64: string) => {
-                const submitted = await submitSignedPredictionTransaction({
+                const submitted = await submitSignedStudioLaunch({
                   signedTransaction: signedTxBase64,
-                  executionContext: currentProposal.predictionMeta?.executionContext ?? {},
+                  content: currentProposal.studioMeta?.content,
                 });
 
-                return submitted.signature;
+                return submitted.mint;
               }
-            : undefined;
+            : isPredictionRelay
+              ? async (signedTxBase64: string) => {
+                  const submitted = await submitSignedPredictionTransaction({
+                    signedTransaction: signedTxBase64,
+                    executionContext: currentProposal.predictionMeta?.executionContext ?? {},
+                  });
+
+                  return submitted.signature;
+                }
+              : undefined);
 
         const result = await signingEnclave.executeApprovedEnvelope({
           approvalId: approvalSummary.approvalId,
@@ -1355,20 +1614,23 @@ export function useAssistantOverlay() {
           );
         } else {
           setPendingTxProposal(null);
+          const triggerNotice = getTriggerConfirmationNotice(currentProposal, result.signature);
+
           setResponseText(
-            isStudioLaunch
-              ? `Token launched on Jupiter Studio!\nMint: ${result.signature}`
-              : currentProposal?.kind === 'token_cleanup'
-                ? `SOL rent reclaimed!\nSignature: ${result.signature}`
-                : currentProposal?.kind === 'studio_claim_fee'
-                  ? `Studio creator fees claimed!\nSignature: ${result.signature}`
-                  : currentProposal?.kind === 'predict_claim'
-                    ? `Prediction winnings claimed!\nSignature: ${result.signature}`
-                    : currentProposal?.kind === 'predict_close'
-                      ? `Prediction position closed!\nSignature: ${result.signature}`
-                      : currentProposal?.kind === 'perp_close'
-                        ? `Perp position closed!\nSignature: ${result.signature}`
-                        : `Transaction confirmed.\nSignature: ${result.signature}`,
+            triggerNotice ??
+              (isStudioLaunch
+                ? `Token launched on Jupiter Studio!\nMint: ${result.signature}`
+                : currentProposal?.kind === 'token_cleanup'
+                  ? `SOL rent reclaimed!\nSignature: ${result.signature}`
+                  : currentProposal?.kind === 'studio_claim_fee'
+                    ? `Studio creator fees claimed!\nSignature: ${result.signature}`
+                    : currentProposal?.kind === 'predict_claim'
+                      ? `Prediction winnings claimed!\nSignature: ${result.signature}`
+                      : currentProposal?.kind === 'predict_close'
+                        ? `Prediction position closed!\nSignature: ${result.signature}`
+                        : currentProposal?.kind === 'perp_close'
+                          ? `Perp position closed!\nSignature: ${result.signature}`
+                          : `Transaction confirmed.\nSignature: ${result.signature}`),
           );
         }
       } catch (cause) {
@@ -1431,6 +1693,11 @@ export function useAssistantOverlay() {
     claimPredictionFromCard,
     closePerpFromCard,
     claimStudioFeesFromCard,
+    createLimitOrderFromCard,
+    cancelLimitOrderFromCard,
+    createDcaOrderFromCard,
+    cancelDcaOrderFromCard,
+    connectTriggerSession,
     reviewPendingProposal,
     approvePendingTx,
     dismissTxApproval,

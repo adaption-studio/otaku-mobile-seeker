@@ -561,4 +561,117 @@ describe('structuredOutputSchema (12-card union + streaming parser)', () => {
     expect(parsedMessage.card.type).toBe('studio_fees');
     expect(parsedMessage.content).toBe('Your unclaimed fees are ready to claim.');
   });
+
+  test('validates backward-compatible limit_order/dca_schedule plus limit_orders_list & dca_orders_list cards', () => {
+    const legacyLimitOrder = otakuCardSchema.parse({
+      type: 'limit_order',
+      orderType: 'Limit Buy',
+      orderKind: 'single',
+      inputSymbol: 'USDC',
+      inputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      outputSymbol: 'SOL',
+      outputMint: 'So11111111111111111111111111111111111111112',
+      amount: '25',
+      totalValueUsd: 25,
+      currentPriceUsd: 150,
+      targetPriceLabel: '$120',
+      expiresInDays: 7,
+      status: 'preview',
+    });
+
+    expect(legacyLimitOrder.type).toBe('limit_order');
+
+    if (legacyLimitOrder.type === 'limit_order') {
+      expect(legacyLimitOrder.orderId).toBeNull();
+      expect(legacyLimitOrder.requiresTriggerAuth).toBe(false);
+    }
+
+    const legacyDca = otakuCardSchema.parse({
+      type: 'dca_schedule',
+      inputSymbol: 'USDC',
+      inputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      outputSymbol: 'SOL',
+      outputMint: 'So11111111111111111111111111111111111111112',
+      totalAmount: '100',
+      orderAmount: '20',
+      frequency: 'Every 1 day',
+      totalOrders: 5,
+      completedOrders: 0,
+      avgEntryPrice: 'Pending',
+      nextExecution: 'On approval',
+      status: 'preview',
+    });
+
+    expect(legacyDca.type).toBe('dca_schedule');
+
+    if (legacyDca.type === 'dca_schedule') {
+      expect(legacyDca.intervalSeconds).toBeNull();
+      expect(legacyDca.requiresTriggerAuth).toBe(false);
+    }
+
+    for (const cardType of ['limit_orders_list', 'dca_orders_list'] as const) {
+      expect(
+        cardLoadingSchema.safeParse({
+          toolName: `tool_${cardType}`,
+          cardType,
+          label: 'Loading...',
+          status: 'loading',
+        }).success,
+      ).toBe(true);
+    }
+
+    const parsedLimitList = otakuCardSchema.parse({
+      type: 'limit_orders_list',
+      title: 'Open Limit Orders',
+      walletAddress: '11111111111111111111111111111112',
+      openCount: 1,
+      requiresTriggerAuth: false,
+      orders: [
+        {
+          orderId: 'order_price_1',
+          orderType: 'single',
+          orderState: 'active',
+          inputSymbol: 'USDC',
+          inputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+          outputSymbol: 'SOL',
+          outputMint: 'So11111111111111111111111111111111111111112',
+          remainingInputRaw: '25000000',
+          triggerCondition: 'below',
+          triggerPriceUsd: 120,
+          expiresAtMs: null,
+          fillPercent: 0,
+        },
+      ],
+    });
+
+    expect(parsedLimitList.type).toBe('limit_orders_list');
+
+    const parsedDcaList = otakuCardSchema.parse({
+      type: 'dca_orders_list',
+      title: 'Active DCA Schedules',
+      walletAddress: '11111111111111111111111111111112',
+      activeCount: 1,
+      requiresTriggerAuth: false,
+      orders: [
+        {
+          orderId: 'order_dca_1',
+          dcaMode: 'time_based',
+          inputSymbol: 'USDC',
+          inputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+          outputSymbol: 'SOL',
+          outputMint: 'So11111111111111111111111111111111111111112',
+          inputAmountInitialRaw: '100000000',
+          amountPerRoundRaw: '20000000',
+          frequencyLabel: 'Every 1 day',
+          roundsFilled: 1,
+          totalRounds: 5,
+          fillPercent: 0.2,
+          nextFillAt: '2026-12-18T00:00:00.000Z',
+          displayState: 'Active',
+        },
+      ],
+    });
+
+    expect(parsedDcaList.type).toBe('dca_orders_list');
+  });
 });
