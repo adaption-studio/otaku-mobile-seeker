@@ -33,6 +33,7 @@ export type ExitYieldSubmitInput = {
   readonly yieldId: string;
   readonly amount?: string | null;
   readonly validatorAddress?: string | null;
+  readonly useInstantExecution?: boolean;
 };
 
 export type ManageYieldSubmitInput = {
@@ -247,7 +248,11 @@ export const YieldOpportunitiesChatCard = memo(function YieldOpportunitiesChatCa
                       />
                       <View style={styles.ctaWrap}>
                         <PrimaryCardButton
-                          label={`Stake ${opp.tokenSymbol}`}
+                          label={
+                            opp.mechanicsType === 'lending' || opp.mechanicsType === 'vault'
+                              ? `Deposit ${opp.tokenSymbol}`
+                              : `Stake ${opp.tokenSymbol}`
+                          }
                           onPress={() => {
                             const clean = amountInput.trim() || presets[1] || '1';
                             onEnterYield?.({
@@ -397,6 +402,30 @@ export const YieldPositionsChatCard = memo(function YieldPositionsChatCard({
                         </AppText>
                       </Pressable>
                     ))}
+
+                    {canUnstake &&
+                    (pos.yieldId.includes('marinade-staking') ||
+                      pos.yieldId.includes('marinade-liquid')) ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() =>
+                          onExitYield?.({
+                            yieldId: pos.yieldId,
+                            amount: pos.amount,
+                            validatorAddress: pos.validatorAddress,
+                            useInstantExecution: true,
+                          })
+                        }
+                        style={({ pressed }) => [
+                          styles.inlineActionBtn,
+                          styles.inlineClaimBtn,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons name="flash-outline" size={13} color="#30D158" />
+                        <AppText style={styles.inlineClaimText}>Instant Unstake</AppText>
+                      </Pressable>
+                    ) : null}
 
                     {canUnstake ? (
                       <Pressable

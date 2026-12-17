@@ -201,6 +201,7 @@ type ExitYieldRequestBody = {
   yieldId: string;
   amount?: string;
   validatorAddress?: string;
+  useInstantExecution?: boolean;
 };
 
 type ManageYieldRequestBody = {
@@ -238,6 +239,7 @@ export async function prepareExitYield(input: {
   yieldId: string;
   amount?: string | null;
   validatorAddress?: string | null;
+  useInstantExecution?: boolean;
 }): Promise<AssistantTxProposal[]> {
   const body: ExitYieldRequestBody = {
     yieldId: input.yieldId,
@@ -249,6 +251,10 @@ export async function prepareExitYield(input: {
 
   if (input.validatorAddress) {
     body.validatorAddress = input.validatorAddress;
+  }
+
+  if (input.useInstantExecution) {
+    body.useInstantExecution = true;
   }
 
   const res = await apiRequest({
