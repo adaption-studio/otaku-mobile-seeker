@@ -41,6 +41,7 @@ import {
   prepareTriggerCancelLimitOrder,
   prepareTriggerDcaOrder,
   prepareTriggerLimitOrder,
+  resolveLimitTriggerPriceUsd,
 } from '@/services/trigger/triggerApi';
 import {
   VoiceAssistantService,
@@ -1323,7 +1324,10 @@ export function useAssistantOverlay() {
       const activeAddress = walletAccountService.getActiveAddress();
 
       if (!activeAddress) {
-        setApprovalError('No active wallet account found.');
+        const msg = 'No active wallet account found.';
+
+        setApprovalError(msg);
+        setResponseText(msg);
 
         return;
       }
@@ -1341,7 +1345,7 @@ export function useAssistantOverlay() {
           amountUi: card.amount,
           inputSymbol: card.inputSymbol,
           outputSymbol: card.outputSymbol,
-          triggerPriceUsd: card.triggerPriceUsd ?? undefined,
+          triggerPriceUsd: resolveLimitTriggerPriceUsd(card),
           tpPriceUsd: card.tpPriceUsd ?? undefined,
           slPriceUsd: card.slPriceUsd ?? undefined,
           expiresInDays: card.expiresInDays,
@@ -1365,6 +1369,7 @@ export function useAssistantOverlay() {
               : 'Unable to prepare Jupiter Trigger limit order.';
 
         setApprovalError(msg);
+        setResponseText(msg);
       } finally {
         setIsPreparingApproval(false);
       }
@@ -1381,7 +1386,10 @@ export function useAssistantOverlay() {
       const activeAddress = walletAccountService.getActiveAddress();
 
       if (!activeAddress) {
-        setApprovalError('No active wallet account found.');
+        const msg = 'No active wallet account found.';
+
+        setApprovalError(msg);
+        setResponseText(msg);
 
         return;
       }
@@ -1410,6 +1418,7 @@ export function useAssistantOverlay() {
               : 'Unable to prepare limit order cancellation.';
 
         setApprovalError(msg);
+        setResponseText(msg);
       } finally {
         setIsPreparingApproval(false);
       }
@@ -1426,7 +1435,10 @@ export function useAssistantOverlay() {
       const activeAddress = walletAccountService.getActiveAddress();
 
       if (!activeAddress) {
-        setApprovalError('No active wallet account found.');
+        const msg = 'No active wallet account found.';
+
+        setApprovalError(msg);
+        setResponseText(msg);
 
         return;
       }
@@ -1465,6 +1477,7 @@ export function useAssistantOverlay() {
               : 'Unable to prepare Jupiter Trigger DCA schedule.';
 
         setApprovalError(msg);
+        setResponseText(msg);
       } finally {
         setIsPreparingApproval(false);
       }
@@ -1481,7 +1494,10 @@ export function useAssistantOverlay() {
       const activeAddress = walletAccountService.getActiveAddress();
 
       if (!activeAddress) {
-        setApprovalError('No active wallet account found.');
+        const msg = 'No active wallet account found.';
+
+        setApprovalError(msg);
+        setResponseText(msg);
 
         return;
       }
@@ -1510,6 +1526,7 @@ export function useAssistantOverlay() {
               : 'Unable to prepare DCA cancellation.';
 
         setApprovalError(msg);
+        setResponseText(msg);
       } finally {
         setIsPreparingApproval(false);
       }
@@ -1548,6 +1565,7 @@ export function useAssistantOverlay() {
             : 'Unable to authorize Jupiter Trigger V2 session.';
 
       setApprovalError(msg);
+      setResponseText(msg);
     } finally {
       setIsPreparingApproval(false);
     }

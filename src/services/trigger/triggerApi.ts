@@ -533,6 +533,36 @@ export function buildTriggerProposalBroadcaster(
   }
 }
 
+export function resolveLimitTriggerPriceUsd(
+  card: Pick<LimitOrderCard, 'orderKind' | 'triggerPriceUsd' | 'targetPriceLabel'>,
+): number | undefined {
+  if (card.orderKind === 'oco') {
+    return undefined;
+  }
+
+  if (
+    card.triggerPriceUsd !== null &&
+    Number.isFinite(card.triggerPriceUsd) &&
+    card.triggerPriceUsd > 0
+  ) {
+    return card.triggerPriceUsd;
+  }
+
+  if (card.orderKind === 'single') {
+    const match = /\$(\d+(?:,\d{3})*(?:\.\d+)?)/u.exec(card.targetPriceLabel);
+
+    if (match?.[1]) {
+      const parsed = Number(match[1].replace(/,/gu, ''));
+
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return parsed;
+      }
+    }
+  }
+
+  return undefined;
+}
+
 export function getTriggerConfirmationNotice(proposal: AssistantTxProposal | null | undefined, sig: string): string | null {
   switch (proposal?.kind) {
     case 'limit_order_create':

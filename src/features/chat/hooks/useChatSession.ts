@@ -54,6 +54,7 @@ import {
   prepareTriggerCancelLimitOrder,
   prepareTriggerDcaOrder,
   prepareTriggerLimitOrder,
+  resolveLimitTriggerPriceUsd,
 } from '@/services/trigger/triggerApi';
 import { signingEnclave, SigningEnclaveError } from '@/services/tx-enclave/signingEnclave';
 import {
@@ -916,7 +917,7 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
         amountUi: card.amount,
         inputSymbol: card.inputSymbol,
         outputSymbol: card.outputSymbol,
-        triggerPriceUsd: card.triggerPriceUsd ?? undefined,
+        triggerPriceUsd: resolveLimitTriggerPriceUsd(card),
         tpPriceUsd: card.tpPriceUsd ?? undefined,
         slPriceUsd: card.slPriceUsd ?? undefined,
         expiresInDays: card.expiresInDays,
