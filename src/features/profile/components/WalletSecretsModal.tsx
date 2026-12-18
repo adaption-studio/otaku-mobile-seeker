@@ -8,12 +8,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/design/components/AppButton';
+import { AppPinInput } from '@/design/components/AppPinInput';
+import { AppPinKeypad } from '@/design/components/AppPinKeypad';
 import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
@@ -179,39 +180,71 @@ export const WalletSecretsModal = memo(function WalletSecretsModal({
     }
   }, [isAuthenticating, loadSecretWithUnlockedVault, mode]);
 
-  const handlePinReveal = useCallback(async () => {
-    const trimmed = pinInput.trim();
+  const PIN_LENGTH = 4;
 
-    if (trimmed.length < 4 || isAuthenticating || mode === null) {
-      return;
-    }
-
-    setIsAuthenticating(true);
-    setErrorMessage(null);
-
-    try {
-      const unlocked = await vaultService.unlock(trimmed);
-
-      if (!unlocked) {
-        setErrorMessage('Incorrect PIN. Please try again.');
-
+  const verifyPin = useCallback(
+    async (candidatePin: string) => {
+      if (candidatePin.length < PIN_LENGTH || isAuthenticating || mode === null) {
         return;
       }
 
-      await loadSecretWithUnlockedVault(trimmed);
-      setPinInput('');
-    } catch (cause) {
-      if (cause instanceof VaultLockoutError) {
-        setErrorMessage(cause.message);
-      } else {
-        setErrorMessage(
-          cause instanceof Error ? cause.message : 'Unable to verify PIN right now.',
-        );
+      setIsAuthenticating(true);
+      setErrorMessage(null);
+
+      try {
+        const unlocked = await vaultService.unlock(candidatePin);
+
+        if (!unlocked) {
+          setPinInput('');
+          setErrorMessage('Incorrect PIN. Please try again.');
+
+          return;
+        }
+
+        await loadSecretWithUnlockedVault(candidatePin);
+        setPinInput('');
+      } catch (cause) {
+        setPinInput('');
+
+        if (cause instanceof VaultLockoutError) {
+          setErrorMessage(cause.message);
+        } else {
+          setErrorMessage(
+            cause instanceof Error ? cause.message : 'Unable to verify PIN right now.',
+          );
+        }
+      } finally {
+        setIsAuthenticating(false);
       }
-    } finally {
-      setIsAuthenticating(false);
+    },
+    [isAuthenticating, loadSecretWithUnlockedVault, mode],
+  );
+
+  const handlePinDigit = useCallback(
+    (digit: string) => {
+      if (isAuthenticating || pinInput.length >= PIN_LENGTH) {
+        return;
+      }
+
+      setErrorMessage(null);
+      const nextPin = `${pinInput}${digit}`;
+      setPinInput(nextPin);
+
+      if (nextPin.length === PIN_LENGTH) {
+        void verifyPin(nextPin);
+      }
+    },
+    [isAuthenticating, pinInput, verifyPin],
+  );
+
+  const handlePinBackspace = useCallback(() => {
+    if (isAuthenticating || pinInput.length === 0) {
+      return;
     }
-  }, [isAuthenticating, loadSecretWithUnlockedVault, mode, pinInput]);
+
+    setErrorMessage(null);
+    setPinInput((prev) => prev.slice(0, -1));
+  }, [isAuthenticating, pinInput.length]);
 
   const handleCopy = useCallback(async () => {
     if (!revealedSecret) {
@@ -351,42 +384,27 @@ export const WalletSecretsModal = memo(function WalletSecretsModal({
                   </>
                 ) : (
                   <View style={styles.pinBox}>
-                    <AppText style={styles.pinLabel}>Enter your wallet PIN to reveal</AppText>
-                    <AppSquircle
-                      backgroundColor="#252525"
-                      borderColor="rgba(255, 255, 255, 0.12)"
-                      borderRadius={14}
-                      borderSmoothing={1}
-                      borderWidth={1}
-                      style={styles.pinInputWrap}
-                    >
-                      <TextInput
-                        autoFocus
-                        keyboardType="number-pad"
-                        maxLength={8}
-                        onChangeText={setPinInput}
-                        onSubmitEditing={() => {
-                          void handlePinReveal();
-                        }}
-                        placeholder="••••"
-                        placeholderTextColor="rgba(255, 255, 255, 0.35)"
-                        secureTextEntry
-                        selectionColor={palette.brandRed}
-                        style={styles.pinInput}
-                        value={pinInput}
-                      />
-                    </AppSquircle>
+                    <AppText style={styles.pinLabel}>Enter your wallet PIN</AppText>
 
-                    <AppButton
-                      disabled={pinInput.trim().length < 4 || isAuthenticating}
-                      label={isAuthenticating ? 'Verifying…' : `Reveal ${title}`}
-                      loading={isAuthenticating}
-                      onPress={() => {
-                        void handlePinReveal();
-                      }}
+                    <View style={styles.pinDotsWrap}>
+                      <AppPinInput value={pinInput} length={PIN_LENGTH} error={errorMessage} />
+                    </View>
+
+                    {isAuthenticating ? (
+                      <ActivityIndicator color={palette.brandRed} size="small" />
+                    ) : null}
+
+                    <AppPinKeypad
+                      onDigit={handlePinDigit}
+                      onBackspace={handlePinBackspace}
+                      onBiometric={
+                        hasBiometrics
+                          ? () => {
+                              void handleBiometricReveal();
+                            }
+                          : undefined
+                      }
                     />
-
-                    {isAuthenticating ? <ActivityIndicator color={palette.brandRed} size="small" /> : null}
                   </View>
                 )}
               </View>
@@ -550,24 +568,20 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.72)',
   },
   pinBox: {
-    gap: 12,
+    alignItems: 'center',
+    gap: 16,
+    paddingTop: 4,
   },
   pinLabel: {
     fontFamily: Fonts.medium,
-    fontSize: 13.5,
+    fontSize: 14,
     color: 'rgba(255, 255, 255, 0.78)',
-  },
-  pinInputWrap: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  pinInput: {
-    fontFamily: Fonts.semibold,
-    fontSize: 18,
-    letterSpacing: 6,
-    color: palette.white,
-    padding: 0,
     textAlign: 'center',
+  },
+  pinDotsWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
   },
   errorText: {
     fontFamily: Fonts.medium,

@@ -127,21 +127,60 @@ export function useProfileSettings() {
       }
 
       setUsernameStatus('checking');
-      setUsernameFeedback('Checking availability…');
+      setUsernameFeedback('Checking…');
 
       checkTimerRef.current = setTimeout(() => {
         void checkUsernameAvailability(normalized)
-          .then((result) => {
+          .then(async (result) => {
             if (checkSeqRef.current !== requestSeq) {
               return;
             }
 
-            if (result.available) {
-              setUsernameStatus('available');
-              setUsernameFeedback('Username is available');
-            } else {
+            if (!result.available) {
               setUsernameStatus('taken');
               setUsernameFeedback('Username is already taken');
+
+              return;
+            }
+
+            setUsernameStatus('saving');
+            setUsernameFeedback('Saving…');
+
+            try {
+              const updated = await updateUserProfile({ username: normalized });
+
+              if (checkSeqRef.current !== requestSeq) {
+                return;
+              }
+
+              const persisted = normalizeUsernameInput(updated.username);
+
+              setSavedUsername(persisted);
+              setSettings((prev) => ({ ...prev, username: persisted }));
+              profileRepository.setUsername(persisted);
+              walletProfileRepository.set({
+                username: persisted,
+                displayName: updated.displayName ?? null,
+                avatarUrl: resolveUserAvatarUri(updated.avatarUrl, updated.publicKey),
+              });
+              setUsernameStatus('saved');
+              setUsernameFeedback('Saved');
+            } catch (saveCause) {
+              if (checkSeqRef.current !== requestSeq) {
+                return;
+              }
+
+              if (saveCause instanceof ApiError && saveCause.status === 409) {
+                setUsernameStatus('taken');
+                setUsernameFeedback('Username is already taken');
+
+                return;
+              }
+
+              setUsernameStatus('error');
+              setUsernameFeedback(
+                saveCause instanceof Error ? saveCause.message : 'Unable to save username',
+              );
             }
           })
           .catch((cause) => {
@@ -153,7 +192,7 @@ export function useProfileSettings() {
             setUsernameStatus('error');
             setUsernameFeedback('Unable to check availability');
           });
-      }, 380);
+      }, 450);
     },
     [savedUsername],
   );
