@@ -1,23 +1,21 @@
-import { Image, type ImageProps } from "expo-image";
-import type { TabTriggerSlotProps } from "expo-router/ui";
-import { memo, useEffect, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { LiquidGlassView } from "react-native-liquid-glassmorphism";
+import { Image, type ImageProps } from 'expo-image';
+import type { TabTriggerSlotProps } from 'expo-router/ui';
+import { memo, useEffect, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   interpolate,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-} from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppText } from "@/design/components/AppText";
-import { palette } from "@/design/foundations/colors";
-import { Fonts } from "@/design/foundations/fonts";
-import { Radius } from "@/design/foundations/radius";
-import { Spacing } from "@/design/foundations/spacing";
-
-const AnimatedLiquidGlass = Animated.createAnimatedComponent(LiquidGlassView);
+import { AppLiquidGlass } from '@/design/components/AppLiquidGlass';
+import { AppText } from '@/design/components/AppText';
+import { palette } from '@/design/foundations/colors';
+import { Fonts } from '@/design/foundations/fonts';
+import { Radius } from '@/design/foundations/radius';
+import { Spacing } from '@/design/foundations/spacing';
 
 export const BAR_WIDTH = 370;
 
@@ -26,6 +24,8 @@ const BAR_HEIGHT = 74;
 const ITEM_HEIGHT = 54;
 
 const ITEM_CIRCLE = 54;
+
+const PILL_RADIUS = ITEM_HEIGHT / 2;
 
 const AVATAR_ACTIVE_SIZE = 42;
 
@@ -86,21 +86,24 @@ export function AppTabBar({ children }: { children: ReactNode }) {
 
 type AppTabButtonProps = TabTriggerSlotProps & {
   label: string;
-  source: ImageProps["source"];
+  source: ImageProps['source'];
   avatar?: boolean;
 };
 
 /**
- * A tab button matching Figma specifications using the exact liquid-glassmorphism
- * recipe from the NFT badge (variant="clear", rim={false}, specular={false}, blurRadius={16}),
- * with smooth Reanimated spring animations when switching tabs.
+ * Floating Liquid Glass tab button.
+ * Uses a single persistent mounted tree across focused/unfocused states so switching
+ * tabs never unmounts native glass surfaces and animates smoothly on the UI thread.
  */
 export const AppTabButton = memo(function AppTabButton({
   label,
   source,
   avatar = false,
   isFocused = false,
-  ...rest
+  ref: _slotRef,
+  href: _href,
+  children: _children,
+  ...pressableProps
 }: AppTabButtonProps) {
   const wideWidth = resolveActivePillWidth(label, avatar);
   const progress = useSharedValue(isFocused ? 1 : 0);
@@ -126,147 +129,94 @@ export const AppTabButton = memo(function AppTabButton({
     };
   });
 
+  const animatedLabelStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0.35, 1], [0, 1]),
+  }));
+
   if (avatar) {
-    if (isFocused) {
-      // Active Profile/Wallet pill (Figma node 674:1350)
-      return (
-        <Pressable
-          {...rest}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: true }}
-          style={({ pressed }) => [
-            styles.pressableItem,
-            pressed && styles.pressed,
-          ]}
-        >
-          <AnimatedLiquidGlass
-            variant="clear"
-            intensity={45}
-            blurRadius={16}
-            rim={false}
-            specular={false}
-            borderRadius={27}
-            tintColor="rgba(255, 255, 255, 0.15)"
+    return (
+      <Pressable
+        {...pressableProps}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: isFocused }}
+        style={({ pressed }) => [styles.pressableItem, pressed && styles.pressed]}
+      >
+        <Animated.View style={[styles.pillShell, animatedWidthStyle]}>
+          <AppLiquidGlass
+            borderRadius={PILL_RADIUS}
+            capsule
+            active={isFocused}
             interactive
-            style={[styles.triggerAvatarWide, animatedWidthStyle]}
+            style={isFocused ? styles.avatarPillInner : styles.avatarCircleInner}
           >
             <Image
               source={source}
-              style={styles.avatarActive}
+              style={isFocused ? styles.avatarActive : styles.avatarInactive}
               contentFit="cover"
             />
-            <AppText
-              style={styles.label}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.72}
-            >
-              {label}
-            </AppText>
-          </AnimatedLiquidGlass>
-        </Pressable>
-      );
-    }
-
-    // Inactive Avatar circle (Figma nodes 452:458, 452:524)
-    return (
-      <Pressable
-        {...rest}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: false }}
-        style={({ pressed }) => [
-          styles.pressableItem,
-          styles.triggerAvatarCircle,
-          pressed && styles.pressed,
-        ]}
-      >
-        <Image
-          source={source}
-          style={styles.avatarInactive}
-          contentFit="cover"
-        />
+            {isFocused ? (
+              <Animated.View style={[styles.labelWrapper, animatedLabelStyle]}>
+                <AppText
+                  style={styles.label}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                >
+                  {label}
+                </AppText>
+              </Animated.View>
+            ) : null}
+          </AppLiquidGlass>
+        </Animated.View>
       </Pressable>
     );
   }
 
-  if (isFocused) {
-    // Active Tab pill (Home, Agent, Discover)
-    return (
-      <Pressable
-        {...rest}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: true }}
-        style={({ pressed }) => [
-          styles.pressableItem,
-          pressed && styles.pressed,
-        ]}
-      >
-        <AnimatedLiquidGlass
-          variant="clear"
-          intensity={45}
-          blurRadius={16}
-          rim={false}
-          specular={false}
-          borderRadius={27}
-          tintColor="rgba(255, 255, 255, 0.15)"
+  return (
+    <Pressable
+      {...pressableProps}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: isFocused }}
+      style={({ pressed }) => [styles.pressableItem, pressed && styles.pressed]}
+    >
+      <Animated.View style={[styles.pillShell, animatedWidthStyle]}>
+        <AppLiquidGlass
+          borderRadius={PILL_RADIUS}
+          capsule
+          active={isFocused}
           interactive
-          style={[styles.triggerWide, animatedWidthStyle]}
+          style={isFocused ? styles.pillInner : styles.circleInner}
         >
           <Image
             source={source}
             style={styles.icon}
             contentFit="contain"
-            tintColor={palette.white}
+            tintColor={isFocused ? palette.white : 'rgba(255, 255, 255, 0.78)'}
           />
-          <AppText
-            style={styles.label}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.72}
-          >
-            {label}
-          </AppText>
-        </AnimatedLiquidGlass>
-      </Pressable>
-    );
-  }
-
-  // Inactive Tab circle (Home, Agent, Discover)
-  return (
-    <Pressable
-      {...rest}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: false }}
-      style={({ pressed }) => [styles.pressableItem, pressed && styles.pressed]}
-    >
-      <AnimatedLiquidGlass
-        variant="clear"
-        intensity={45}
-        blurRadius={16}
-        rim={false}
-        specular={false}
-        borderRadius={27}
-        tintColor="rgba(255, 255, 255, 0.10)"
-        interactive
-        style={[styles.triggerCircle, animatedWidthStyle]}
-      >
-        <Image
-          source={source}
-          style={styles.icon}
-          contentFit="contain"
-          tintColor="rgba(255, 255, 255, 0.70)"
-        />
-      </AnimatedLiquidGlass>
+          {isFocused ? (
+            <Animated.View style={[styles.labelWrapper, animatedLabelStyle]}>
+              <AppText
+                style={styles.label}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.72}
+              >
+                {label}
+              </AppText>
+            </Animated.View>
+          ) : null}
+        </AppLiquidGlass>
+      </Animated.View>
     </Pressable>
   );
 });
 
 const styles = StyleSheet.create({
   bar: {
-    position: "absolute",
-    alignSelf: "center",
+    position: 'absolute',
+    alignSelf: 'center',
     width: BAR_WIDTH,
-    maxWidth: "94%",
+    maxWidth: '94%',
     height: BAR_HEIGHT,
     paddingTop: 10,
     paddingBottom: 10,
@@ -275,64 +225,48 @@ const styles = StyleSheet.create({
   },
   row: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   pressableItem: {
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  triggerWide: {
+  pillShell: {
     height: ITEM_HEIGHT,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
+    overflow: 'visible',
+  },
+  pillInner: {
+    width: '100%',
+    height: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
-    paddingTop: 15,
-    paddingBottom: 15,
-    paddingLeft: 14,
-    paddingRight: 14,
-    borderRadius: Radius.pill,
-    overflow: "hidden",
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.20)",
+    paddingHorizontal: 14,
   },
-  triggerCircle: {
-    width: ITEM_CIRCLE,
-    height: ITEM_HEIGHT,
-    borderRadius: Radius.pill,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.15)",
+  circleInner: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  triggerAvatarWide: {
-    height: ITEM_HEIGHT,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
+  avatarPillInner: {
+    width: '100%',
+    height: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
-    paddingTop: 6,
-    paddingBottom: 6,
     paddingLeft: 6,
     paddingRight: 14,
-    borderRadius: Radius.pill,
-    overflow: "hidden",
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.20)",
   },
-  triggerAvatarCircle: {
-    width: ITEM_CIRCLE,
-    height: ITEM_HEIGHT,
-    borderRadius: Radius.pill,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.15)",
+  avatarCircleInner: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   icon: {
     width: 24,
@@ -347,6 +281,9 @@ const styles = StyleSheet.create({
     width: ITEM_CIRCLE,
     height: ITEM_HEIGHT,
     borderRadius: Radius.pill,
+  },
+  labelWrapper: {
+    flexShrink: 1,
   },
   label: {
     fontFamily: Fonts.semibold,
