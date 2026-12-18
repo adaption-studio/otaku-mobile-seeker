@@ -54,20 +54,18 @@ export const AppLiquidGlass = memo(function AppLiquidGlass({
   }
 
   return (
-    <View style={[styles.container, style]}>
-      <LiquidGlassView
-        variant="clear"
-        intensity={38}
-        rim
-        specular
-        interactive={interactive}
-        borderRadius={borderRadius}
-        tintColor={active ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.025)'}
-        style={StyleSheet.absoluteFill}
-      />
-
+    <LiquidGlassView
+      variant="clear"
+      intensity={38}
+      rim
+      specular
+      interactive={interactive}
+      borderRadius={borderRadius}
+      tintColor={active ? 'rgba(24, 24, 30, 0.44)' : 'rgba(16, 16, 20, 0.36)'}
+      style={[styles.container, style]}
+    >
       {children}
-    </View>
+    </LiquidGlassView>
   );
 });
 

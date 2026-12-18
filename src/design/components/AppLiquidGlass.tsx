@@ -1,13 +1,16 @@
 import { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { LiquidGlassView } from 'react-native-liquid-glassmorphism';
 
 import type { AppLiquidGlassProps } from './AppLiquidGlass.types';
 
 /**
- * Flat-face clear optical Liquid Glass surface for Android (AGSL shader pipeline) and fallback platforms.
- * Intentionally avoids CSS background fills and borders so the native shader rim, refraction,
- * and tight specular bevel render cleanly without a 3D balloon silhouette.
+ * Smoked optical Liquid Glass surface for Android (AGSL shader pipeline) and fallback platforms.
+ *
+ * Wraps `children` directly inside `<LiquidGlassView>` so Android's `SharedBackdrop` capture
+ * excludes the foreground icon/label from the backdrop bitmap (preventing white self-refraction
+ * and mirrored text artefacts), while `dim` + dark obsidian `tintColor` keep the glass dark and
+ * translucent over `#0E0E10` screens with crisp specular rim highlights.
  */
 export const AppLiquidGlass = memo(function AppLiquidGlass({
   borderRadius,
@@ -17,28 +20,27 @@ export const AppLiquidGlass = memo(function AppLiquidGlass({
   children,
 }: AppLiquidGlassProps) {
   return (
-    <View style={[styles.container, style]}>
-      <LiquidGlassView
-        variant="clear"
-        blurRadius={2.5}
-        refraction
-        thickness={0.9}
-        ior={1.52}
-        edgeReflectionStrength={0.6}
-        rim
-        specular
-        specularSharpness={2.8}
-        saturation={1.12}
-        legibilityFloor={0.14}
-        tintColor={active ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.02)'}
-        interactive={interactive}
-        tilt={false}
-        borderRadius={borderRadius}
-        style={StyleSheet.absoluteFill}
-      />
-
+    <LiquidGlassView
+      variant="clear"
+      blurRadius={8}
+      refraction
+      thickness={0.55}
+      ior={1.45}
+      edgeReflectionStrength={0.22}
+      rim
+      specular
+      specularSharpness={2.4}
+      saturation={1.08}
+      legibilityFloor={0}
+      dim={active ? 0.22 : 0.3}
+      tintColor={active ? 'rgba(24, 24, 30, 0.44)' : 'rgba(16, 16, 20, 0.36)'}
+      interactive={interactive}
+      tilt={false}
+      borderRadius={borderRadius}
+      style={[styles.container, style]}
+    >
       {children}
-    </View>
+    </LiquidGlassView>
   );
 });
 
