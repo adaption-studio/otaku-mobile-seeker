@@ -711,17 +711,8 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                 </View>
               ) : null}
 
-              {/* Clean Live Voice Dock: [ Keyboard ] [ + ]  [ FluidOrb ]  [ x ] */}
+              {/* Clean Live Voice Dock: [ + ]  [ FluidOrb ]  [ Keyboard ] [ x ] */}
               <View style={styles.voiceDockRow}>
-                <Pressable
-                  accessibilityLabel="Switch to typing"
-                  accessibilityRole="button"
-                  onPress={handleSwitchToTyping}
-                  style={styles.voiceCircleBtn}
-                >
-                  <MaterialIcons color="#FFFFFF" name="keyboard" size={22} />
-                </Pressable>
-
                 <Pressable
                   accessibilityLabel="Add image or file"
                   accessibilityRole="button"
@@ -743,6 +734,15 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
                   height={54}
                   width={142}
                 />
+
+                <Pressable
+                  accessibilityLabel="Switch to typing"
+                  accessibilityRole="button"
+                  onPress={handleSwitchToTyping}
+                  style={styles.voiceCircleBtn}
+                >
+                  <MaterialIcons color="#FFFFFF" name="keyboard" size={22} />
+                </Pressable>
 
                 <Pressable
                   accessibilityLabel="Close assistant"
