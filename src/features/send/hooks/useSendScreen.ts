@@ -32,6 +32,7 @@ function describePreview(preview: TransactionPreview, ticker: string): string {
 export function useSendScreen(
   initialTokenTicker?: string,
   availableTokens: SwapToken[] = MOCK_SWAP_TOKENS,
+  initialRecipient?: string,
 ) {
   const { showSuccess, showError, showWarning } = useNotification();
 
@@ -64,7 +65,15 @@ export function useSendScreen(
     setAmountState((prev) => sanitizeDecimalInput(prev, nextToken.decimals ?? 9));
   }, []);
 
-  const [recipient, setRecipient] = useState<string>('');
+  const [recipient, setRecipient] = useState<string>(initialRecipient?.trim() ?? '');
+
+  useEffect(() => {
+    const clean = initialRecipient?.trim();
+
+    if (clean !== undefined && clean.length > 0) {
+      setRecipient(clean);
+    }
+  }, [initialRecipient]);
   const [isPrivate, setIsPrivate] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);

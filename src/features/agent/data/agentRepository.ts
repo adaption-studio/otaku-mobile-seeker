@@ -5,9 +5,12 @@ import {
   getAgentConfig,
   listAgents,
   signalAgent,
+  withdrawAgent,
   type AgentAction,
   type AgentSummary,
   type CreateAgentInput,
+  type WithdrawAgentInput,
+  type WithdrawAgentResult,
 } from '@/services/agent/agentApi';
 import { deleteChatSession, listChats, type ChatSessionSummary } from '@/services/chat/chatApi';
 import { fetchPortfolio, type PortfolioToken } from '@/services/portfolio/portfolioApi';
@@ -110,6 +113,7 @@ function mapHolding(token: PortfolioToken): AgentTokenHolding {
     change1hPercent: token.change,
     priceUsd: token.price,
     marketCapUsd: formatMarketCap(token.marketCap),
+    balance: token.balance,
   };
 }
 
@@ -160,6 +164,10 @@ export const agentRepository = {
 
   signal(agentId: string, type: string): Promise<void> {
     return signalAgent(agentId, { type });
+  },
+
+  withdraw(agentId: string, input: WithdrawAgentInput): Promise<WithdrawAgentResult> {
+    return withdrawAgent(agentId, input);
   },
 
   remove(agentId: string): Promise<void> {

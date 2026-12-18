@@ -36,6 +36,7 @@ export type AgentTokenHolding = {
   change1hPercent: number;
   priceUsd: number;
   marketCapUsd: string;
+  balance?: number;
 };
 
 export type AgentActivityItem = {

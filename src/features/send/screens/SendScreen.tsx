@@ -24,10 +24,12 @@ import { useSendScreen } from '../hooks/useSendScreen';
 
 interface SendScreenProps {
   initialTokenTicker?: string;
+  initialRecipient?: string;
 }
 
 export const SendScreen = memo(function SendScreen({
   initialTokenTicker,
+  initialRecipient,
 }: SendScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -50,7 +52,7 @@ export const SendScreen = memo(function SendScreen({
     isPickerOpen,
     openPicker,
     closePicker,
-  } = useSendScreen(initialTokenTicker, tokens);
+  } = useSendScreen(initialTokenTicker, tokens, initialRecipient);
 
   const handleClose = useCallback(() => {
     if (router.canGoBack()) {

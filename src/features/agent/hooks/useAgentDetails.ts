@@ -1,8 +1,14 @@
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
+import { useNotification } from '@/shared/providers/NotificationProvider';
 import { agentRepository } from '../data/agentRepository';
 import type { AgentCategoryTab, AgentDetailModel } from '../domain/agentTypes';
+
+const SOL_MINT_ADDRESS = 'So11111111111111111111111111111111111111112';
+
+const WITHDRAW_FEE_BUFFER_SOL = 0.002;
 
 function emptyAgent(id: string): AgentDetailModel {
   return {
@@ -20,11 +26,29 @@ function emptyAgent(id: string): AgentDetailModel {
 }
 
 export function useAgentDetails(agentId?: string) {
+  const router = useRouter();
+  const { showSuccess, showError, showWarning } = useNotification();
   const [activeTab, setActiveTab] = useState<AgentCategoryTab>('assets');
   const [agent, setAgent] = useState<AgentDetailModel>(() => emptyAgent(agentId ?? ''));
   const [isLoading, setIsLoading] = useState(agentId !== undefined);
+  const [isWithdrawing, setIsWithdrawing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
+
+  const refreshDetail = useCallback(async () => {
+    if (agentId === undefined) {
+      return;
+    }
+
+    try {
+      const detail = await agentRepository.getDetail(agentId);
+
+      setAgent(detail);
+      setError(null);
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : 'Failed to load this agent.');
+    }
+  }, [agentId]);
 
   useEffect(() => {
     if (agentId === undefined) {
@@ -57,12 +81,74 @@ export function useAgentDetails(agentId?: string) {
   }, [agentId]);
 
   const fundAgent = useCallback(() => {
-    Alert.alert('Fund Agent', `Deposit funds to ${agent.name || 'this agent'}.`);
-  }, [agent.name]);
+    const address = agent.walletAddress?.trim();
+
+    if (address === undefined || address.length === 0) {
+      showError('Wallet Pending', 'Agent wallet address is not available yet.');
+
+      return;
+    }
+
+    router.push({
+      pathname: '/(app)/send',
+      params: { token: 'SOL', recipient: address },
+    });
+  }, [agent.walletAddress, router, showError]);
 
   const withdrawAgent = useCallback(() => {
-    Alert.alert('Withdraw Funds', `Withdraw available funds from ${agent.name || 'this agent'}.`);
-  }, [agent.name]);
+    if (agentId === undefined || isWithdrawing) {
+      return;
+    }
+
+    const solHolding = agent.holdings.find(
+      (holding) => holding.id === SOL_MINT_ADDRESS || holding.symbol === '$SOL',
+    );
+
+    const solBalance = solHolding?.balance ?? 0;
+    const withdrawable = Number(Math.max(0, solBalance - WITHDRAW_FEE_BUFFER_SOL).toFixed(6));
+
+    if (withdrawable <= 0) {
+      showWarning(
+        'Insufficient SOL Balance',
+        'Hold more than 0.002 SOL in this agent wallet to cover Solana network fees.',
+      );
+
+      return;
+    }
+
+    Alert.alert(
+      'Withdraw to Your Wallet',
+      `Withdraw ${withdrawable} SOL from ${agent.name || 'this agent'} back to your connected Seed Vault wallet?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Withdraw',
+          onPress: () => {
+            setIsWithdrawing(true);
+
+            agentRepository
+              .withdraw(agentId, { amountDecimal: withdrawable.toFixed(6) })
+              .then(async (outcome) => {
+                showSuccess(
+                  'Withdrawal Sent',
+                  `Sent ${outcome.amountDecimal} SOL (${outcome.txSignature.slice(0, 8)}…) to your wallet.`,
+                );
+                await refreshDetail();
+              })
+              .catch((cause: unknown) => {
+                const msg =
+                  cause instanceof Error ? cause.message : 'Could not withdraw agent funds.';
+
+                showError('Withdrawal Failed', msg);
+              })
+              .finally(() => {
+                setIsWithdrawing(false);
+              });
+          },
+        },
+      ],
+    );
+  }, [agent.holdings, agent.name, agentId, isWithdrawing, refreshDetail, showError, showWarning, showSuccess]);
 
   const openDeleteModal = useCallback(() => setIsDeleteModalVisible(true), []);
   const closeDeleteModal = useCallback(() => setIsDeleteModalVisible(false), []);
@@ -91,6 +177,7 @@ export function useAgentDetails(agentId?: string) {
     fundAgent,
     withdrawAgent,
     isLoading,
+    isWithdrawing,
     error,
     isDeleteModalVisible,
     openDeleteModal,

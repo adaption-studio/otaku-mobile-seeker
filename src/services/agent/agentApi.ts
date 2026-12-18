@@ -30,6 +30,19 @@ export interface AgentAction {
   type: string;
   message: string | null;
   timestamp: string;
+  txSignature?: string;
+}
+
+export interface WithdrawAgentInput {
+  mint?: string;
+  amountDecimal: string;
+}
+
+export interface WithdrawAgentResult {
+  txSignature: string;
+  recipient: string;
+  mint: string;
+  amountDecimal: string;
 }
 
 export interface CreateAgentInput {
@@ -183,4 +196,43 @@ export async function deleteAgent(agentId: string): Promise<void> {
     retry: false,
     parse: ignoreResponse,
   });
+}
+
+interface WithdrawEnvelope {
+  success?: boolean;
+  txSignature?: string;
+  recipient?: string;
+  mint?: string;
+  amountDecimal?: string;
+}
+
+export async function withdrawAgent(
+  agentId: string,
+  input: WithdrawAgentInput,
+): Promise<WithdrawAgentResult> {
+  const envelope = await apiClient.request<WithdrawEnvelope, WithdrawAgentInput>({
+    method: 'POST',
+    path: `${Endpoints.agents.base}/${encodeURIComponent(agentId)}/withdraw`,
+    body: input,
+    auth: true,
+    retry: false,
+    idempotencyKey: apiClient.newIdempotencyKey(),
+    parse: parseJsonBody<WithdrawEnvelope>,
+  });
+
+  if (
+    envelope.txSignature === undefined ||
+    envelope.recipient === undefined ||
+    envelope.mint === undefined ||
+    envelope.amountDecimal === undefined
+  ) {
+    throw new Error('The agent withdraw response was incomplete.');
+  }
+
+  return {
+    txSignature: envelope.txSignature,
+    recipient: envelope.recipient,
+    mint: envelope.mint,
+    amountDecimal: envelope.amountDecimal,
+  };
 }
