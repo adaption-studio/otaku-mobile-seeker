@@ -12,6 +12,22 @@ type PerpMarketStatsCardProps = {
   market: PerpMarketDetail;
 };
 
+function formatCompactUsd(amount: number): string {
+  if (amount >= 1_000_000_000) {
+    return `$${(amount / 1_000_000_000).toFixed(2)}B`;
+  }
+
+  if (amount >= 1_000_000) {
+    return `$${(amount / 1_000_000).toFixed(2)}M`;
+  }
+
+  if (amount >= 1_000) {
+    return `$${(amount / 1_000).toFixed(1)}K`;
+  }
+
+  return `$${amount.toFixed(0)}`;
+}
+
 export const PerpMarketStatsCard = memo(function PerpMarketStatsCard({
   market,
 }: PerpMarketStatsCardProps) {
@@ -44,6 +60,27 @@ export const PerpMarketStatsCard = memo(function PerpMarketStatsCard({
             {market.fundingRateHourlyPct.toFixed(4)}%
           </AppText>
         </View>
+
+        {market.dayVolumeUsd !== undefined && market.dayVolumeUsd > 0 ? (
+          <View style={styles.cell}>
+            <AppText style={styles.label}>24h Volume</AppText>
+            <AppText style={styles.value}>{formatCompactUsd(market.dayVolumeUsd)}</AppText>
+          </View>
+        ) : null}
+
+        {market.openInterestUsd !== undefined && market.openInterestUsd > 0 ? (
+          <View style={styles.cell}>
+            <AppText style={styles.label}>Open Interest</AppText>
+            <AppText style={styles.value}>{formatCompactUsd(market.openInterestUsd)}</AppText>
+          </View>
+        ) : null}
+
+        {market.oraclePrice !== undefined && market.oraclePrice > 0 ? (
+          <View style={styles.cell}>
+            <AppText style={styles.label}>Oracle Price</AppText>
+            <AppText style={styles.value}>{formatPrice(market.oraclePrice)}</AppText>
+          </View>
+        ) : null}
 
         <View style={styles.cell}>
           <AppText style={styles.label}>Asset Class</AppText>

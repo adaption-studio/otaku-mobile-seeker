@@ -12,6 +12,11 @@ import type {
 } from '@/features/portfolio/domain/portfolioTypes';
 import { sessionStore } from '@/services/auth/sessionStore';
 import { fetchPerpPositions, type PerpPositionDto } from '@/services/perps/perpsApi';
+import {
+  applyLiveMidsToPerpPositions,
+  parsePhoenixAllMidsMessage,
+  parsePhoenixTraderStatePositions,
+} from '@/services/perps/perpsRealtimeParsers';
 import { fetchBalanceHistory } from '@/services/portfolio/balanceHistoryApi';
 import { fetchPortfolio, type UnifiedPortfolio } from '@/services/portfolio/portfolioApi';
 import { fetchPredictPositions, type PredictPosition } from '@/services/prediction/predictionApi';
@@ -154,6 +159,61 @@ export function usePortfolio(): UsePortfolioResult {
 
     return unsubscribe;
   }, [load]);
+
+  // Real-time Phoenix traderState stream: updates open perp positions immediately on fill/margin change.
+  useEffect(() => {
+    if (activeAddress === null || activeAddress.length === 0) {
+      return undefined;
+    }
+
+    const unsubscribeTraderState = walletRealtimeClient.subscribeChannel(
+      { channel: 'traderState' },
+      (payload) => {
+        const parsedPositions = parsePhoenixTraderStatePositions(payload);
+
+        if (parsedPositions !== null) {
+          setRawPerpPositions(parsedPositions);
+
+          return;
+        }
+
+        // Fallback when Phoenix emits a lightweight delta event without embedded positions array.
+        void fetchPerpPositions()
+          .then((nextPositions) => {
+            setRawPerpPositions(nextPositions);
+          })
+          .catch((cause: unknown) => {
+            console.warn('[usePortfolio] Failed to refresh perp positions after traderState delta:', cause);
+          });
+      },
+    );
+
+    return unsubscribeTraderState;
+  }, [activeAddress]);
+
+  const hasPerpPositions = rawPerpPositions.length > 0;
+
+  // Real-time Phoenix allMids stream: live mark price, notional, and unrealized PnL for open perps.
+  useEffect(() => {
+    if (activeAddress === null || activeAddress.length === 0 || !hasPerpPositions) {
+      return undefined;
+    }
+
+    const unsubscribeMids = walletRealtimeClient.subscribeChannel(
+      { channel: 'allMids' },
+      (payload) => {
+        const mids = parsePhoenixAllMidsMessage(payload);
+
+        if (mids === null) {
+          return;
+        }
+
+        setRawPerpPositions((prev) => applyLiveMidsToPerpPositions(prev, mids));
+      },
+    );
+
+    return unsubscribeMids;
+  }, [activeAddress, hasPerpPositions]);
 
   const tokens = useMemo<TokenItem[]>(
     () =>

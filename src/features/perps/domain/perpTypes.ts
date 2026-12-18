@@ -2,6 +2,8 @@ import type { CandleData } from '@/features/token-details/domain/tokenTypes';
 
 export type PerpTimeframe = 'LIVE' | '15M' | '1H' | '4H' | '1D' | '1W' | '1M';
 
+export type PerpDetailTab = 'orderbook' | 'transactions' | 'details';
+
 export type PerpSide = 'long' | 'short';
 
 export type PerpOrderType = 'market' | 'limit';
@@ -21,6 +23,17 @@ export interface PerpOrderbook {
   readonly spreadPct: number;
 }
 
+export interface PerpTradeFill {
+  readonly id: string;
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  readonly price: number;
+  readonly sizeBase: number;
+  readonly notionalUsd: number;
+  readonly timestampMs: number;
+  readonly signature?: string;
+}
+
 export interface PerpMarketDetail {
   readonly symbol: string;
   readonly name: string;
@@ -28,6 +41,9 @@ export interface PerpMarketDetail {
   readonly assetClass: string;
   readonly logoUri?: string;
   readonly markPrice: number;
+  readonly oraclePrice?: number;
+  readonly openInterestUsd?: number;
+  readonly dayVolumeUsd?: number;
   readonly changePercent: number;
   readonly changeAmountUsd: number;
   readonly fundingRateHourlyPct: number;
@@ -35,6 +51,7 @@ export interface PerpMarketDetail {
   readonly takerFeePct: number;
   readonly makerFeePct: number;
   readonly candles: CandleData[];
+  readonly candleTimestamps: number[];
   readonly prices: number[];
 }
 

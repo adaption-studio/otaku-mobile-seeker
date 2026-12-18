@@ -41,8 +41,10 @@ export const PerpPositionHoldingRow = memo(function PerpPositionHoldingRow({
           </View>
         </View>
 
-        <AppText style={styles.metaText}>
-          Entry {formatPrice(item.entryPrice)} • Size {item.sizeBase.toFixed(2)}
+        <AppText style={styles.metaText} numberOfLines={1}>
+          Entry {formatPrice(item.entryPrice)}
+          {item.markPrice > 0 ? ` • Mark ${formatPrice(item.markPrice)}` : ''}
+          {` • ${item.sizeBase.toFixed(2)}`}
         </AppText>
       </View>
 

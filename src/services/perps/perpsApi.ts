@@ -1,6 +1,12 @@
 import { apiClient } from '@/services/api/apiClient';
 import { Endpoints } from '@/services/api/endpoints';
 import { parseJsonBody } from '@/services/api/json';
+import {
+  normalizeEpochMs,
+  parsePhoenixTraderStatePositions,
+  type PerpPositionDto,
+  type StreamPayload,
+} from '@/services/perps/perpsRealtimeParsers';
 import type {
   PerpMarketDetail,
   PerpOrderbook,
@@ -8,6 +14,8 @@ import type {
   PerpTimeframe,
 } from '@/features/perps/domain/perpTypes';
 import type { CandleData } from '@/features/token-details/domain/tokenTypes';
+
+export type { PerpPositionDto };
 
 interface PhoenixMarketDto {
   symbol: string;
@@ -106,7 +114,7 @@ interface CandleQueryParams {
   readonly limit: number;
 }
 
-function mapTimeframeToQuery(timeframe: PerpTimeframe): CandleQueryParams {
+export function mapTimeframeToQuery(timeframe: PerpTimeframe): CandleQueryParams {
   switch (timeframe) {
     case 'LIVE':
       return { timeframe: '1m', limit: 30 };
@@ -273,12 +281,14 @@ export async function fetchPerpMarketDetail(
   });
 
   const candles: CandleData[] = [];
+  const candleTimestamps: number[] = [];
 
   for (const row of sortedRawCandles) {
     const open = Number(row.open ?? row.markOpen ?? row.o);
     const high = Number(row.high ?? row.markHigh ?? row.h);
     const low = Number(row.low ?? row.markLow ?? row.l);
     const close = Number(row.close ?? row.markClose ?? row.c);
+    const rawTs = Number(row.time ?? row.timestamp ?? 0);
 
     if (
       Number.isFinite(open) &&
@@ -288,6 +298,7 @@ export async function fetchPerpMarketDetail(
       close > 0
     ) {
       candles.push({ open, high, low, close });
+      candleTimestamps.push(normalizeEpochMs(rawTs));
     }
   }
 
@@ -329,6 +340,7 @@ export async function fetchPerpMarketDetail(
     takerFeePct: (meta?.takerFee ?? 0.00035) * 100,
     makerFeePct: (meta?.makerFee ?? 0.00005) * 100,
     candles,
+    candleTimestamps,
     prices,
   };
 
@@ -341,40 +353,9 @@ export async function fetchPerpMarketDetail(
   return { detail, orderbook };
 }
 
-export interface PerpPositionDto {
-  readonly id: string;
-  readonly symbol: string;
-  readonly side: 'long' | 'short';
-  readonly sizeBase: number;
-  readonly notionalUsd: number;
-  readonly entryPrice: number;
-  readonly markPrice: number;
-  readonly unrealizedPnlUsd: number;
-  readonly leverage?: number;
-}
-
-interface RawPhoenixPositionDto {
-  symbol?: string;
-  market?: string;
-  side?: string;
-  size?: number | string;
-  baseSize?: number | string;
-  notionalUsd?: number | string;
-  entryPrice?: number | string;
-  markPrice?: number | string;
-  unrealizedPnl?: number | string;
-  unrealizedPnlUsd?: number | string;
-  leverage?: number | string;
-}
-
 interface TraderStateEnvelope {
   success?: boolean;
-  data?: {
-    positions?: RawPhoenixPositionDto[];
-    traderState?: {
-      positions?: RawPhoenixPositionDto[];
-    };
-  };
+  data?: StreamPayload;
 }
 
 export async function fetchPerpPositions(): Promise<PerpPositionDto[]> {
@@ -385,48 +366,11 @@ export async function fetchPerpPositions(): Promise<PerpPositionDto[]> {
     parse: parseJsonBody<TraderStateEnvelope>,
   });
 
-  const rawList =
-    envelope.data?.positions ?? envelope.data?.traderState?.positions ?? [];
-
-  const positions: PerpPositionDto[] = [];
-
-  for (let idx = 0; idx < rawList.length; idx += 1) {
-    const item = rawList[idx];
-    const rawSize = Number(item.size ?? item.baseSize ?? 0);
-
-    if (!Number.isFinite(rawSize) || rawSize === 0) {
-      continue;
-    }
-
-    const symbol = normalizePerpSymbol(item.symbol ?? item.market ?? 'SOL');
-
-    const side: 'long' | 'short' =
-      item.side?.toLowerCase() === 'short' || rawSize < 0 ? 'short' : 'long';
-
-    const sizeBase = Math.abs(rawSize);
-    const entryPrice = Number(item.entryPrice ?? 0);
-    const markPrice = Number(item.markPrice ?? entryPrice);
-    const notionalRaw = Number(item.notionalUsd ?? sizeBase * markPrice);
-    const pnlRaw = Number(item.unrealizedPnlUsd ?? item.unrealizedPnl ?? 0);
-    const leverageRaw = item.leverage !== undefined ? Number(item.leverage) : undefined;
-
-    positions.push({
-      id: `${symbol}-${side}-${idx}`,
-      symbol,
-      side,
-      sizeBase,
-      notionalUsd: Number.isFinite(notionalRaw) ? Math.abs(notionalRaw) : 0,
-      entryPrice: Number.isFinite(entryPrice) ? entryPrice : 0,
-      markPrice: Number.isFinite(markPrice) ? markPrice : 0,
-      unrealizedPnlUsd: Number.isFinite(pnlRaw) ? pnlRaw : 0,
-      leverage:
-        leverageRaw !== undefined && Number.isFinite(leverageRaw) && leverageRaw > 0
-          ? leverageRaw
-          : undefined,
-    });
+  if (envelope.data === undefined) {
+    return [];
   }
 
-  return positions;
+  return parsePhoenixTraderStatePositions(envelope.data) ?? [];
 }
 
 interface BuiltPerpOrderEnvelope {

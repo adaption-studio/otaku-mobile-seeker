@@ -6,6 +6,7 @@ import { Env } from '@/config/environment';
 import { parseJsonBody } from '@/services/api/json';
 import { refreshSessionWithQueue } from '@/services/auth/sessionRefresh';
 import { sessionStore } from '@/services/auth/sessionStore';
+import type { StreamPayload } from '@/services/perps/perpsRealtimeParsers';
 import { requestQueue } from '@/services/queue/requestQueue';
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
@@ -19,6 +20,27 @@ import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
  * - Detects half-open cellular sockets with a heartbeat + pong watchdog.
  * - Persists `lastEventId` for lossless event replay across reconnects and app restarts.
  */
+export type MarketStreamChannel =
+  | 'l2Book'
+  | 'fills'
+  | 'candles'
+  | 'allMids'
+  | 'marketStatsV2'
+  | 'traderState'
+  | 'prediction';
+
+export interface MarketStreamChannelRequest {
+  readonly channel: MarketStreamChannel;
+  readonly symbol?: string;
+  readonly timeframe?: string;
+  readonly marketId?: string;
+}
+
+export type MarketStreamUpdateListener = (
+  payload: StreamPayload,
+  topic: string,
+) => void;
+
 export type WalletRealtimeEvent = {
   id?: string;
   type?: string;
@@ -27,12 +49,75 @@ export type WalletRealtimeEvent = {
   signature?: string;
   address?: string;
   network?: string;
+  topic?: string;
+  channel?: string;
+  data?: StreamPayload;
   timestamp?: number;
 };
 
 type WalletRealtimeListener = (event: WalletRealtimeEvent) => void;
 
 type WalletRealtimeStatusListener = (connected: boolean) => void;
+
+interface OutgoingChannelCommand {
+  type: 'subscribe' | 'unsubscribe';
+  channel: MarketStreamChannel;
+  symbol?: string;
+  timeframe?: string;
+  marketId?: string;
+}
+
+interface ActiveChannelSubscription {
+  readonly request: MarketStreamChannelRequest;
+  readonly listeners: Set<MarketStreamUpdateListener>;
+}
+
+function normalizeChannelSymbol(raw: string): string {
+  return raw.trim().toUpperCase().replace(/-USD$/u, '').replace(/-PERP$/u, '');
+}
+
+function resolveChannelTopicKey(request: MarketStreamChannelRequest): string {
+  if (request.channel === 'prediction') {
+    return `prediction:${request.marketId?.trim() ?? ''}`;
+  }
+
+  if (request.channel === 'allMids') {
+    return 'phoenix:allMids';
+  }
+
+  if (request.channel === 'marketStatsV2') {
+    return 'phoenix:marketStatsV2';
+  }
+
+  if (request.channel === 'traderState') {
+    return 'phoenix:traderState';
+  }
+
+  const coin = normalizeChannelSymbol(request.symbol ?? '');
+
+  if (request.channel === 'l2Book') {
+    return `phoenix:l2Book:${coin}`;
+  }
+
+  if (request.channel === 'fills') {
+    return `phoenix:fills:${coin}`;
+  }
+
+  return `phoenix:candles:${coin}:${request.timeframe?.trim() ?? '15m'}`;
+}
+
+function buildNormalizedChannelRequest(
+  request: MarketStreamChannelRequest,
+): MarketStreamChannelRequest {
+  if (request.symbol !== undefined) {
+    return {
+      ...request,
+      symbol: normalizeChannelSymbol(request.symbol),
+    };
+  }
+
+  return request;
+}
 
 const RECONNECT_BASE_MS = 1_000;
 
@@ -84,6 +169,7 @@ class WalletRealtimeClient {
   #lastEventId: string | null = null;
   #listeners = new Set<WalletRealtimeListener>();
   #statusListeners = new Set<WalletRealtimeStatusListener>();
+  #channelSubscriptions = new Map<string, ActiveChannelSubscription>();
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   #heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   #pongWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
@@ -163,6 +249,82 @@ class WalletRealtimeClient {
     return () => {
       this.#statusListeners.delete(listener);
     };
+  }
+
+  /**
+   * Subscribes to a dynamic real-time market or account channel over the shared
+   * authenticated WebSocket (`/api/v1/realtime/wallet`). Reference-counted and
+   * automatically re-subscribed across reconnects and foreground resumes.
+   */
+  subscribeChannel(
+    rawRequest: MarketStreamChannelRequest,
+    listener: MarketStreamUpdateListener,
+  ): () => void {
+    const request = buildNormalizedChannelRequest(rawRequest);
+    const key = resolveChannelTopicKey(request);
+    const existing = this.#channelSubscriptions.get(key);
+
+    if (existing !== undefined) {
+      existing.listeners.add(listener);
+    } else {
+      const listeners = new Set<MarketStreamUpdateListener>([listener]);
+
+      this.#channelSubscriptions.set(key, { request, listeners });
+      this.#sendChannelCommand('subscribe', request);
+    }
+
+    return () => {
+      const current = this.#channelSubscriptions.get(key);
+
+      if (current === undefined) {
+        return;
+      }
+
+      current.listeners.delete(listener);
+
+      if (current.listeners.size === 0) {
+        this.#channelSubscriptions.delete(key);
+        this.#sendChannelCommand('unsubscribe', current.request);
+      }
+    };
+  }
+
+  #sendChannelCommand(
+    type: 'subscribe' | 'unsubscribe',
+    request: MarketStreamChannelRequest,
+  ): void {
+    if (this.#socket === null || this.#socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    try {
+      const command: OutgoingChannelCommand = {
+        type,
+        channel: request.channel,
+      };
+
+      if (request.symbol !== undefined) {
+        command.symbol = request.symbol;
+      }
+
+      if (request.timeframe !== undefined) {
+        command.timeframe = request.timeframe;
+      }
+
+      if (request.marketId !== undefined) {
+        command.marketId = request.marketId;
+      }
+
+      this.#socket.send(JSON.stringify(command));
+    } catch (cause: unknown) {
+      console.warn(`[WalletRealtime] Failed to send ${type} for ${request.channel}:`, cause);
+    }
+  }
+
+  #resubscribeActiveChannels(): void {
+    for (const entry of this.#channelSubscriptions.values()) {
+      this.#sendChannelCommand('subscribe', entry.request);
+    }
   }
 
   #emitStatus(connected: boolean): void {
@@ -248,6 +410,7 @@ class WalletRealtimeClient {
 
         this.#attempt = 0;
         this.#startHeartbeat();
+        this.#resubscribeActiveChannels();
         this.#emitStatus(true);
 
         void requestQueue.processPendingRequests().catch((cause: unknown) => {
@@ -306,7 +469,32 @@ class WalletRealtimeClient {
       return;
     }
 
-    if (message.id !== undefined) {
+    // Avoid hammering MMKV on high-frequency market stream ticks; only persist wallet events.
+    if (message.type === 'market.stream.update' && message.topic !== undefined) {
+      const payload = message.data;
+
+      if (payload !== undefined) {
+        const key = message.topic.startsWith('phoenix:traderState:')
+          ? 'phoenix:traderState'
+          : message.topic;
+
+        const subscription = this.#channelSubscriptions.get(key);
+
+        if (subscription !== undefined) {
+          for (const listener of subscription.listeners) {
+            try {
+              listener(payload, message.topic);
+            } catch (cause: unknown) {
+              console.warn('[WalletRealtime] Channel listener error:', cause);
+            }
+          }
+        }
+      }
+
+      return;
+    }
+
+    if (message.id !== undefined && message.type === 'wallet.portfolio.invalidate') {
       this.#lastEventId = message.id;
       nonSecretStorage.setString(StorageKeys.realtimeLastEventId, message.id);
     }

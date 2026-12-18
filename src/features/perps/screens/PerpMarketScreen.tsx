@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,10 +11,12 @@ import { TokenDescriptionCard } from '@/features/token-details/components/TokenD
 import { TokenDetailsHeader } from '@/features/token-details/components/TokenDetailsHeader';
 import { TokenPriceChart } from '@/features/token-details/components/TokenPriceChart';
 import { TokenPriceSection } from '@/features/token-details/components/TokenPriceSection';
+import { PerpDetailTabs } from '../components/PerpDetailTabs';
 import { PerpMarketStatsCard } from '../components/PerpMarketStatsCard';
 import { PerpOrderModal } from '../components/PerpOrderModal';
 import { PerpOrderbookCard } from '../components/PerpOrderbookCard';
-import type { PerpTimeframe } from '../domain/perpTypes';
+import { PerpTransactionsList } from '../components/PerpTransactionsList';
+import type { PerpDetailTab, PerpTimeframe } from '../domain/perpTypes';
 import { usePerpMarket } from '../hooks/usePerpMarket';
 
 const PERP_TIMEFRAMES: readonly PerpTimeframe[] = ['LIVE', '15M', '1H', '4H', '1D', '1W'];
@@ -31,10 +33,13 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
+  const [activeTab, setActiveTab] = useState<PerpDetailTab>('orderbook');
+
   const {
     symbol,
     market,
     orderbook,
+    trades,
     livePrices,
     liveCandles,
     timeframe,
@@ -42,6 +47,7 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
     chartMode,
     setChartMode,
     isChartLoading,
+    isRealtimeConnected,
     currentPrice,
     currentChangePercent,
     currentChangeAmount,
@@ -115,18 +121,22 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
           })}
         </View>
 
-        <View style={styles.sectionHeader}>
-          <AppText style={styles.sectionTitle}>Market Details</AppText>
-        </View>
+        <PerpDetailTabs activeTab={activeTab} onSelectTab={setActiveTab} />
 
-        {market ? (
+        {activeTab === 'orderbook' ? (
+          <PerpOrderbookCard orderbook={orderbook} isLive={isRealtimeConnected} />
+        ) : activeTab === 'transactions' ? (
+          <PerpTransactionsList
+            symbol={symbol}
+            trades={trades}
+            isLive={isRealtimeConnected}
+          />
+        ) : market ? (
           <>
             <TokenDescriptionCard description={market.description} />
             <PerpMarketStatsCard market={market} />
           </>
         ) : null}
-
-        <PerpOrderbookCard orderbook={orderbook} />
       </ScrollView>
 
       {/* Bottom Sticky Long / Short Action Bar */}
@@ -196,16 +206,6 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.45)',
   },
   tfTextActive: {
-    color: palette.white,
-  },
-  sectionHeader: {
-    paddingHorizontal: 25,
-    marginBottom: 10,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.displayMedium,
-    fontSize: 15,
-    lineHeight: 18,
     color: palette.white,
   },
   bottomBar: {
