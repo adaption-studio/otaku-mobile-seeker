@@ -1,6 +1,7 @@
 package finance.otaku.wallet.assistant
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -23,13 +24,17 @@ import kotlin.math.sqrt
  * naturally while Otaku is speaking.
  */
 class OtakuPcmAudioEngine(
-  private val onAudioChunk: (audioBase64: String, level: Double) -> Unit
+  private val context: Context?,
+  private val onAudioChunk: (audioBase64: String, level: Double) -> Unit,
+  private val onVadEvent: (eventType: String) -> Unit = {},
 ) {
   companion object {
     private const val TAG = "OtakuPcmAudioEngine"
     const val SAMPLE_RATE_HZ = 16_000
-    // 40 ms chunks at 16 kHz mono 16-bit PCM = 640 samples = 1,280 bytes
-    private const val CAPTURE_CHUNK_BYTES = 1_280
+    // 32 ms frames at 16 kHz mono 16-bit PCM = 512 samples = 1,024 bytes (exact Silero v6.3 window)
+    private const val CAPTURE_CHUNK_BYTES = 1_024
+    // Pre-roll 10 frames (~320 ms) so opening syllables are preserved when Silero triggers
+    private const val PRE_ROLL_FRAME_COUNT = 10
   }
 
   private val capturing = AtomicBoolean(false)
@@ -40,6 +45,7 @@ class OtakuPcmAudioEngine(
   private var echoCanceler: AcousticEchoCanceler? = null
   private var noiseSuppressor: NoiseSuppressor? = null
   private var captureThread: Thread? = null
+  private var sileroVad: SileroVadEngine? = null
 
   private var audioTrack: AudioTrack? = null
   private var playbackThread: Thread? = null
@@ -103,15 +109,70 @@ class OtakuPcmAudioEngine(
     audioRecord = record
     record.startRecording()
 
+    val vad = context?.let { ctx ->
+      try {
+        SileroVadEngine(ctx)
+      } catch (e: Throwable) {
+        Log.w(TAG, "Silero VAD unavailable; falling back to continuous PCM stream", e)
+        null
+      }
+    }
+    sileroVad = vad
+
     captureThread = Thread({
       Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
       val chunk = ByteArray(CAPTURE_CHUNK_BYTES)
+      val preRoll = ArrayDeque<ByteArray>(PRE_ROLL_FRAME_COUNT + 1)
+
       while (capturing.get()) {
         val read = record.read(chunk, 0, chunk.size)
         if (read > 0) {
           val rmsLevel = computeRmsLevel(chunk, read)
-          val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
-          onAudioChunk(base64, rmsLevel)
+
+          if (vad == null) {
+            val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
+            onAudioChunk(base64, rmsLevel)
+            continue
+          }
+
+          val decision = try {
+            vad.processPcm16Frame(chunk, read)
+          } catch (e: Throwable) {
+            Log.w(TAG, "Silero frame inference error; passing frame through", e)
+            SileroVadEngine.VadDecision.SPEECH_CONTINUE
+          }
+
+          when (decision) {
+            SileroVadEngine.VadDecision.SILENCE -> {
+              if (preRoll.size >= PRE_ROLL_FRAME_COUNT) {
+                preRoll.removeFirst()
+              }
+              preRoll.addLast(chunk.copyOf(read))
+            }
+
+            SileroVadEngine.VadDecision.SPEECH_START -> {
+              onVadEvent("speech_start")
+              while (preRoll.isNotEmpty()) {
+                val buffered = preRoll.removeFirst()
+                val preB64 = Base64.encodeToString(buffered, 0, buffered.size, Base64.NO_WRAP)
+                onAudioChunk(preB64, rmsLevel)
+              }
+              val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
+              onAudioChunk(base64, rmsLevel)
+            }
+
+            SileroVadEngine.VadDecision.SPEECH_CONTINUE -> {
+              val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
+              onAudioChunk(base64, rmsLevel)
+            }
+
+            SileroVadEngine.VadDecision.SPEECH_END -> {
+              val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
+              onAudioChunk(base64, rmsLevel)
+              onVadEvent("speech_end")
+              preRoll.clear()
+            }
+          }
         } else if (read < 0) {
           Log.w(TAG, "AudioRecord.read returned error code $read")
           break
@@ -138,6 +199,8 @@ class OtakuPcmAudioEngine(
       Thread.currentThread().interrupt()
     }
     captureThread = null
+    sileroVad?.close()
+    sileroVad = null
     echoCanceler?.release()
     echoCanceler = null
     noiseSuppressor?.release()

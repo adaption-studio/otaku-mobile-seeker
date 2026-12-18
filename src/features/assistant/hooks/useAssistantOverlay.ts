@@ -524,6 +524,13 @@ export function useAssistantOverlay() {
 
         return;
 
+      case 'transcript.user.delta':
+        if (event.text.length > 0) {
+          setUserQuery(event.text);
+        }
+
+        return;
+
       case 'tool.start':
         setVoiceStatus('thinking');
         voiceEnergy.value = 0.58;
@@ -691,7 +698,8 @@ export function useAssistantOverlay() {
     await VoiceAssistantService.setVoiceMuted(isSpeakerMuted);
 
     voiceAudioSubRef.current?.();
-    voiceAudioSubRef.current = VoiceAssistantService.subscribeToVoiceAudio((chunk) => {
+
+    const unsubAudio = VoiceAssistantService.subscribeToVoiceAudio((chunk) => {
       if (voiceClientRef.current !== client) {
         return;
       }
@@ -709,6 +717,38 @@ export function useAssistantOverlay() {
         }
       }
     });
+
+    const unsubVad = VoiceAssistantService.subscribeToVoiceVad((vadEvent) => {
+      if (voiceClientRef.current !== client) {
+        return;
+      }
+
+      if (vadEvent.type === 'speech_start') {
+        setVoiceStatus('listening');
+        setActiveToolLabel(null);
+        setCardLoading(undefined);
+
+        if (isSpeakingRef.current) {
+          isSpeakingRef.current = false;
+          void VoiceAssistantService.stopVoicePlayback();
+        }
+
+        client.sendVadSpeechStart();
+
+        return;
+      }
+
+      if (vadEvent.type === 'speech_end') {
+        setVoiceStatus('thinking');
+        voiceEnergy.value = 0.55;
+        client.sendVadSpeechEnd();
+      }
+    });
+
+    voiceAudioSubRef.current = () => {
+      unsubAudio();
+      unsubVad();
+    };
 
     const captureStarted = await VoiceAssistantService.startVoiceCapture();
 

@@ -96,6 +96,7 @@ const voiceServerEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('speech.started') }),
   z.object({ type: z.literal('speech.stopped') }),
   z.object({ type: z.literal('transcript.user'), text: z.string() }),
+  z.object({ type: z.literal('transcript.user.delta'), text: z.string() }),
   z.object({ type: z.literal('response.started'), responseId: z.string() }),
   z.object({ type: z.literal('audio.delta'), itemId: z.string(), deltaBase64: z.string() }),
   z.object({ type: z.literal('audio.done'), itemId: z.string() }),
@@ -131,6 +132,8 @@ type VoiceClientCommand =
       readonly textContent?: string;
     }
   | { readonly type: 'interrupt'; readonly audioEndMs: number }
+  | { readonly type: 'vad.speech_start' }
+  | { readonly type: 'vad.speech_end' }
   | { readonly type: 'ping' };
 
 type VoiceEventListener = (event: VoiceServerEvent) => void;
@@ -341,6 +344,14 @@ export class VoiceAgentClient {
     this.#sendJson({ type: 'interrupt', audioEndMs: Math.max(0, Math.round(audioEndMs)) });
   }
 
+  sendVadSpeechStart(): void {
+    this.#sendJson({ type: 'vad.speech_start' });
+  }
+
+  sendVadSpeechEnd(): void {
+    this.#sendJson({ type: 'vad.speech_end' });
+  }
+
   disconnect(): void {
     this.#isClosed = true;
     this.#clearHeartbeat();
@@ -361,7 +372,12 @@ export class VoiceAgentClient {
 
   #sendJson(payload: VoiceClientCommand): void {
     if (this.#socket === null || this.#socket.readyState !== WebSocket.OPEN) {
-      if (payload.type !== 'audio.append' && payload.type !== 'ping') {
+      if (
+        payload.type !== 'audio.append' &&
+        payload.type !== 'ping' &&
+        payload.type !== 'vad.speech_start' &&
+        payload.type !== 'vad.speech_end'
+      ) {
         console.warn(
           '[VoiceAgentClient] Cannot send command while socket is not open:',
           payload.type,

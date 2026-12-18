@@ -26,6 +26,7 @@ class NativeAssistantModule : Module() {
     private const val EVENT_CANCELLED = "onAssistantCancelled"
     private const val EVENT_ATTACHMENT = "onAssistantAttachment"
     private const val EVENT_VOICE_AUDIO_CHUNK = "onVoiceAudioChunk"
+    private const val EVENT_VOICE_VAD = "onVoiceVadEvent"
 
     @Volatile
     private var instance: NativeAssistantModule? = null
@@ -124,12 +125,21 @@ class NativeAssistantModule : Module() {
   private fun getOrCreatePcmAudioEngine(): OtakuPcmAudioEngine {
     val existing = pcmAudioEngine
     if (existing != null) return existing
-    val created = OtakuPcmAudioEngine { audioBase64, level ->
-      sendEvent(
-        EVENT_VOICE_AUDIO_CHUNK,
-        mapOf("audioBase64" to audioBase64, "level" to level)
-      )
-    }
+    val created = OtakuPcmAudioEngine(
+      context = appContext.reactContext,
+      onAudioChunk = { audioBase64, level ->
+        sendEvent(
+          EVENT_VOICE_AUDIO_CHUNK,
+          mapOf("audioBase64" to audioBase64, "level" to level)
+        )
+      },
+      onVadEvent = { eventType ->
+        sendEvent(
+          EVENT_VOICE_VAD,
+          mapOf("type" to eventType)
+        )
+      }
+    )
     pcmAudioEngine = created
     return created
   }
@@ -233,7 +243,8 @@ class NativeAssistantModule : Module() {
       EVENT_QUERY,
       EVENT_CANCELLED,
       EVENT_ATTACHMENT,
-      EVENT_VOICE_AUDIO_CHUNK
+      EVENT_VOICE_AUDIO_CHUNK,
+      EVENT_VOICE_VAD
     )
 
     OnCreate {

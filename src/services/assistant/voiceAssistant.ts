@@ -39,6 +39,11 @@ export interface VoiceAudioChunkPayload {
   level: number;
 }
 
+/** On-device Silero VAD transition emitted by the native audio engine. */
+export interface VoiceVadEventPayload {
+  type: 'speech_start' | 'speech_end';
+}
+
 type NativeAssistantBridge = {
   isDefaultAssistant(): Promise<boolean>;
   openDefaultAssistantSettings(): Promise<void>;
@@ -478,6 +483,19 @@ export const VoiceAssistantService = {
     }
 
     const sub = nativeModule.addListener<VoiceAudioChunkPayload>('onVoiceAudioChunk', onChunk);
+
+    return () => {
+      sub.remove();
+    };
+  },
+
+  /** Subscribes to on-device Silero VAD speech_start / speech_end transitions. */
+  subscribeToVoiceVad(onVad: (payload: VoiceVadEventPayload) => void): () => void {
+    if (!nativeModule?.addListener) {
+      return () => {};
+    }
+
+    const sub = nativeModule.addListener<VoiceVadEventPayload>('onVoiceVadEvent', onVad);
 
     return () => {
       sub.remove();
