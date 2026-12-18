@@ -24,7 +24,7 @@ describe('VaultEncryptor', () => {
   };
 
   it(
-    'encrypts with OWASP-2023 900,000 PBKDF2-SHA512 iterations and decrypts cleanly',
+    'encrypts with OWASP 210,000 PBKDF2-SHA512 iterations and decrypts cleanly',
     async () => {
       const pin = '4829';
       const encryptedString = await VaultEncryptor.encrypt(pin, dummyVault);
@@ -34,8 +34,8 @@ describe('VaultEncryptor', () => {
       expect(parsedPayload.lib).toBe('noble');
       expect(parsedPayload.keyMetadata.algorithm).toBe('PBKDF2');
       expect(parsedPayload.keyMetadata.params.iterations).toBe(VAULT_DEFAULT_ITERATIONS);
-      expect(VAULT_OWASP_ITERATIONS).toBe(900_000);
-      expect(VAULT_DEFAULT_ITERATIONS).toBe(900_000);
+      expect(VAULT_OWASP_ITERATIONS).toBe(210_000);
+      expect(VAULT_DEFAULT_ITERATIONS).toBe(210_000);
       expect(parsedPayload.cipher).toBeDefined();
       expect(parsedPayload.salt).toBeDefined();
       expect(parsedPayload.iv).toBeDefined();
@@ -51,7 +51,7 @@ describe('VaultEncryptor', () => {
     20_000
   );
 
-  it('rejects encrypting or decrypting vaults below 900,000 PBKDF2 iterations', async () => {
+  it('rejects encrypting or decrypting vaults below 210,000 PBKDF2 iterations', async () => {
     const pin = '4829';
     await expect(VaultEncryptor.encrypt(pin, dummyVault, 10_000)).rejects.toThrow(
       VaultAuthenticationError
@@ -106,7 +106,7 @@ describe('VaultEncryptor', () => {
   );
 
   it(
-    'executes unaccelerated 900,000-iteration PBKDF2-SHA512 round-trip',
+    'executes unaccelerated 210,000-iteration PBKDF2-SHA512 round-trip',
     async () => {
       // SAFETY: Flag consumed exclusively by `scripts/bunTestPreload.mjs` during test execution.
       const testGlobal = globalThis as GlobalWithFullKdfFlag;
@@ -116,7 +116,7 @@ describe('VaultEncryptor', () => {
         const pin = '6942';
         const encryptedString = await VaultEncryptor.encrypt(pin, dummyVault);
         const parsedPayload = JSON.parse(encryptedString);
-        expect(parsedPayload.keyMetadata.params.iterations).toBe(900_000);
+        expect(parsedPayload.keyMetadata.params.iterations).toBe(210_000);
 
         const decrypted = await VaultEncryptor.decrypt(pin, encryptedString);
         expect(decrypted.keyrings[0].data.mnemonic).toBe(

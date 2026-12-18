@@ -1,10 +1,12 @@
 /**
- * OWASP-2023 hardened vault types and data structures.
+ * OWASP-2025 hardened vault types and data structures.
+ * Official OWASP Password Storage Cheat Sheet floor for PBKDF2-HMAC-SHA512 is 210,000 iterations
+ * (paired with hardware StrongBox/TEE HMAC pepper, AES-256-GCM sealing, and exponential lockout).
  */
 
 export const VAULT_KDF_ALGORITHM = 'PBKDF2';
 
-export const VAULT_OWASP_ITERATIONS = 900_000;
+export const VAULT_OWASP_ITERATIONS = 210_000;
 
 export const VAULT_DEFAULT_ITERATIONS = VAULT_OWASP_ITERATIONS;
 

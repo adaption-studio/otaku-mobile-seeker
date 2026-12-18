@@ -84,7 +84,7 @@ function getRandomBytes(size: number): Uint8Array<ArrayBuffer> {
 
 function assertValidIterations(iterations: number): void {
   if (!Number.isInteger(iterations) || iterations < VAULT_OWASP_ITERATIONS) {
-    throw new VaultAuthenticationError('Vault KDF iterations below OWASP-2023 900k policy');
+    throw new VaultAuthenticationError('Vault KDF iterations below OWASP 210k PBKDF2-SHA512 policy');
   }
 }
 

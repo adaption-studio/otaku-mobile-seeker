@@ -20,7 +20,7 @@ import { wcSecureStorage } from '@/services/walletconnect/wcSecureStorage';
 import { VaultAuthenticationError, VaultEncryptor } from './encryptor';
 import { PinRateLimiter, VaultLockoutError } from './pinRateLimiter';
 import { SecureKeychain } from './secureKeychain';
-import { type DecryptedVault, type KeyringData } from './types';
+import { VAULT_DEFAULT_ITERATIONS, type DecryptedVault, type KeyringData } from './types';
 import { VaultStorage } from './vaultStorage';
 
 function cloneKeyring(keyring: KeyringData): KeyringData {
@@ -247,6 +247,32 @@ class VaultService {
         } catch (deriveErr: unknown) {
           console.error('[VaultService] Failed to derive address during unlock:', deriveErr);
         }
+      }
+
+      // Silently migrate legacy 900k-iteration vaults down to OWASP's 210k PBKDF2-SHA512
+      // standard in the background so subsequent unlocks are ~4.3x faster.
+      let payloadIterations = 0;
+
+      try {
+        const parsed = JSON.parse(payload) as { keyMetadata?: { params?: { iterations?: number } } };
+        payloadIterations = parsed.keyMetadata?.params?.iterations ?? 0;
+      } catch {
+        payloadIterations = 0;
+      }
+
+      if (payloadIterations > VAULT_DEFAULT_ITERATIONS) {
+        const snapshot: DecryptedVault = JSON.parse(JSON.stringify(decrypted));
+
+        setTimeout(() => {
+          void VaultEncryptor.encrypt(pin, snapshot, VAULT_DEFAULT_ITERATIONS)
+            .then((reencrypted) => VaultStorage.saveVaultPayload(reencrypted))
+            .catch((migrateErr: unknown) => {
+              console.warn('[VaultService] Background KDF migration skipped:', migrateErr);
+            })
+            .finally(() => {
+              scrubVaultInPlace(snapshot);
+            });
+        }, 500);
       }
 
       return true;
