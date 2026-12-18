@@ -112,21 +112,21 @@ export const portfolioSnapshotCardSchema = z.object({
   ),
 });
 
+export const walletHoldingSchema = z.object({
+  symbol: z.string(),
+  mintAddress: z.string(),
+  logoUrl: z.string().nullable(),
+  amount: z.string(),
+  valueUsd: z.number(),
+});
+
 export const walletPreviewCardSchema = z.object({
   type: z.literal('wallet_preview'),
   address: z.string(),
   domainName: z.string().nullable(),
   totalValueUsd: z.number(),
   solBalance: z.number(),
-  holdings: z.array(
-    z.object({
-      symbol: z.string(),
-      mintAddress: z.string(),
-      logoUrl: z.string().nullable(),
-      amount: z.string(),
-      valueUsd: z.number(),
-    }),
-  ),
+  holdings: z.array(walletHoldingSchema),
   recentActivity: z.array(
     z.object({
       activityType: z.enum(['buy', 'sell', 'transfer', 'swap', 'other']),
@@ -316,6 +316,10 @@ export const cardLoadingSchema = z.object({
     'studio_fees',
     'yield_opportunities',
     'yield_positions',
+    'tx_executed',
+    'agent_research',
+    'agent_wallet_info',
+    'agent_alert',
   ]),
   toolName: z.string(),
   label: z.string(),
@@ -602,6 +606,64 @@ export const yieldPositionsCardSchema = z.object({
   positions: z.array(yieldPositionCardItemSchema).max(25),
 });
 
+export const txExecutedCardSchema = z.object({
+  type: z.literal('tx_executed'),
+  actionKind: z.enum(['swap', 'transfer', 'withdraw', 'stake', 'order']),
+  title: z.string(),
+  txSignature: z.string(),
+  status: z.enum(['confirmed', 'submitted', 'failed']),
+  inputSymbol: z.string().nullable(),
+  inputAmount: z.string().nullable(),
+  outputSymbol: z.string().nullable(),
+  outputAmount: z.string().nullable(),
+  valueUsd: z.number().nullable(),
+  slippageBps: z.number().int().nullable(),
+  protocol: z.string().nullable(),
+  solscanUrl: z.string().nullable(),
+  executedAt: z.string(),
+});
+
+export const agentResearchSourceSchema = z.object({
+  label: z.string(),
+  url: z.string().nullable(),
+});
+
+export const agentResearchCardSchema = z.object({
+  type: z.literal('agent_research'),
+  title: z.string(),
+  topic: z.string(),
+  sentiment: z.enum(['bullish', 'bearish', 'neutral', 'caution']),
+  confidence: z.enum(['high', 'medium', 'low']),
+  summary: z.string(),
+  keyFindings: z.array(z.string()).max(6),
+  risks: z.array(z.string()).max(5),
+  referencedMints: z.array(z.string()).max(6),
+  sources: z.array(agentResearchSourceSchema).max(5),
+});
+
+export const agentWalletInfoCardSchema = z.object({
+  type: z.literal('agent_wallet_info'),
+  agentName: z.string(),
+  walletAddress: z.string(),
+  status: z.enum(['deploying', 'active', 'stopped', 'failed']),
+  totalValueUsd: z.number().nonnegative(),
+  solBalance: z.number().nonnegative(),
+  holdings: z.array(walletHoldingSchema).max(12),
+  watchedWallets: z.array(z.string()).max(10),
+  watchedTwitter: z.array(z.string()).max(10),
+  lastActiveAt: z.string().nullable(),
+});
+
+export const agentAlertCardSchema = z.object({
+  type: z.literal('agent_alert'),
+  severity: z.enum(['info', 'opportunity', 'warning', 'critical']),
+  title: z.string(),
+  summary: z.string(),
+  triggerSource: z.enum(['wallet_activity', 'twitter_post', 'market_move', 'user_prompt', 'boot']),
+  recommendedAction: z.string().nullable(),
+  txSignature: z.string().nullable(),
+});
+
 export const otakuCardSchema = z.discriminatedUnion('type', [
   conversationCardSchema,
   tokenOverviewCardSchema,
@@ -630,6 +692,10 @@ export const otakuCardSchema = z.discriminatedUnion('type', [
   studioFeesCardSchema,
   yieldOpportunitiesCardSchema,
   yieldPositionsCardSchema,
+  txExecutedCardSchema,
+  agentResearchCardSchema,
+  agentWalletInfoCardSchema,
+  agentAlertCardSchema,
 ]);
 
 export const otakuAgentResponseSchema = z.object({

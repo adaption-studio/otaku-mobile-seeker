@@ -1,3 +1,4 @@
+import type { OtakuCard } from '@/features/chat/domain/structuredOutputSchema';
 import { apiClient } from '@/services/api/apiClient';
 import { Endpoints } from '@/services/api/endpoints';
 import { ignoreResponse, parseJsonBody } from '@/services/api/json';
@@ -31,6 +32,7 @@ export interface AgentAction {
   message: string | null;
   timestamp: string;
   txSignature?: string;
+  card?: OtakuCard | null;
 }
 
 export interface WithdrawAgentInput {
@@ -80,7 +82,14 @@ interface ConfigEnvelope {
 
 interface ActionsEnvelope {
   success?: boolean;
-  actions?: Array<{ id?: string; type?: string; message?: string; timestamp?: string }>;
+  actions?: Array<{
+    id?: string;
+    type?: string;
+    message?: string;
+    timestamp?: string;
+    txSignature?: string;
+    card?: OtakuCard | null;
+  }>;
 }
 
 interface CreateAgentEnvelope {
@@ -174,6 +183,8 @@ export async function getAgentActions(agentId: string, limit = 50): Promise<Agen
     type: action.type ?? 'thought',
     message: action.message ?? null,
     timestamp: action.timestamp ?? new Date().toISOString(),
+    txSignature: action.txSignature,
+    card: action.card ?? null,
   }));
 }
 
