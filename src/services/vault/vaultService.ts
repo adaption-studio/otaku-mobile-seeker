@@ -265,7 +265,7 @@ class VaultService {
 
         setTimeout(() => {
           void VaultEncryptor.encrypt(pin, snapshot, VAULT_DEFAULT_ITERATIONS)
-            .then((reencrypted) => VaultStorage.saveVaultPayload(reencrypted))
+            .then((reencrypted) => VaultStorage.setVaultPayload(reencrypted))
             .catch((migrateErr: unknown) => {
               console.warn('[VaultService] Background KDF migration skipped:', migrateErr);
             })

@@ -97,5 +97,8 @@
     "typecheck": "tsc --noEmit"
   },
   "packageManager": "bun@1.3.13",
-  "private": true
+  "private": true,
+  "patchedDependencies": {
+    "react-native-liquid-glassmorphism@1.2.1": "patches/react-native-liquid-glassmorphism@1.2.1.patch"
+  }
 }

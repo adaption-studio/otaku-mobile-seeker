@@ -56,12 +56,14 @@ export const AppLiquidGlass = memo(function AppLiquidGlass({
   return (
     <LiquidGlassView
       variant="clear"
-      intensity={38}
+      accessibilityMode="forceGlass"
+      intensity={22}
       rim
       specular
+      dim={0}
       interactive={interactive}
       borderRadius={borderRadius}
-      tintColor={active ? 'rgba(24, 24, 30, 0.44)' : 'rgba(16, 16, 20, 0.36)'}
+      tintColor={active ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.02)'}
       style={[styles.container, style]}
     >
       {children}

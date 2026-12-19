@@ -31,7 +31,7 @@ export default function TabsLayout() {
   const avatarSource = useMemo(() => ({ uri: avatarUri }), [avatarUri]);
 
   return (
-    <Tabs style={styles.tabs} options={{ initialRouteName: 'portfolio' }}>
+    <Tabs style={styles.tabs}>
       <TabSlot />
 
       <TabList asChild>

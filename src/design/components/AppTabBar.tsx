@@ -191,7 +191,8 @@ export const AppTabButton = memo(function AppTabButton({
             source={source}
             style={styles.icon}
             contentFit="contain"
-            tintColor={isFocused ? palette.white : 'rgba(255, 255, 255, 0.78)'}
+            cachePolicy="memory"
+            tintColor={isFocused ? palette.white : 'rgba(255, 255, 255, 0.85)'}
           />
           {isFocused ? (
             <Animated.View style={[styles.labelWrapper, animatedLabelStyle]}>
@@ -276,11 +277,15 @@ const styles = StyleSheet.create({
     width: AVATAR_ACTIVE_SIZE,
     height: AVATAR_ACTIVE_SIZE,
     borderRadius: Radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
   avatarInactive: {
     width: ITEM_CIRCLE,
     height: ITEM_HEIGHT,
     borderRadius: Radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
   labelWrapper: {
     flexShrink: 1,

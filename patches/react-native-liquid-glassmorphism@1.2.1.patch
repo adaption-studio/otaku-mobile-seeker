@@ -1,0 +1,59 @@
+diff --git a/android/src/main/java/com/liquidglassmorphism/LiquidGlassmorphismView.kt b/android/src/main/java/com/liquidglassmorphism/LiquidGlassmorphismView.kt
+index d9b48da592009ab9937c1018fd55595c980c4e7d..8286a5de3f6812fd475a53ca39f00eae29f201f7 100644
+--- a/android/src/main/java/com/liquidglassmorphism/LiquidGlassmorphismView.kt
++++ b/android/src/main/java/com/liquidglassmorphism/LiquidGlassmorphismView.kt
+@@ -1350,8 +1350,8 @@ open class LiquidGlassmorphismView(context: Context) : ReactViewGroup(context),
+     tintPaint.color = GlassParams.resolveTintArgb(tintColor, variantClear)
+     val specA = (GlassParams.specularAlpha(variantClear) * 255).toInt()
+     specularPaint.color = Color.argb(specA, 255, 255, 255)
+-    rimPaint.color = Color.argb(if (variantClear) 56 else 82, 255, 255, 255)
+-    rimPaint.strokeWidth = max(1f, density)
++    rimPaint.color = Color.argb(if (variantClear) 32 else 52, 255, 255, 255)
++    rimPaint.strokeWidth = max(1f, density * 0.5f)
+   }
+ 
+   // ---- Gyroscope ----
+@@ -1731,11 +1731,10 @@ open class LiquidGlassmorphismView(context: Context) : ReactViewGroup(context),
+         float diag = (uvn.x + uvn.y) * 0.5;
+         float sheen = exp(-pow((diag - 0.35 - iTilt.x * 0.15) * 3.0, 2.0)) * iSheen;
+ 
+-        // Clean, EVEN bright rim outline (iOS-style): a thin bright band traced
+-        // at the very edge, independent of lighting so it never clumps into
+-        // blobs the way a Fresnel/specular term does. This is the crisp 1px
+-        // glass edge iOS draws around every element.
+-        float rimLine = 1.0 - smoothstep(0.0, 3.0, -d);
++        // Razor-thin optical glass bevel (~1.6px) weighted directionally so dark
++        // backdrops get an iOS 26 dual-lobe specular catchlight rather than a
++        // thick 360-degree white sticker outline.
++        float rimLine = 1.0 - smoothstep(0.0, 1.6, -d);
+ 
+         // Gentle Fresnel + a small moving specular hotspot — kept subtle so the
+         // rim reads as a clean outline, not a glossy bubble.
+@@ -1744,9 +1743,12 @@ open class LiquidGlassmorphismView(context: Context) : ReactViewGroup(context),
+         float3 L = normalize(float3(Lxy, 0.8));
+         float spec = pow(clamp(dot(N, L), 0.0, 1.0), 10.0 * iSpecSharp);
+ 
+-        // Soft inner shadow on the edge opposite the light → real depth.
++        // Proportional inner bevel shading on the edge opposite the light (never
++        // subtracts dark backdrops to pure black) + dual-lobe directional rim.
+         float2 lightDir = normalize(rotate2(float2(-0.6, -0.8), iLightAngle) + iTilt);
+         float facing = clamp(dot(n2, lightDir), 0.0, 1.0);
++        float backFacing = clamp(dot(-n2, lightDir), 0.0, 1.0);
++        float rimDir = 0.04 + 0.24 * (facing * facing) + 0.10 * (backFacing * backFacing * backFacing);
+         float edgeShade = rim * rim * (1.0 - facing) * 0.12;
+ 
+         // Tint the highlights toward the glass colour so a coloured tint isn't
+@@ -1754,11 +1756,8 @@ open class LiquidGlassmorphismView(context: Context) : ReactViewGroup(context),
+         // saturated, and real coloured glass has coloured highlights. Untinted
+         // glass keeps white highlights (its default tint IS white).
+         half3 hi = mix(half3(1.0), iTint.rgb, iTint.a * 0.6);
+-        // rimLine carries the whole glass edge now that the Canvas stroke no
+-        // longer doubles it, so it is weighted to match what that stroke used
+-        // to contribute on top.
+-        col = col + hi * (sheen + rimLine * 0.80 * iRim + (fres * 0.18 + spec * 0.6) * iSpecular)
+-                  - half3(edgeShade);
++        col = col * half(1.0 - edgeShade)
++                  + hi * half(sheen + rimLine * rimDir * iRim + (fres * 0.22 + spec * 0.6) * iSpecular);
+ 
+         // Interactive touch: a soft radial bloom under the finger — iOS glass
+         // brightens and "flexes" where you press. Animated in/out by iTouchAmt.
