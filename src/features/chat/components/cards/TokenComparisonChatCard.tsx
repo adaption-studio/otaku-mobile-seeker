@@ -88,17 +88,55 @@ export const TokenComparisonChatCard = memo(function TokenComparisonChatCard({
 
       <View style={styles.ctaRow}>
         <PrimaryCardButton
-          label={`Trade $${card.tokenA.ticker}`}
+          label={`Trade $${card.tokenA.ticker.replace(/^\$/u, '')}`}
           tone="neutral"
           onPress={() => {
-            router.push({ pathname: '/(app)/swap', params: { inputToken: card.tokenA.ticker } });
+            const isSol =
+              card.tokenA.mintAddress === 'So11111111111111111111111111111111111111112' ||
+              card.tokenA.ticker.replace(/^\$/u, '').toUpperCase() === 'SOL';
+
+            router.push({
+              pathname: '/(app)/swap',
+              params: isSol
+                ? { inputToken: 'SOL', outputToken: 'USDC' }
+                : {
+                    inputToken: 'SOL',
+                    outputMint: card.tokenA.mintAddress,
+                    outputSymbol: card.tokenA.ticker,
+                    outputName: card.tokenA.name,
+                    outputIconUrl: card.tokenA.logoUrl ?? '',
+                    outputPriceUsd:
+                      card.tokenA.priceUsd !== null && card.tokenA.priceUsd > 0
+                        ? String(card.tokenA.priceUsd)
+                        : '',
+                  },
+            } as never);
           }}
         />
         <PrimaryCardButton
-          label={`Trade $${card.tokenB.ticker}`}
+          label={`Trade $${card.tokenB.ticker.replace(/^\$/u, '')}`}
           tone="red"
           onPress={() => {
-            router.push({ pathname: '/(app)/swap', params: { inputToken: card.tokenB.ticker } });
+            const isSol =
+              card.tokenB.mintAddress === 'So11111111111111111111111111111111111111112' ||
+              card.tokenB.ticker.replace(/^\$/u, '').toUpperCase() === 'SOL';
+
+            router.push({
+              pathname: '/(app)/swap',
+              params: isSol
+                ? { inputToken: 'SOL', outputToken: 'USDC' }
+                : {
+                    inputToken: 'SOL',
+                    outputMint: card.tokenB.mintAddress,
+                    outputSymbol: card.tokenB.ticker,
+                    outputName: card.tokenB.name,
+                    outputIconUrl: card.tokenB.logoUrl ?? '',
+                    outputPriceUsd:
+                      card.tokenB.priceUsd !== null && card.tokenB.priceUsd > 0
+                        ? String(card.tokenB.priceUsd)
+                        : '',
+                  },
+            } as never);
           }}
         />
       </View>

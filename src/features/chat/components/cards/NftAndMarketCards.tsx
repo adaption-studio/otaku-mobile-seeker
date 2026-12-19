@@ -190,7 +190,18 @@ export const SwapPreviewChatCard = memo(function SwapPreviewChatCard({
         tone="green"
         icon="swap-horizontal"
         onPress={() => {
-          router.push({ pathname: '/(app)/swap', params: { inputToken: card.inputSymbol } });
+          router.push({
+            pathname: '/(app)/swap',
+            params: {
+              inputMint: card.inputMint,
+              inputSymbol: card.inputSymbol,
+              inputIconUrl: card.inputLogoUrl ?? '',
+              initialAmount: card.inputAmount,
+              outputMint: card.outputMint,
+              outputSymbol: card.outputSymbol,
+              outputIconUrl: card.outputLogoUrl ?? '',
+            },
+          } as never);
         }}
       />
     </ChatCardSurface>

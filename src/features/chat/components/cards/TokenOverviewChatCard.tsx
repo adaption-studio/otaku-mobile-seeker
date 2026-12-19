@@ -303,10 +303,24 @@ export const TokenOverviewChatCard = memo(function TokenOverviewChatCard({
         <Pressable
           accessibilityLabel={`Get ${card.ticker}`}
           onPress={() => {
+            const isSol =
+              card.mintAddress === 'So11111111111111111111111111111111111111112' ||
+              card.ticker.replace(/^\$/u, '').toUpperCase() === 'SOL';
+
             router.push({
               pathname: '/(app)/swap',
-              params: { inputToken: card.ticker },
-            });
+              params: isSol
+                ? { inputToken: 'SOL', outputToken: 'USDC' }
+                : {
+                    inputToken: 'SOL',
+                    outputMint: card.mintAddress,
+                    outputSymbol: card.ticker,
+                    outputName: card.name,
+                    outputIconUrl: card.logoUrl ?? '',
+                    outputPriceUsd:
+                      card.priceUsd !== null && card.priceUsd > 0 ? String(card.priceUsd) : '',
+                  },
+            } as never);
           }}
           style={({ pressed }) => [styles.actionBtnPrimary, pressed && styles.pressed]}
         >

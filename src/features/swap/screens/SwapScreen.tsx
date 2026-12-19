@@ -14,25 +14,28 @@ import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
 import { useTranslation } from '@/shared/hooks/useTranslation';
-import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
 import { SwapHeader } from '../components/SwapHeader';
 import { SwapSwitchButton } from '../components/SwapSwitchButton';
 import { TokenAmountCard } from '../components/TokenAmountCard';
 import { TokenPickerModal } from '../components/TokenPickerModal';
+import type { SwapInitialParams } from '../domain/swapTypes';
 import { useSwapScreen } from '../hooks/useSwapScreen';
 
 interface SwapScreenProps {
   initialTokenTicker?: string;
+  initialParams?: SwapInitialParams;
 }
 
 export const SwapScreen = memo(function SwapScreen({
   initialTokenTicker,
+  initialParams,
 }: SwapScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
 
   const {
+    availableTokens,
     inputToken,
     outputToken,
     inputAmount,
@@ -49,9 +52,7 @@ export const SwapScreen = memo(function SwapScreen({
     openPicker,
     closePicker,
     selectToken,
-  } = useSwapScreen(initialTokenTicker);
-
-  const { tokens } = useWalletTokens();
+  } = useSwapScreen(initialParams ?? initialTokenTicker);
 
   const handleClose = useCallback(() => {
     if (router.canGoBack()) {
@@ -135,7 +136,7 @@ export const SwapScreen = memo(function SwapScreen({
         visible={pickerTarget !== null}
         onClose={closePicker}
         onSelectToken={selectToken}
-        tokens={tokens}
+        tokens={availableTokens}
         mode={pickerTarget === 'input' ? 'input' : 'output'}
       />
     </AppScreen>

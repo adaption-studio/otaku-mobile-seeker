@@ -483,7 +483,16 @@ export const LimitOrderChatCard = memo(function LimitOrderChatCard({
           tone="neutral"
           icon="swap-horizontal"
           onPress={() => {
-            router.push({ pathname: '/(app)/swap', params: { inputToken: card.inputSymbol } });
+            router.push({
+              pathname: '/(app)/swap',
+              params: {
+                inputMint: card.inputMint,
+                inputSymbol: card.inputSymbol,
+                initialAmount: card.inputAmount,
+                outputMint: card.outputMint,
+                outputSymbol: card.outputSymbol,
+              },
+            } as never);
           }}
         />
       )}

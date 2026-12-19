@@ -13,6 +13,22 @@ export interface SwapToken {
   decimals?: number;
 }
 
+export interface SwapInitialParams {
+  readonly inputToken?: string;
+  readonly inputMint?: string;
+  readonly inputSymbol?: string;
+  readonly inputName?: string;
+  readonly inputIconUrl?: string;
+  readonly inputPriceUsd?: string;
+  readonly initialAmount?: string;
+  readonly outputToken?: string;
+  readonly outputMint?: string;
+  readonly outputSymbol?: string;
+  readonly outputName?: string;
+  readonly outputIconUrl?: string;
+  readonly outputPriceUsd?: string;
+}
+
 export interface SwapQuote {
   inputAmount: number;
   outputAmount: number;

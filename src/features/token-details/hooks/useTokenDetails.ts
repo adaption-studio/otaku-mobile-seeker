@@ -148,12 +148,28 @@ export function useTokenDetails(tokenId: string) {
   }, [router]);
 
   const handleTrade = useCallback(() => {
+    const isNativeSol =
+      token.id === 'So11111111111111111111111111111111111111112' ||
+      token.ticker.replace(/^\$/u, '').toUpperCase() === 'SOL';
+
     // SAFETY: Expo Router typegen will register swap route params
     router.push({
       pathname: '/(app)/swap',
-      params: { inputToken: token.ticker, outputMint: token.id },
+      params: isNativeSol
+        ? { inputToken: 'SOL', outputToken: 'USDC' }
+        : {
+            inputToken: 'SOL',
+            outputMint: token.id,
+            outputSymbol: token.ticker,
+            outputName: token.name,
+            outputIconUrl: token.iconUrl ?? '',
+            outputPriceUsd:
+              Number.isFinite(token.priceUsd) && token.priceUsd > 0
+                ? String(token.priceUsd)
+                : '',
+          },
     } as never);
-  }, [router, token.id, token.ticker]);
+  }, [router, token.iconUrl, token.id, token.name, token.priceUsd, token.ticker]);
 
   const handleAskAi = useCallback(() => {
     // SAFETY: Expo Router typegen will register chat route params

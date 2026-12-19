@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { tokenRepository } from '@/features/token-details/data/tokenRepository';
 import { authenticate } from '@/services/auth/deviceAuth';
+import { rpcClient } from '@/services/solana/rpcClient';
 import { signSerializedTransaction } from '@/services/solana/transaction';
 import {
   buildSwapTransaction,
@@ -11,7 +13,12 @@ import {
 import { getPrimaryPublicKey } from '@/services/wallet/signingService';
 import { walletAccountService } from '@/services/wallet/walletAccountService';
 import { useNotification } from '@/shared/providers/NotificationProvider';
-import { USDC_MINT } from '@/shared/tokens/tokenMetadata';
+import {
+  GENERIC_TOKEN_ICON,
+  metadataByMint,
+  NATIVE_SOL_MINT,
+  USDC_MINT,
+} from '@/shared/tokens/tokenMetadata';
 import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
 import { MOCK_SWAP_TOKENS } from '../data/mockSwapTokens';
 import {
@@ -22,16 +29,22 @@ import {
   humanAmountToBaseUnits,
   sanitizeDecimalInput,
 } from '../domain/swapHelpers';
-import type { SwapToken } from '../domain/swapTypes';
+import {
+  isValidSolanaMint,
+  mintOf,
+  resolveInitialSwapPair,
+} from '../domain/swapPairResolution';
+import type { SwapInitialParams, SwapToken } from '../domain/swapTypes';
 
 const SLIPPAGE_BPS = 50;
 
 /** Debounce for the live Jupiter quote request. */
 const QUOTE_DEBOUNCE_MS = 350;
 
-function mintOf(token: SwapToken): string {
-  return token.mint ?? token.id;
-}
+const mintDecimalsCache = new Map<string, number>([
+  [NATIVE_SOL_MINT, 9],
+  [USDC_MINT, 6],
+]);
 
 /** Reads Jupiter's optional `outUsdValue` (string or number) as a finite USD number. */
 function quoteUsd(quote: SwapQuoteResponse): number | null {
@@ -40,57 +53,97 @@ function quoteUsd(quote: SwapQuoteResponse): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-function findMatchingToken(tokens: SwapToken[], current: SwapToken): SwapToken | undefined {
+function mergeWithWalletToken(tokens: readonly SwapToken[], current: SwapToken): SwapToken {
   const targetMint = mintOf(current);
+  const matched = tokens.find((token) => mintOf(token) === targetMint || token.id === current.id);
 
-  return tokens.find((token) => mintOf(token) === targetMint || token.id === current.id);
+  if (matched === undefined) {
+    return current;
+  }
+
+  const preserveDisplay = matched.name.startsWith('Token ') && !current.name.startsWith('Token ');
+
+  return {
+    ...matched,
+    name: preserveDisplay ? current.name : matched.name,
+    ticker: preserveDisplay ? current.ticker : matched.ticker,
+    icon: matched.icon === GENERIC_TOKEN_ICON ? current.icon : matched.icon,
+    priceUsd: matched.priceUsd > 0 ? matched.priceUsd : current.priceUsd,
+    decimals: matched.decimals ?? current.decimals,
+  };
 }
 
-export function useSwapScreen(initialTokenTicker?: string) {
+export function useSwapScreen(initialInput?: SwapInitialParams | string) {
   const { showSuccess, showError } = useNotification();
   const { tokens } = useWalletTokens();
 
-  const defaultInput = useMemo(() => {
-    if (initialTokenTicker) {
-      const found = tokens.find(
-        (token) =>
-          token.ticker.toLowerCase() === initialTokenTicker.toLowerCase() ||
-          token.id.toLowerCase() === initialTokenTicker.toLowerCase() ||
-          mintOf(token).toLowerCase() === initialTokenTicker.toLowerCase(),
-      );
-
-      if (found) {
-        return found;
-      }
+  const normalizedParams: SwapInitialParams = useMemo(() => {
+    if (typeof initialInput === 'string') {
+      return { inputToken: initialInput };
     }
 
-    return tokens[0] ?? MOCK_SWAP_TOKENS[1] ?? MOCK_SWAP_TOKENS[0]!;
-  }, [initialTokenTicker, tokens]);
+    return initialInput ?? {};
+  }, [initialInput]);
 
-  const defaultOutput = useMemo(() => {
-    const usdcToken = tokens.find(
-      (token) => token.mint === USDC_MINT && token.id !== defaultInput.id,
-    );
+  const solFallback = useMemo(
+    () =>
+      tokens.find((token) => mintOf(token) === NATIVE_SOL_MINT || token.id === 'sol') ??
+      MOCK_SWAP_TOKENS[1] ??
+      MOCK_SWAP_TOKENS[0]!,
+    [tokens],
+  );
 
-    if (usdcToken !== undefined) {
-      return usdcToken;
-    }
-
-    return (
-      tokens.find((token) => token.id !== defaultInput.id) ??
+  const usdcFallback = useMemo(
+    () =>
+      tokens.find((token) => token.mint === USDC_MINT || token.id === 'usdc') ??
       MOCK_SWAP_TOKENS[2] ??
-      MOCK_SWAP_TOKENS[1]!
-    );
-  }, [defaultInput.id, tokens]);
+      MOCK_SWAP_TOKENS[1]!,
+    [tokens],
+  );
+
+  const { defaultInput, defaultOutput } = useMemo(
+    () =>
+      resolveInitialSwapPair(normalizedParams, {
+        tokens,
+        solFallback,
+        usdcFallback,
+        genericIcon: GENERIC_TOKEN_ICON,
+        getKnownToken: (mint) => {
+          const meta = metadataByMint(mint);
+
+          return meta === null
+            ? null
+            : {
+                id: meta.id,
+                name: meta.name,
+                ticker: meta.ticker,
+                icon: meta.icon,
+                priceUsd: meta.priceUsd,
+                balance: 0,
+                mint: meta.mint ?? mint,
+                decimals: meta.decimals,
+              };
+        },
+        getCachedDetails: (mint) => tokenRepository.getCachedTokenDetails(mint, '24H'),
+        getCachedDecimals: (mint) => mintDecimalsCache.get(mint),
+      }),
+    [normalizedParams, solFallback, tokens, usdcFallback],
+  );
 
   const [inputToken, setInputToken] = useState<SwapToken>(defaultInput);
   const [outputToken, setOutputToken] = useState<SwapToken>(defaultOutput);
-  const [inputAmount, setInputAmountState] = useState<string>('');
+  const [inputAmount, setInputAmountState] = useState<string>(() =>
+    normalizedParams.initialAmount
+      ? sanitizeDecimalInput(normalizedParams.initialAmount, defaultInput.decimals ?? 9)
+      : '',
+  );
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
   const [isQuoting, setIsQuoting] = useState<boolean>(false);
   const [quote, setQuote] = useState<SwapQuoteResponse | null>(null);
   const [pickerTarget, setPickerTarget] = useState<'input' | 'output' | null>(null);
-  const initializedRef = useRef(false);
+  const initializedKeyRef = useRef<string | null>(null);
+
+  const routeSelectionKey = `${normalizedParams.inputMint ?? normalizedParams.inputToken ?? ''}|${normalizedParams.outputMint ?? normalizedParams.outputToken ?? normalizedParams.outputSymbol ?? ''}`;
 
   const setInputAmount = useCallback(
     (nextAmount: string) => {
@@ -99,23 +152,101 @@ export function useSwapScreen(initialTokenTicker?: string) {
     [inputToken.decimals],
   );
 
-  // Apply initial default tokens once, and continuously sync live prices & balances afterward.
+  // Apply initial/navigated route tokens once per route target, and continuously sync live prices & balances afterward.
   useEffect(() => {
     if (tokens.length === 0) {
       return;
     }
 
-    if (!initializedRef.current) {
-      initializedRef.current = true;
+    if (initializedKeyRef.current !== routeSelectionKey) {
+      initializedKeyRef.current = routeSelectionKey;
       setInputToken(defaultInput);
       setOutputToken(defaultOutput);
+
+      if (normalizedParams.initialAmount) {
+        setInputAmountState(
+          sanitizeDecimalInput(normalizedParams.initialAmount, defaultInput.decimals ?? 9),
+        );
+      }
 
       return;
     }
 
-    setInputToken((prev) => findMatchingToken(tokens, prev) ?? prev);
-    setOutputToken((prev) => findMatchingToken(tokens, prev) ?? prev);
-  }, [tokens, defaultInput, defaultOutput]);
+    setInputToken((prev) => mergeWithWalletToken(tokens, prev));
+    setOutputToken((prev) => mergeWithWalletToken(tokens, prev));
+  }, [tokens, defaultInput, defaultOutput, normalizedParams.initialAmount, routeSelectionKey]);
+
+  // Resolve exact on-chain SPL decimals for any external/Discover token not in wallet metadata.
+  useEffect(() => {
+    let cancelled = false;
+
+    const resolveMissingDecimals = async (
+      target: SwapToken,
+      apply: (decimals: number) => void,
+    ) => {
+      if (target.decimals !== undefined) {
+        return;
+      }
+
+      const mint = mintOf(target);
+
+      if (!isValidSolanaMint(mint)) {
+        return;
+      }
+
+      const cached = mintDecimalsCache.get(mint);
+
+      if (cached !== undefined) {
+        apply(cached);
+
+        return;
+      }
+
+      try {
+        const fetched = await rpcClient.getTokenDecimals(mint);
+
+        if (fetched !== null) {
+          mintDecimalsCache.set(mint, fetched);
+
+          if (!cancelled) {
+            apply(fetched);
+          }
+        }
+      } catch (cause) {
+        console.warn(`[useSwapScreen] Failed to fetch decimals for ${mint}:`, cause);
+      }
+    };
+
+    void resolveMissingDecimals(inputToken, (decimals) => {
+      setInputToken((prev) => (mintOf(prev) === mintOf(inputToken) ? { ...prev, decimals } : prev));
+    });
+
+    void resolveMissingDecimals(outputToken, (decimals) => {
+      setOutputToken((prev) =>
+        mintOf(prev) === mintOf(outputToken) ? { ...prev, decimals } : prev,
+      );
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [inputToken, outputToken]);
+
+  const availableTokens = useMemo(() => {
+    const merged = [...tokens];
+    const seen = new Set(tokens.map((t) => mintOf(t)));
+
+    for (const candidate of [outputToken, inputToken]) {
+      const candidateMint = mintOf(candidate);
+
+      if (!seen.has(candidateMint)) {
+        seen.add(candidateMint);
+        merged.push(candidate);
+      }
+    }
+
+    return merged;
+  }, [inputToken, outputToken, tokens]);
 
   const parsedInput = useMemo(() => {
     const val = parseFloat(inputAmount);
@@ -125,12 +256,13 @@ export function useSwapScreen(initialTokenTicker?: string) {
 
   const inputMint = mintOf(inputToken);
   const outputMint = mintOf(outputToken);
-  const inputDecimals = inputToken.decimals ?? 9;
-  const outputDecimals = outputToken.decimals ?? 6;
 
   const amountBaseUnits = useMemo(
-    () => humanAmountToBaseUnits(inputAmount, inputDecimals),
-    [inputAmount, inputDecimals],
+    () =>
+      inputToken.decimals === undefined
+        ? null
+        : humanAmountToBaseUnits(inputAmount, inputToken.decimals),
+    [inputAmount, inputToken.decimals],
   );
 
   // Live Jupiter quote: intentionally independent of wallet balance so empty wallets still see live quotes.
@@ -193,12 +325,12 @@ export function useSwapScreen(initialTokenTicker?: string) {
   }, [amountBaseUnits, inputMint, outputMint, quote]);
 
   const quotedOutputTokens = useMemo(() => {
-    if (activeQuote === null) {
+    if (activeQuote === null || outputToken.decimals === undefined) {
       return null;
     }
 
-    return baseUnitsToHumanAmount(activeQuote.quoteResponse.outAmount, outputDecimals);
-  }, [activeQuote, outputDecimals]);
+    return baseUnitsToHumanAmount(activeQuote.quoteResponse.outAmount, outputToken.decimals);
+  }, [activeQuote, outputToken.decimals]);
 
   // Fallback estimate only until the live Jupiter quote lands.
   const estimatedOutput = useMemo(() => {
@@ -334,7 +466,7 @@ export function useSwapScreen(initialTokenTicker?: string) {
 
       const receivedHuman = baseUnitsToHumanAmount(
         freshQuote.quoteResponse.outAmount,
-        outputDecimals,
+        outputToken.decimals ?? 6,
       );
 
       showSuccess(
@@ -356,7 +488,7 @@ export function useSwapScreen(initialTokenTicker?: string) {
     inputMint,
     inputToken.balance,
     inputToken.ticker,
-    outputDecimals,
+    outputToken.decimals,
     outputMint,
     outputToken.ticker,
     parsedInput,
@@ -365,6 +497,7 @@ export function useSwapScreen(initialTokenTicker?: string) {
   ]);
 
   return {
+    availableTokens,
     inputToken,
     outputToken,
     inputAmount,
