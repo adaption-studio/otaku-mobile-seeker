@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
 import { formatPrice } from '@/features/token-details/domain/tokenFormatters';
-import { useNotification } from '@/shared/providers/NotificationProvider';
 import type { PerpTradeFill } from '../domain/perpTypes';
 
 type PerpTransactionsListProps = {
@@ -51,22 +50,13 @@ export const PerpTransactionsList = memo(function PerpTransactionsList({
   trades,
   isLive = false,
 }: PerpTransactionsListProps) {
-  const { showSuccess } = useNotification();
+  const handleCopySignature = useCallback((signature: string | undefined) => {
+    if (signature === undefined || signature.length === 0) {
+      return;
+    }
 
-  const handleCopySignature = useCallback(
-    (signature: string | undefined) => {
-      if (signature === undefined || signature.length === 0) {
-        return;
-      }
-
-      void Clipboard.setStringAsync(signature)
-        .then(() => {
-          showSuccess('Signature copied', `${signature.slice(0, 8)}…${signature.slice(-6)}`);
-        })
-        .catch(() => {});
-    },
-    [showSuccess],
-  );
+    void Clipboard.setStringAsync(signature).catch(() => {});
+  }, []);
 
   return (
     <View style={styles.container}>
