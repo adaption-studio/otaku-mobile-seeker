@@ -1,4 +1,4 @@
-import type { ImageSourcePropType } from 'react-native';
+import type { ImageProps } from 'expo-image';
 
 /**
  * Known token metadata (Solana mainnet). Used to enrich real RPC balances with
@@ -9,7 +9,7 @@ export interface TokenMetadata {
   id: string;
   name: string;
   ticker: string;
-  icon: ImageSourcePropType;
+  icon: ImageProps['source'];
   priceUsd: number;
   /** SPL mint address; null for native SOL. */
   mint: string | null;

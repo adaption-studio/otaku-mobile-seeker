@@ -488,7 +488,7 @@ export const LimitOrderChatCard = memo(function LimitOrderChatCard({
               params: {
                 inputMint: card.inputMint,
                 inputSymbol: card.inputSymbol,
-                initialAmount: card.inputAmount,
+                initialAmount: card.amount,
                 outputMint: card.outputMint,
                 outputSymbol: card.outputSymbol,
               },
