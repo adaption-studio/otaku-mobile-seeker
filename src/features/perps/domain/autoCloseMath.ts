@@ -16,9 +16,15 @@ const MIN_SPAN_RATIO = 0.08;
 
 const DOMAIN_PADDING_RATIO = 0.22;
 
-const MAX_SL_PCT = 95;
+/** Downward targets (Long SL / Short TP) must stay strictly above $0 (up to -99.9%). */
+const MAX_DOWNWARD_PCT = 99.9;
 
-const MAX_TP_PCT = 500;
+/** Upward targets (Long TP / Short SL) have no artificial 95% ceiling (up to +100,000% / 1001x). */
+const MAX_UPWARD_PCT = 100_000;
+
+export function targetMovesUp(side: PerpSide, kind: AutoCloseTargetKind): boolean {
+  return (side === 'long' && kind === 'tp') || (side === 'short' && kind === 'sl');
+}
 
 export function computePriceDomain(params: {
   prices: readonly number[];
@@ -27,7 +33,8 @@ export function computePriceDomain(params: {
   tpPrice: number | null;
   slPrice: number | null;
 }): PriceDomain {
-  const safeEntry = Number.isFinite(params.entryPrice) && params.entryPrice > 0 ? params.entryPrice : 100;
+  const safeEntry =
+    Number.isFinite(params.entryPrice) && params.entryPrice > 0 ? params.entryPrice : 100;
 
   let rawMin = safeEntry * (1 - MIN_SPAN_RATIO * 0.5);
   let rawMax = safeEntry * (1 + MIN_SPAN_RATIO * 0.5);
@@ -66,7 +73,7 @@ export function computePriceDomain(params: {
 
   const baseSpan = Math.max(rawMax - rawMin, safeEntry * MIN_SPAN_RATIO);
   const pad = baseSpan * DOMAIN_PADDING_RATIO;
-  const min = Math.max(safeEntry * 0.01, rawMin - pad);
+  const min = Math.max(safeEntry * 0.001, rawMin - pad);
   const max = Math.max(min + safeEntry * 0.02, rawMax + pad);
 
   return { min, max };
@@ -118,12 +125,37 @@ export function pctToTargetPrice(
     return 0;
   }
 
-  const maxCap = kind === 'sl' ? MAX_SL_PCT : MAX_TP_PCT;
+  const movesUp = targetMovesUp(side, kind);
+  const maxCap = movesUp ? MAX_UPWARD_PCT : MAX_DOWNWARD_PCT;
   const safePct = Math.min(maxCap, Math.max(0.05, Math.abs(pctMagnitude)));
-  const movesUp = (side === 'long' && kind === 'tp') || (side === 'short' && kind === 'sl');
-  const multiplier = movesUp ? 1 + safePct / 100 : Math.max(0.01, 1 - safePct / 100);
+  const multiplier = movesUp ? 1 + safePct / 100 : Math.max(0.001, 1 - safePct / 100);
 
   return entryPrice * multiplier;
+}
+
+export function clampTargetPriceForSide(
+  entryPrice: number,
+  rawPrice: number,
+  side: PerpSide,
+  kind: AutoCloseTargetKind,
+): number {
+  if (!Number.isFinite(entryPrice) || entryPrice <= 0 || !Number.isFinite(rawPrice) || rawPrice <= 0) {
+    return entryPrice;
+  }
+
+  const movesUp = targetMovesUp(side, kind);
+
+  if (movesUp) {
+    const minUp = entryPrice * 1.0005;
+    const maxUp = entryPrice * (1 + MAX_UPWARD_PCT / 100);
+
+    return Math.min(maxUp, Math.max(minUp, rawPrice));
+  }
+
+  const maxDown = entryPrice * 0.9995;
+  const minDown = entryPrice * 0.001;
+
+  return Math.max(minDown, Math.min(maxDown, rawPrice));
 }
 
 export function targetPriceToPct(
@@ -132,24 +164,78 @@ export function targetPriceToPct(
   side: PerpSide,
   kind: AutoCloseTargetKind,
 ): number {
-  if (!Number.isFinite(entryPrice) || entryPrice <= 0 || !Number.isFinite(targetPrice) || targetPrice <= 0) {
+  if (
+    !Number.isFinite(entryPrice) ||
+    entryPrice <= 0 ||
+    !Number.isFinite(targetPrice) ||
+    targetPrice <= 0
+  ) {
     return 0;
   }
 
   const rawDeltaPct = ((targetPrice - entryPrice) / entryPrice) * 100;
-
-  const directional =
-    kind === 'tp'
-      ? side === 'long'
-        ? rawDeltaPct
-        : -rawDeltaPct
-      : side === 'long'
-        ? -rawDeltaPct
-        : rawDeltaPct;
-
-  const maxCap = kind === 'sl' ? MAX_SL_PCT : MAX_TP_PCT;
+  const movesUp = targetMovesUp(side, kind);
+  const directional = movesUp ? rawDeltaPct : -rawDeltaPct;
+  const maxCap = movesUp ? MAX_UPWARD_PCT : MAX_DOWNWARD_PCT;
 
   return Math.min(maxCap, Math.max(0.05, directional));
+}
+
+/**
+ * Sanitizes draft text while allowing convenient `k` / `m` magnitude suffixes in dollar price mode
+ * (e.g. `"90k"` or `"90000"` -> `$90,000.00`).
+ */
+export function sanitizeTargetDraftText(raw: string, unit: AutoCloseInputUnit): string {
+  const stripped = raw.replace(/[$,%\s,+]/gu, '').replace(/^-+/u, '');
+  const match = /^(\d*)(?:\.(\d*))?([kKmM])?/u.exec(stripped);
+
+  if (!match) {
+    return '';
+  }
+
+  const intPart = match[1] ?? '';
+  const fracPart = match[2];
+  const suffix = unit === 'price' && match[3] ? match[3].toLowerCase() : '';
+  const maxDecimals = unit === 'percent' ? 2 : 6;
+
+  if (intPart.length === 0 && fracPart === undefined) {
+    return '';
+  }
+
+  const normalizedInt =
+    intPart.length > 1 ? intPart.replace(/^0+(?=\d)/u, '') : intPart || '0';
+
+  if (fracPart !== undefined) {
+    return `${normalizedInt}.${fracPart.slice(0, maxDecimals)}${suffix}`;
+  }
+
+  return `${normalizedInt}${suffix}`;
+}
+
+export function parseTargetDraftNumber(raw: string): number | null {
+  const trimmed = raw.trim().replace(/[$,%\s,+]/gu, '');
+
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  const match = /^(\d+(?:\.\d*)?|\.\d+)([kKmM])?$/u.exec(trimmed);
+
+  if (!match) {
+    return null;
+  }
+
+  const base = Number(match[1]);
+
+  if (!Number.isFinite(base) || base <= 0) {
+    return null;
+  }
+
+  const suffix = match[2]?.toLowerCase();
+  const multiplier = suffix === 'k' ? 1_000 : suffix === 'm' ? 1_000_000 : 1;
+  const value = base * multiplier;
+
+  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 export function computeAutoClosePnl(params: {
@@ -215,7 +301,10 @@ export function formatPriceInputRaw(price: number): string {
   return price.toFixed(6);
 }
 
-export function formatSignedPercent(pctMagnitude: number | null, kind: AutoCloseTargetKind): string {
+export function formatSignedPercent(
+  pctMagnitude: number | null,
+  kind: AutoCloseTargetKind,
+): string {
   if (pctMagnitude === null || !Number.isFinite(pctMagnitude) || pctMagnitude <= 0) {
     return 'Not set';
   }
@@ -225,7 +314,9 @@ export function formatSignedPercent(pctMagnitude: number | null, kind: AutoClose
   return `${sign}${pctMagnitude.toFixed(1)}%`;
 }
 
-export function getTimeAxisLabels(timeframe: AutoCloseTimeframe): readonly [string, string, string] {
+export function getTimeAxisLabels(
+  timeframe: AutoCloseTimeframe,
+): readonly [string, string, string] {
   switch (timeframe) {
     case 'LIVE':
       return ['-20m', '-10m', 'Now'];

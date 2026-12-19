@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'bun:test';
 
 import {
+  clampTargetPriceForSide,
   computeAutoClosePnl,
   computePriceDomain,
   formatAutoClosePrice,
   formatSignedPercent,
+  parseTargetDraftNumber,
   pctToTargetPrice,
   priceToY,
+  sanitizeTargetDraftText,
   targetPriceToPct,
   yToPrice,
 } from '../autoCloseMath';
@@ -32,6 +35,35 @@ describe('autoCloseMath', () => {
     expect(shortSl).toBeCloseTo(entry * 1.02, 4);
     expect(targetPriceToPct(entry, shortTp, 'short', 'tp')).toBeCloseTo(5.0, 2);
     expect(targetPriceToPct(entry, shortSl, 'short', 'sl')).toBeCloseTo(2.0, 2);
+  });
+
+  it('supports $90,000+ targets on BTC (~$45k-$47k entry) for both Long TP and Short SL without clamping at 95%', () => {
+    const btcEntry = 45_742;
+    const target90k = 90_000;
+
+    // Short BTC SL at $90,000 (+96.76% above $45,742 — previously blocked by 95% cap!)
+    const clampedShortSl = clampTargetPriceForSide(btcEntry, target90k, 'short', 'sl');
+    expect(clampedShortSl).toBe(90_000);
+    const shortSlPct = targetPriceToPct(btcEntry, clampedShortSl, 'short', 'sl');
+    expect(shortSlPct).toBeCloseTo(96.7557, 3);
+    expect(pctToTargetPrice(btcEntry, shortSlPct, 'short', 'sl')).toBeCloseTo(90_000, 2);
+
+    // Long BTC TP at $90,000
+    const clampedLongTp = clampTargetPriceForSide(btcEntry, target90k, 'long', 'tp');
+    expect(clampedLongTp).toBe(90_000);
+    expect(pctToTargetPrice(btcEntry, targetPriceToPct(btcEntry, 90_000, 'long', 'tp'), 'long', 'tp')).toBeCloseTo(
+      90_000,
+      2,
+    );
+  });
+
+  it('parses raw dollar inputs and k/m shorthand cleanly (e.g. 90000 and 90k)', () => {
+    expect(sanitizeTargetDraftText('90k', 'price')).toBe('90k');
+    expect(sanitizeTargetDraftText('$90,000.00', 'price')).toBe('90000.00');
+    expect(parseTargetDraftNumber('90k')).toBe(90_000);
+    expect(parseTargetDraftNumber('90.5K')).toBe(90_500);
+    expect(parseTargetDraftNumber('90000')).toBe(90_000);
+    expect(parseTargetDraftNumber('1.2m')).toBe(1_200_000);
   });
 
   it('round-trips price <-> chart Y coordinate cleanly within the padded domain', () => {

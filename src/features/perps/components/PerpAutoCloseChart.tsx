@@ -14,6 +14,7 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppText } from '@/design/components/AppText';
+import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import type { CandleData, ChartMode } from '@/features/token-details/domain/tokenTypes';
 import {
@@ -31,11 +32,11 @@ const CANDLE_STICK_ICON = require('@/assets/token-details-screen/candle-stick.sv
 
 const LINE_CHART_ICON = require('@/assets/token-details-screen/line-chart.svg');
 
-const CHART_HEIGHT = 240;
+const CHART_HEIGHT = 236;
 
-const TOP_INSET = 30;
+const TOP_INSET = 28;
 
-const BOTTOM_INSET = 30;
+const BOTTOM_INSET = 28;
 
 const PLOT_HEIGHT = CHART_HEIGHT - TOP_INSET - BOTTOM_INSET;
 
@@ -45,13 +46,17 @@ const MIN_ENTRY_GAP_PX = 10;
 
 const DRAG_TRACK_HEIGHT = 48;
 
-const THROTTLE_MS = 28;
+const THROTTLE_MS = 24;
+
+const EDGE_AUTOSCROLL_ZONE_PX = 18;
+
+const EDGE_AUTOSCROLL_INTERVAL_MS = 36;
 
 const TIMEFRAMES: readonly AutoCloseTimeframe[] = ['LIVE', '1D', '1W', '1M'];
 
-const GREEN_ACCENT = '#35E066';
+const GREEN_ACCENT = '#27C840';
 
-const RED_ACCENT = '#FF2D4B';
+const RED_ACCENT = palette.brandRedAlt;
 
 type PerpAutoCloseChartProps = {
   prices: readonly number[];
@@ -69,6 +74,8 @@ type PerpAutoCloseChartProps = {
   onChangeSlPrice: (price: number | null) => void;
   onAddDefaultTp: () => void;
   onAddDefaultSl: () => void;
+  onPressTpPricePill?: () => void;
+  onPressSlPricePill?: () => void;
 };
 
 type CandleGeometry = {
@@ -83,7 +90,7 @@ type CandleGeometry = {
   readonly color: string;
 };
 
-/** 2×3 6-dot drag handle icon matching the reference design. */
+/** 2×3 6-dot drag handle icon. */
 const SixDotGrip = memo(function SixDotGrip() {
   return (
     <View style={styles.gripGrid}>
@@ -119,10 +126,12 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
   onChangeSlPrice,
   onAddDefaultTp,
   onAddDefaultSl,
+  onPressTpPricePill,
+  onPressSlPricePill,
 }: PerpAutoCloseChartProps) {
   const { width: windowWidth } = useWindowDimensions();
   const [chartWidth, setChartWidth] = useState(() => Math.max(280, windowWidth));
-  const [isDragging, setIsDragging] = useState(false);
+  const [activeDragKind, setActiveDragKind] = useState<'tp' | 'sl' | null>(null);
 
   const computedDomain = useMemo(
     () =>
@@ -136,13 +145,18 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
     [prices, candles, entryPrice, tpPrice, slPrice],
   );
 
+  const [dragDomain, setDragDomain] = useState<PriceDomain>(computedDomain);
   const frozenDomainRef = useRef<PriceDomain>(computedDomain);
+  const lastDragYRef = useRef<number | null>(null);
 
-  if (!isDragging) {
-    frozenDomainRef.current = computedDomain;
-  }
+  useEffect(() => {
+    if (activeDragKind === null) {
+      frozenDomainRef.current = computedDomain;
+      setDragDomain(computedDomain);
+    }
+  }, [activeDragKind, computedDomain]);
 
-  const activeDomain = isDragging ? frozenDomainRef.current : computedDomain;
+  const activeDomain = activeDragKind !== null ? dragDomain : computedDomain;
 
   const isLong = side === 'long';
   const tpIsAboveEntry = isLong;
@@ -176,8 +190,6 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
   const tpY = useSharedValue(targetTpY);
   const slY = useSharedValue(targetSlY);
   const entryYShared = useSharedValue(entryY);
-  const domainMinShared = useSharedValue(activeDomain.min);
-  const domainMaxShared = useSharedValue(activeDomain.max);
   const tpDragStartY = useSharedValue(targetTpY);
   const slDragStartY = useSharedValue(targetSlY);
   const isDraggingTp = useSharedValue(false);
@@ -187,9 +199,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
 
   useEffect(() => {
     entryYShared.value = entryY;
-    domainMinShared.value = activeDomain.min;
-    domainMaxShared.value = activeDomain.max;
-  }, [entryY, activeDomain.min, activeDomain.max, entryYShared, domainMinShared, domainMaxShared]);
+  }, [entryY, entryYShared]);
 
   useEffect(() => {
     if (!isDraggingTp.value) {
@@ -203,6 +213,77 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
     }
   }, [targetSlY, slY, isDraggingSl]);
 
+  // Continuous edge auto-range expansion: holding a dragged TP/SL line near the top or bottom
+  // of the plot smoothly expands the price scale so users can drag freely up to $90k+ in one gesture.
+  useEffect(() => {
+    if (activeDragKind === null) {
+      return undefined;
+    }
+
+    const movesUp = activeDragKind === 'tp' ? tpIsAboveEntry : slIsAboveEntry;
+
+    const timer = setInterval(() => {
+      const y = lastDragYRef.current;
+
+      if (y === null) {
+        return;
+      }
+
+      const cur = frozenDomainRef.current;
+      const span = Math.max(cur.max - cur.min, entryPrice * 0.04);
+
+      if (movesUp && y <= TOP_INSET + EDGE_AUTOSCROLL_ZONE_PX) {
+        const intensity =
+          1 - Math.max(0, y - TOP_INSET) / Math.max(1, EDGE_AUTOSCROLL_ZONE_PX);
+        const step = span * (0.025 + 0.065 * intensity);
+        const nextMax = Math.min(entryPrice * 1_001, cur.max + step);
+
+        if (nextMax > cur.max) {
+          const nextDomain = { min: cur.min, max: nextMax };
+          frozenDomainRef.current = nextDomain;
+          setDragDomain(nextDomain);
+          const nextPrice = yToPrice(y, nextDomain, PLOT_HEIGHT, TOP_INSET);
+
+          if (activeDragKind === 'tp') {
+            onChangeTpPrice(nextPrice);
+          } else {
+            onChangeSlPrice(nextPrice);
+          }
+        }
+      } else if (!movesUp && y >= TOP_INSET + PLOT_HEIGHT - EDGE_AUTOSCROLL_ZONE_PX) {
+        const distFromBottom = TOP_INSET + PLOT_HEIGHT - y;
+        const intensity =
+          1 - Math.max(0, distFromBottom) / Math.max(1, EDGE_AUTOSCROLL_ZONE_PX);
+        const step = span * (0.025 + 0.055 * intensity);
+        const nextMin = Math.max(entryPrice * 0.001, cur.min - step);
+
+        if (nextMin < cur.min) {
+          const nextDomain = { min: nextMin, max: cur.max };
+          frozenDomainRef.current = nextDomain;
+          setDragDomain(nextDomain);
+          const nextPrice = yToPrice(y, nextDomain, PLOT_HEIGHT, TOP_INSET);
+
+          if (activeDragKind === 'tp') {
+            onChangeTpPrice(nextPrice);
+          } else {
+            onChangeSlPrice(nextPrice);
+          }
+        }
+      }
+    }, EDGE_AUTOSCROLL_INTERVAL_MS);
+
+    return () => {
+      clearInterval(timer);
+    };
+  }, [
+    activeDragKind,
+    entryPrice,
+    onChangeSlPrice,
+    onChangeTpPrice,
+    slIsAboveEntry,
+    tpIsAboveEntry,
+  ]);
+
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
     const nextWidth = event.nativeEvent.layout.width;
 
@@ -213,6 +294,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
 
   const commitTpFromY = useCallback(
     (yVal: number, ended: boolean) => {
+      lastDragYRef.current = ended ? null : yVal;
       const nextPrice = yToPrice(
         yVal,
         frozenDomainRef.current,
@@ -223,7 +305,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
       onChangeTpPrice(nextPrice);
 
       if (ended) {
-        setIsDragging(false);
+        setActiveDragKind(null);
       }
     },
     [onChangeTpPrice],
@@ -231,6 +313,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
 
   const commitSlFromY = useCallback(
     (yVal: number, ended: boolean) => {
+      lastDragYRef.current = ended ? null : yVal;
       const nextPrice = yToPrice(
         yVal,
         frozenDomainRef.current,
@@ -241,14 +324,20 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
       onChangeSlPrice(nextPrice);
 
       if (ended) {
-        setIsDragging(false);
+        setActiveDragKind(null);
       }
     },
     [onChangeSlPrice],
   );
 
-  const beginDrag = useCallback(() => {
-    setIsDragging(true);
+  const beginTpDrag = useCallback((startY: number) => {
+    lastDragYRef.current = startY;
+    setActiveDragKind('tp');
+  }, []);
+
+  const beginSlDrag = useCallback((startY: number) => {
+    lastDragYRef.current = startY;
+    setActiveDragKind('sl');
   }, []);
 
   const tpPanGesture = useMemo(
@@ -260,7 +349,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
           'worklet';
           isDraggingTp.value = true;
           tpDragStartY.value = tpY.value;
-          scheduleOnRN(beginDrag);
+          scheduleOnRN(beginTpDrag, tpY.value);
         })
         .onUpdate((event) => {
           'worklet';
@@ -290,7 +379,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
             scheduleOnRN(commitTpFromY, tpY.value, true);
           }
         }),
-    [beginDrag, commitTpFromY, entryYShared, isDraggingTp, lastTpEmitMs, tpDragStartY, tpIsAboveEntry, tpY],
+    [beginTpDrag, commitTpFromY, entryYShared, isDraggingTp, lastTpEmitMs, tpDragStartY, tpIsAboveEntry, tpY],
   );
 
   const slPanGesture = useMemo(
@@ -302,7 +391,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
           'worklet';
           isDraggingSl.value = true;
           slDragStartY.value = slY.value;
-          scheduleOnRN(beginDrag);
+          scheduleOnRN(beginSlDrag, slY.value);
         })
         .onUpdate((event) => {
           'worklet';
@@ -332,7 +421,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
             scheduleOnRN(commitSlFromY, slY.value, true);
           }
         }),
-    [beginDrag, commitSlFromY, entryYShared, isDraggingSl, lastSlEmitMs, slDragStartY, slIsAboveEntry, slY],
+    [beginSlDrag, commitSlFromY, entryYShared, isDraggingSl, lastSlEmitMs, slDragStartY, slIsAboveEntry, slY],
   );
 
   const tpTrackStyle = useAnimatedStyle(() => ({
@@ -434,7 +523,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
         bodyY: Math.min(openY, closeY),
         bodyW,
         bodyH: Math.max(2, Math.abs(closeY - openY)),
-        color: isUp ? 'rgba(53, 224, 102, 0.62)' : 'rgba(255, 45, 75, 0.62)',
+        color: isUp ? 'rgba(39, 200, 64, 0.68)' : 'rgba(255, 66, 69, 0.68)',
       };
     });
   }, [chartMode, candles, chartWidth, activeDomain]);
@@ -465,7 +554,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
           <Line
             p1={vec(0, entryY)}
             p2={vec(chartWidth, entryY)}
-            color="rgba(255, 255, 255, 0.28)"
+            color="rgba(255, 255, 255, 0.25)"
             strokeWidth={1.25}
           >
             <DashPathEffect intervals={[5, 5]} />
@@ -484,7 +573,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
           ) : splinePath !== null ? (
             <Path
               path={splinePath}
-              color="rgba(255, 255, 255, 0.44)"
+              color="rgba(255, 255, 255, 0.42)"
               style="stroke"
               strokeWidth={1.85}
               strokeCap="round"
@@ -507,14 +596,11 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
             : null}
 
           {/* Endpoint Dot on Entry Price */}
-          <Circle cx={tipPoint.x} cy={tipPoint.y} r={3.5} color="rgba(255, 255, 255, 0.65)" />
+          <Circle cx={tipPoint.x} cy={tipPoint.y} r={3.5} color="rgba(255, 255, 255, 0.72)" />
         </Canvas>
 
-        {/* Static Entry Pills (Left "Entry" & Right "$132.31") */}
-        <View
-          pointerEvents="none"
-          style={[styles.entryOverlayRow, { top: entryY - 13 }]}
-        >
+        {/* Static Entry Pills (Left "Entry" & Right Price) */}
+        <View pointerEvents="none" style={[styles.entryOverlayRow, { top: entryY - 13 }]}>
           <View style={styles.entryBadge}>
             <AppText style={styles.entryBadgeText}>Entry</AppText>
           </View>
@@ -528,10 +614,8 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
         {tpPrice !== null ? (
           <GestureDetector gesture={tpPanGesture}>
             <Animated.View style={[styles.dragTrack, tpTrackStyle]}>
-              {/* Horizontal Green Target Line centered in 48px drag track */}
               <View style={styles.tpLine} />
 
-              {/* Left Handle + Right Price Pill positioned cleanly away from Entry */}
               <View
                 style={[
                   styles.targetPillsRow,
@@ -552,11 +636,17 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
                   </Pressable>
                 </View>
 
-                <View style={styles.tpPricePill}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit Take Profit price"
+                  hitSlop={8}
+                  onPress={onPressTpPricePill}
+                  style={styles.tpPricePill}
+                >
                   <AppText style={styles.tpPricePillText}>
                     {formatAutoClosePrice(tpPrice)}
                   </AppText>
-                </View>
+                </Pressable>
               </View>
             </Animated.View>
           </GestureDetector>
@@ -582,10 +672,8 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
         {slPrice !== null ? (
           <GestureDetector gesture={slPanGesture}>
             <Animated.View style={[styles.dragTrack, slTrackStyle]}>
-              {/* Horizontal Red Target Line centered in 48px drag track */}
               <View style={styles.slLine} />
 
-              {/* Left Handle + Right Price Pill positioned cleanly away from Entry */}
               <View
                 style={[
                   styles.targetPillsRow,
@@ -606,11 +694,17 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
                   </Pressable>
                 </View>
 
-                <View style={styles.slPricePill}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit Stop Loss price"
+                  hitSlop={8}
+                  onPress={onPressSlPricePill}
+                  style={styles.slPricePill}
+                >
                   <AppText style={styles.slPricePillText}>
                     {formatAutoClosePrice(slPrice)}
                   </AppText>
-                </View>
+                </Pressable>
               </View>
             </Animated.View>
           </GestureDetector>
@@ -704,13 +798,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(53, 224, 102, 0.09)',
+    backgroundColor: 'rgba(39, 200, 64, 0.08)',
   },
   slFillZone: {
     position: 'absolute',
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(255, 45, 75, 0.10)',
+    backgroundColor: 'rgba(255, 66, 69, 0.09)',
   },
   entryOverlayRow: {
     position: 'absolute',
@@ -722,28 +816,33 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   entryBadge: {
-    backgroundColor: '#222327',
+    backgroundColor: '#242424',
     paddingHorizontal: 11,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 100,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   entryBadgeText: {
     fontFamily: Fonts.medium,
     fontSize: 12,
     lineHeight: 16,
-    color: 'rgba(255, 255, 255, 0.85)',
+    color: 'rgba(255, 255, 255, 0.82)',
   },
   entryPriceBadge: {
-    backgroundColor: '#222327',
+    backgroundColor: '#242424',
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 100,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   entryPriceText: {
     fontFamily: Fonts.displayMedium,
     fontSize: 12,
     lineHeight: 16,
-    color: 'rgba(255, 255, 255, 0.90)',
+    color: palette.white,
+    fontVariant: ['tabular-nums'],
   },
   dragTrack: {
     position: 'absolute',
@@ -781,11 +880,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    backgroundColor: '#26282C',
-    paddingLeft: 9,
-    paddingRight: 8,
+    backgroundColor: '#242424',
+    paddingLeft: 10,
+    paddingRight: 9,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 100,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   gripGrid: {
     gap: 2,
@@ -799,13 +900,13 @@ const styles = StyleSheet.create({
     width: 2,
     height: 2,
     borderRadius: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.48)',
+    backgroundColor: 'rgba(255, 255, 255, 0.45)',
   },
   handleLabel: {
     fontFamily: Fonts.medium,
     fontSize: 12,
     lineHeight: 15,
-    color: '#FFFFFF',
+    color: palette.white,
   },
   clearTargetBtn: {
     paddingLeft: 2,
@@ -815,31 +916,33 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontSize: 11,
     lineHeight: 14,
-    color: 'rgba(255, 255, 255, 0.65)',
+    color: 'rgba(255, 255, 255, 0.6)',
   },
   tpPricePill: {
     backgroundColor: GREEN_ACCENT,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 7,
+    borderRadius: 100,
   },
   tpPricePillText: {
     fontFamily: Fonts.displaySemibold,
     fontSize: 12,
     lineHeight: 16,
-    color: '#071B0D',
+    color: '#0D0D0E',
+    fontVariant: ['tabular-nums'],
   },
   slPricePill: {
     backgroundColor: RED_ACCENT,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 7,
+    borderRadius: 100,
   },
   slPricePillText: {
     fontFamily: Fonts.displaySemibold,
     fontSize: 12,
     lineHeight: 16,
-    color: '#FFFFFF',
+    color: palette.white,
+    fontVariant: ['tabular-nums'],
   },
   restoreChipRow: {
     position: 'absolute',
@@ -852,10 +955,12 @@ const styles = StyleSheet.create({
     bottom: 6,
   },
   restoreChip: {
-    backgroundColor: '#232529',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 100,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   restoreTpText: {
     fontFamily: Fonts.medium,
@@ -885,13 +990,13 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.displayRegular,
     fontSize: 11,
     lineHeight: 14,
-    color: 'rgba(255, 255, 255, 0.36)',
+    color: 'rgba(255, 255, 255, 0.40)',
   },
   timeframeBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     marginBottom: 12,
   },
   timeframeGroup: {
@@ -904,40 +1009,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    minWidth: 54,
+    minWidth: 52,
     height: 32,
     paddingHorizontal: 12,
-    borderRadius: 16,
+    borderRadius: 100,
   },
   tfPillActive: {
-    backgroundColor: '#222327',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   liveDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#FFFFFF',
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: GREEN_ACCENT,
   },
   tfText: {
     fontFamily: Fonts.displayMedium,
     fontSize: 13,
     lineHeight: 16,
-    color: 'rgba(255, 255, 255, 0.50)',
+    color: 'rgba(255, 255, 255, 0.45)',
   },
   tfTextActive: {
-    color: '#FFFFFF',
+    color: palette.white,
   },
   chartModeBtn: {
-    width: 40,
-    height: 36,
-    borderRadius: 12,
+    width: 38,
+    height: 34,
+    borderRadius: 100,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   chartModeIcon: {
-    width: 18,
-    height: 18,
-    opacity: 0.72,
+    width: 17,
+    height: 17,
+    opacity: 0.85,
   },
   pressedScale: {
     opacity: 0.85,
