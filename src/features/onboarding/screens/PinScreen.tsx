@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppPinInput } from '@/design/components/AppPinInput';
@@ -13,7 +12,7 @@ import { usePinSetup } from '../hooks/usePinSetup';
 
 export function PinScreen() {
   const copy = useOnboardingCopy();
-  const { step, value, appendDigit, removeDigit, error, isWorking } = usePinSetup();
+  const { step, value, appendDigit, removeDigit, goBack, error, isWorking } = usePinSetup();
 
   if (isWorking) {
     return (
@@ -30,7 +29,12 @@ export function PinScreen() {
     <AppScreen style={styles.screen}>
       <View style={styles.content}>
         <View>
-          <Pressable style={styles.back} onPress={() => router.back()}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            style={styles.back}
+            onPress={goBack}
+          >
             <Ionicons name="arrow-back" size={24} color={palette.cream} />
           </Pressable>
 
@@ -45,6 +49,7 @@ export function PinScreen() {
 
           <View style={styles.inputArea}>
             <AppPinInput value={value} error={error} />
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
           </View>
         </View>
 
@@ -90,9 +95,17 @@ const styles = StyleSheet.create({
   inputArea: {
     marginTop: Spacing.six,
     alignItems: 'center',
+    minHeight: 88,
+  },
+  errorText: {
+    marginTop: Spacing.three,
+    color: palette.brandRedAlt,
+    fontFamily: Fonts.medium,
+    fontSize: 13.5,
+    textAlign: 'center',
   },
   keypadArea: {
-    marginTop: Spacing.six,
+    marginTop: Spacing.five,
   },
   loading: {
     flex: 1,

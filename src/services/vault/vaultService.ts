@@ -193,7 +193,16 @@ class VaultService {
     await PinRateLimiter.reset();
 
     if (shouldStoreBiometricSecret(options?.enableBiometric)) {
-      await SecureKeychain.setBiometricSecret(pin);
+      try {
+        await SecureKeychain.setBiometricSecret(pin);
+      } catch (bioErr: unknown) {
+        console.warn(
+          '[VaultService] Strong biometric enrollment unavailable; falling back to PIN unlock:',
+          bioErr instanceof Error ? bioErr.message : String(bioErr)
+        );
+        nonSecretStorage.setString(StorageKeys.lockMethod, 'passcode');
+        await SecureKeychain.clearBiometricSecret().catch(() => {});
+      }
     } else {
       await SecureKeychain.clearBiometricSecret();
     }
@@ -513,7 +522,16 @@ class VaultService {
       await VaultStorage.setVaultPayload(reEncrypted);
 
       if (shouldStoreBiometricSecret()) {
-        await SecureKeychain.setBiometricSecret(newPin);
+        try {
+          await SecureKeychain.setBiometricSecret(newPin);
+        } catch (bioErr: unknown) {
+          console.warn(
+            '[VaultService] Biometric re-enrollment unavailable during PIN change; falling back to PIN unlock:',
+            bioErr instanceof Error ? bioErr.message : String(bioErr)
+          );
+          nonSecretStorage.setString(StorageKeys.lockMethod, 'passcode');
+          await SecureKeychain.clearBiometricSecret().catch(() => {});
+        }
       } else {
         await SecureKeychain.clearBiometricSecret();
       }

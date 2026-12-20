@@ -1,17 +1,48 @@
 import { isToolUIPart, type UIMessage } from 'ai';
 
 export function chatMessageText(message: UIMessage): string {
-  return message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
+  const segments: string[] = [];
+
+  for (const part of message.parts) {
+    if (part.type === 'text' && part.text.length > 0) {
+      segments.push(part.text);
+    }
+  }
+
+  if (segments.length <= 1) {
+    return segments[0] ?? '';
+  }
+
+  let joined = segments[0] ?? '';
+
+  for (let idx = 1; idx < segments.length; idx += 1) {
+    const next = segments[idx] ?? '';
+    const separator = joined.endsWith('\n') || next.startsWith('\n') ? '' : '\n\n';
+    joined += `${separator}${next}`;
+  }
+
+  return joined;
 }
 
 const CONTENT_KEY_REGEX = /"content"\s*:\s*"/u;
 
 /**
- * Tolerant character-by-character JSON string decoder for partial AI SDK `Output.object()` streams.
+ * Matches a legacy `Output.object({ content, card })` JSON envelope either at the start
+ * of a message (including early partial `{"con...` chunks) or embedded after Step 1
+ * prose inside/outside a ```json fence.
+ */
+const EMBEDDED_ENVELOPE_START_REGEX =
+  /(?:```(?:json)?\s*)?\{\s*"(?:content|type)"\s*:/iu;
+
+const TRAILING_PARTIAL_ENVELOPE_STUB_REGEX =
+  /\s*```(?:json)?\s*(?:\{\s*(?:"[a-z]*"?)?)?$/iu;
+
+/**
+ * Tolerant character-by-character JSON string decoder for partial legacy `Output.object()` streams.
  * Stops cleanly before any incomplete escape (`\` or `\uXX`) so streaming Markdown never
  * flashes empty or exposes raw JSON braces.
  */
-function readPartialJsonString(source: string, startIdx: number): string {
+export function readPartialJsonString(source: string, startIdx: number): string {
   let out = '';
   let i = startIdx;
 
@@ -76,53 +107,98 @@ function readPartialJsonString(source: string, startIdx: number): string {
   return out;
 }
 
-/** Output.object() arrives as JSON text; stream only its decoded `content` field cleanly. */
-export function chatDisplayText(raw: string): string {
+export interface EmbeddedEnvelopeSlice {
+  readonly leadingProse: string;
+  readonly jsonSlice: string;
+}
+
+/**
+ * Locates a legacy `{ "content": ..., "card": ... }` (or v1 `{ "type": ..., "content": ... }`)
+ * JSON envelope at the start of `raw` OR embedded after Step 1 introductory prose.
+ * Returns `null` for pure AI SDK Markdown responses (even when Markdown contains `{` in code).
+ */
+export function locateLegacyStructuredEnvelope(raw: string): EmbeddedEnvelopeSlice | null {
+  const match = EMBEDDED_ENVELOPE_START_REGEX.exec(raw);
+
+  if (match !== null) {
+    const leadingProse = raw.slice(0, match.index).trim();
+    const matchedBody = raw.slice(match.index);
+    const braceOffset = matchedBody.indexOf('{');
+
+    if (braceOffset !== -1) {
+      const jsonSlice = matchedBody
+        .slice(braceOffset)
+        .replace(/\s*```\s*$/u, '')
+        .trim();
+
+      return { leadingProse, jsonSlice };
+    }
+  }
+
   const trimmed = raw.trim();
 
-  if (trimmed.length === 0) {
+  // Early partial JSON stream at index 0 before `"content":` finishes arriving (e.g. `{"con` or ````json\n{`).
+  if (
+    trimmed.startsWith('{')
+    || /^```(?:json)?(?:\s*\{[\s\S]*)?$/iu.test(trimmed)
+  ) {
+    const unfenced = trimmed
+      .replace(/^```(?:json)?\s*/iu, '')
+      .replace(/\s*```$/u, '')
+      .trim();
+
+    return { leadingProse: '', jsonSlice: unfenced };
+  }
+
+  return null;
+}
+
+/**
+ * Streams pure AI SDK Markdown text directly, while transparently unwrapping any legacy
+ * or multi-step embedded `{ "content": "...", "card": ... }` JSON envelopes without
+ * ever leaking raw JSON braces, ```json fences, or literal `\n\n` escapes.
+ */
+export function chatDisplayText(raw: string): string {
+  if (raw.trim().length === 0) {
     return '';
   }
 
-  const unfenced = trimmed
-    .replace(/^```json\s*/iu, '')
-    .replace(/\s*```$/u, '')
-    .trim();
+  const located = locateLegacyStructuredEnvelope(raw);
 
-  const braceIdx = unfenced.indexOf('{');
-
-  if (braceIdx === -1) {
-    if (trimmed.startsWith('```') && !trimmed.includes('\n')) {
-      return '';
+  if (located === null) {
+    // Strip a trailing half-streamed ```json{ stub after Step 1 prose before `"content":` arrives.
+    if (TRAILING_PARTIAL_ENVELOPE_STUB_REGEX.test(raw)) {
+      return raw.replace(TRAILING_PARTIAL_ENVELOPE_STUB_REGEX, '').trim();
     }
 
     return raw;
   }
 
-  if (braceIdx > 0) {
-    const leadingProse = unfenced.slice(0, braceIdx).trim();
-
-    if (leadingProse.length > 0) {
-      return leadingProse;
-    }
-  }
-
-  const keyMatch = CONTENT_KEY_REGEX.exec(unfenced);
+  const keyMatch = CONTENT_KEY_REGEX.exec(located.jsonSlice);
 
   if (keyMatch === null) {
-    return '';
+    return located.leadingProse;
   }
 
   const valueStart = keyMatch.index + keyMatch[0].length;
+  const decodedContent = readPartialJsonString(located.jsonSlice, valueStart);
 
-  return readPartialJsonString(unfenced, valueStart);
+  if (located.leadingProse.length > 0 && decodedContent.length > 0) {
+    return `${located.leadingProse}\n\n${decodedContent}`;
+  }
+
+  return decodedContent.length > 0 ? decodedContent : located.leadingProse;
 }
 
-/** Mobile backend deliberately accepts text/file history, without replayed tools. */
+/** Mobile backend deliberately accepts clean text/file history, without replayed tools or raw JSON envelopes. */
 export function prepareChatMessages(messages: UIMessage[]): UIMessage[] {
   return messages.flatMap((message, index) => {
     const parts: UIMessage['parts'] = message.parts.flatMap((part): UIMessage['parts'] => {
-      if (part.type === 'text') return [{ type: 'text', text: part.text }];
+      if (part.type === 'text') {
+        const cleanText = message.role === 'assistant' ? chatDisplayText(part.text) : part.text;
+
+        return [{ type: 'text', text: cleanText }];
+      }
 
       if (part.type !== 'file') return [];
 
@@ -150,10 +226,15 @@ export function serializeChatMessage(message: UIMessage) {
     part.type === 'file' ? { type: 'text', text: `[Image: ${part.filename ?? 'image'}]` } : part,
   );
 
+  const cleanText =
+    message.role === 'assistant'
+      ? chatDisplayText(chatMessageText(message))
+      : chatMessageText(message);
+
   return {
     local_id: message.id,
     role: message.role,
-    content: { text: chatMessageText(message), parts },
+    content: { text: cleanText, parts },
     tool_calls: parts.filter(isToolUIPart),
   };
 }

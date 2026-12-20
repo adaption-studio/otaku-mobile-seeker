@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { chatDisplayText } from '@/services/chat/chatProtocol';
 import {
   cardLoadingSchema,
+  escapeApproxTildesForMarkdown,
   otakuCardSchema,
   parseOtakuStructuredMessage,
   safeHttpsUrl,
@@ -746,5 +747,76 @@ describe('structuredOutputSchema (12-card union + streaming parser)', () => {
     });
 
     expect(parsedPositions.type).toBe('yield_positions');
+  });
+
+  test('passes pure AI SDK v7 Markdown (including inline braces and code blocks) untouched', () => {
+    const pureMd =
+      "I've pulled the live leaderboard.\n\n- **SOL (#1)** is up ~3.9% at ~$59.85 on **$1.79B** volume.\n- Config sample: `{ slippageBps: 50 }`";
+
+    expect(parseOtakuStructuredMessage(pureMd, true)).toEqual({
+      content: pureMd,
+      card: { type: 'conversation' },
+    });
+    expect(parseOtakuStructuredMessage(pureMd, false)).toEqual({
+      content: pureMd,
+      card: { type: 'conversation' },
+    });
+  });
+
+  test('unwraps multi-step leading prose followed by fenced ```json { content, card } without leaking raw JSON', () => {
+    const step1 = 'Want me to audit a few?';
+    const embeddedJson = JSON.stringify({
+      content:
+        "I've pulled the live Solana market-cap leaderboard for you — card below, in exact rank order.\n\nWhat stands out: **SOL (#1)** is up ~3.9% at ~$59.85 on **$1.79B** of 24h volume.",
+      card: {
+        type: 'token_list',
+        title: 'Top 10 Solana Tokens by Market Cap',
+        category: 'market_cap',
+        tokens: [
+          {
+            name: 'Wrapped SOL',
+            ticker: 'SOL',
+            mintAddress: 'So11111111111111111111111111111111111111112',
+            logoUrl: 'https://static.datapi.jup.ag/token-icons/sol.webp',
+            priceUsd: 59.85,
+            priceChange24h: 3.88,
+            marketCapUsd: 35_653_654_007,
+            volume24hUsd: 1_790_632_809,
+            isVerified: true,
+          },
+        ],
+      },
+    });
+
+    const combined = `${step1}\`\`\`json ${embeddedJson}\`\`\``;
+
+    // Early streaming stub before "content": arrives
+    expect(parseOtakuStructuredMessage(`${step1}\`\`\`json {`, true).content).toBe(step1);
+
+    // Mid-stream partial JSON inside Step 2
+    const midStream = parseOtakuStructuredMessage(combined.slice(0, 140), true);
+    expect(midStream.content).toContain(step1);
+    expect(midStream.content).toContain("I've pulled the live Solana");
+    expect(midStream.content).not.toContain('```json');
+    expect(midStream.content).not.toContain('"content"');
+
+    // Completed stream extracts both clean multi-paragraph Markdown AND the token_list card
+    const completed = parseOtakuStructuredMessage(combined, false);
+    expect(completed.content).toBe(
+      "Want me to audit a few?\n\nI've pulled the live Solana market-cap leaderboard for you — card below, in exact rank order.\n\nWhat stands out: **SOL (#1)** is up ~3.9% at ~$59.85 on **$1.79B** of 24h volume.",
+    );
+    expect(completed.card.type).toBe('token_list');
+    if (completed.card.type === 'token_list') {
+      expect(completed.card.tokens[0]?.ticker).toBe('SOL');
+    }
+  });
+
+  test('escapes crypto approximation tildes (~3.9%, ~$59.85) without altering ~~strikethrough~~ or code spans', () => {
+    const input =
+      'SOL is up ~3.9% at ~$59.85 (not ~~$70~~) with `~100ms` latency and ```\n~raw~\n```';
+
+    expect(escapeApproxTildesForMarkdown(input)).toBe(
+      'SOL is up \\~3.9% at \\~$59.85 (not ~~$70~~) with `~100ms` latency and ```\n~raw~\n```',
+    );
   });
 });

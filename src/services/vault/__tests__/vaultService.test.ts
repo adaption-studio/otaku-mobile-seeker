@@ -185,6 +185,10 @@ describe('VaultService', () => {
 
       setNativeVaultSecurityForTests({
         async derivePbkdf2Sha512Hex(password, saltHex, iterations, keyLengthBytes) {
+          if (iterations < 210_000 || keyLengthBytes < 16 || keyLengthBytes > 64) {
+            throw new Error('E_PBKDF2_ARGS: Iterations must meet >= 210,000 OWASP PBKDF2-SHA512 standard');
+          }
+
           if (nativeLockoutMs > 0) {
             throw new Error(`LOCKOUT:${String(nativeLockoutMs)}`);
           }
@@ -374,6 +378,81 @@ describe('VaultService', () => {
       expect(await vaultService.hasVault()).toBe(true);
       expect(await vaultService.unlock(pin)).toBe(true);
       expect(await vaultService.getMnemonic()).toBe(dummyKeyring.data.mnemonic);
+    },
+    20_000
+  );
+
+  it(
+    'completes vault signup cleanly and downgrades to PIN-only when Android biometricSeal lacks AUTH_BIOMETRIC_STRONG',
+    async () => {
+      setNativeVaultSecurityForTests({
+        async derivePbkdf2Sha512Hex(password, saltHex, iterations, keyLengthBytes) {
+          if (iterations < 210_000) {
+            throw new Error('E_PBKDF2_ARGS');
+          }
+
+          const clean = saltHex.startsWith('0x') ? saltHex.slice(2) : saltHex;
+          const saltBytes = new Uint8Array(clean.length / 2);
+
+          for (let i = 0; i < saltBytes.length; i += 1) {
+            saltBytes[i] = parseInt(clean.substring(i * 2, i * 2 + 2), 16);
+          }
+
+          const pwdBytes = new TextEncoder().encode(`hw-hmac:${password}`);
+          const baseKey = await globalThis.crypto.subtle.importKey(
+            'raw',
+            pwdBytes,
+            'PBKDF2',
+            false,
+            ['deriveBits']
+          );
+
+          const derivedBits = await globalThis.crypto.subtle.deriveBits(
+            { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-512' },
+            baseKey,
+            keyLengthBytes * 8
+          );
+
+          return Array.from(new Uint8Array(derivedBits), (b) => b.toString(16).padStart(2, '0')).join('');
+        },
+        async hardwareSeal(plaintext) {
+          return `hw1:testiv:${btoa(plaintext)}`;
+        },
+        async hardwareOpen(sealedPayload) {
+          return atob(sealedPayload.split(':')[2] ?? '');
+        },
+        async biometricSeal() {
+          throw new Error(
+            'InvalidAlgorithmParameterException: At least one biometric must be enrolled'
+          );
+        },
+        async biometricOpen() {
+          return null;
+        },
+        async clearBiometricKey() {
+          return true;
+        },
+        async getPinLockoutRemainingMs() {
+          return 0;
+        },
+        async recordPinFailure() {
+          return { failedAttempts: 1, lockoutMs: 0 };
+        },
+        async resetPinFailures() {
+          return true;
+        },
+        async setWindowSecure() {
+          return true;
+        },
+      });
+
+      const address = await vaultService.init('5678', dummyKeyring, { enableBiometric: true });
+      expect(address).toBe('HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk');
+      expect(vaultService.isLocked()).toBe(false);
+      expect(nonSecretStoreMock.get('lock.method')).toBe('passcode');
+
+      vaultService.lock();
+      expect(await vaultService.unlock('5678')).toBe(true);
     },
     20_000
   );

@@ -1,5 +1,8 @@
+diff --git a/node_modules/react-native-liquid-glassmorphism/.bun-tag-c6dd2307dbe9f81d b/.bun-tag-c6dd2307dbe9f81d
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/android/src/main/java/com/liquidglassmorphism/LiquidGlassmorphismView.kt b/android/src/main/java/com/liquidglassmorphism/LiquidGlassmorphismView.kt
-index d9b48da592009ab9937c1018fd55595c980c4e7d..8286a5de3f6812fd475a53ca39f00eae29f201f7 100644
+index d9b48da592009ab9937c1018fd55595c980c4e7d..85fc7f8d08c022f39a044f2022a9d92be8538b5b 100644
 --- a/android/src/main/java/com/liquidglassmorphism/LiquidGlassmorphismView.kt
 +++ b/android/src/main/java/com/liquidglassmorphism/LiquidGlassmorphismView.kt
 @@ -1350,8 +1350,8 @@ open class LiquidGlassmorphismView(context: Context) : ReactViewGroup(context),
@@ -29,7 +32,7 @@ index d9b48da592009ab9937c1018fd55595c980c4e7d..8286a5de3f6812fd475a53ca39f00eae
  
          // Gentle Fresnel + a small moving specular hotspot — kept subtle so the
          // rim reads as a clean outline, not a glossy bubble.
-@@ -1744,9 +1743,12 @@ open class LiquidGlassmorphismView(context: Context) : ReactViewGroup(context),
+@@ -1744,21 +1743,22 @@ open class LiquidGlassmorphismView(context: Context) : ReactViewGroup(context),
          float3 L = normalize(float3(Lxy, 0.8));
          float spec = pow(clamp(dot(N, L), 0.0, 1.0), 10.0 * iSpecSharp);
  
@@ -38,12 +41,14 @@ index d9b48da592009ab9937c1018fd55595c980c4e7d..8286a5de3f6812fd475a53ca39f00eae
 +        // subtracts dark backdrops to pure black) + dual-lobe directional rim.
          float2 lightDir = normalize(rotate2(float2(-0.6, -0.8), iLightAngle) + iTilt);
          float facing = clamp(dot(n2, lightDir), 0.0, 1.0);
+-        float edgeShade = rim * rim * (1.0 - facing) * 0.12;
 +        float backFacing = clamp(dot(-n2, lightDir), 0.0, 1.0);
-+        float rimDir = 0.04 + 0.24 * (facing * facing) + 0.10 * (backFacing * backFacing * backFacing);
-         float edgeShade = rim * rim * (1.0 - facing) * 0.12;
++        float rimDir = 0.04 + 0.20 * (facing * facing) + 0.08 * (backFacing * backFacing * backFacing);
++        float specGate = iSpecular > 0.001 ? 1.0 : 0.0;
++        float edgeShade = rim * rim * (1.0 - facing) * 0.10 * specGate;
  
          // Tint the highlights toward the glass colour so a coloured tint isn't
-@@ -1754,11 +1756,8 @@ open class LiquidGlassmorphismView(context: Context) : ReactViewGroup(context),
+         // washed to grey by white specular / rim / sheen. iOS keeps tinted glass
          // saturated, and real coloured glass has coloured highlights. Untinted
          // glass keeps white highlights (its default tint IS white).
          half3 hi = mix(half3(1.0), iTint.rgb, iTint.a * 0.6);

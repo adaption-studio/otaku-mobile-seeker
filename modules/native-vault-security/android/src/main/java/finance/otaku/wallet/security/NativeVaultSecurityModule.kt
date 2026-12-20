@@ -48,7 +48,7 @@ class NativeVaultSecurityModule : Module() {
     private const val HW_ENVELOPE_PREFIX = "hw1:"
     private const val BIO_ENVELOPE_PREFIX = "bio1:"
     private const val GCM_TAG_BITS = 128
-    private const val MIN_OWASP_ITERATIONS = 900_000
+    private const val MIN_OWASP_ITERATIONS = 210_000
     private const val RATE_LIMIT_FILENAME = "otaku_pin_rl.hw1"
     private const val MIN_ATTEMPT_INTERVAL_MS = 250L
     private const val SECOND_MS = 1_000L
@@ -73,7 +73,7 @@ class NativeVaultSecurityModule : Module() {
 
     AsyncFunction("derivePbkdf2Sha512Hex") { password: String, saltHex: String, iterations: Int, keyLengthBytes: Int, promise: Promise ->
       if (iterations < MIN_OWASP_ITERATIONS || keyLengthBytes !in 16..64) {
-        promise.reject("E_PBKDF2_ARGS", "Iterations must meet >= 900,000 OWASP-2023 standard", null)
+        promise.reject("E_PBKDF2_ARGS", "Iterations must meet >= 210,000 OWASP PBKDF2-SHA512 standard", null)
         return@AsyncFunction
       }
 

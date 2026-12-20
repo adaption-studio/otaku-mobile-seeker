@@ -12,15 +12,15 @@ const SUPPORTS_SWIFTUI_LIQUID_GLASS =
   Number.isFinite(IOS_MAJOR_VERSION) && IOS_MAJOR_VERSION >= 26;
 
 /**
- * Native Liquid Glass surface for iOS:
- * - iOS 26+: uses `@expo/ui/swift-ui` `glassEffect` (`UIGlassEffect` / SwiftUI Liquid Glass) inside a leaf `<Host>` backdrop.
- * - iOS 15–25: falls back cleanly to translucent optical glass via `LiquidGlassView`.
+ * Clean translucent glass surface for iOS:
+ * - iOS 26+: uses `@expo/ui/swift-ui` `glassEffect` (`UIGlassEffect`).
+ * - iOS 15–25: flat translucent frosted glass via `LiquidGlassView` with hairline edge.
  */
 export const AppLiquidGlass = memo(function AppLiquidGlass({
   borderRadius,
   capsule: _capsule = true,
   active = false,
-  interactive = true,
+  interactive = false,
   style,
   children,
 }: AppLiquidGlassProps) {
@@ -57,15 +57,24 @@ export const AppLiquidGlass = memo(function AppLiquidGlass({
     <LiquidGlassView
       variant="clear"
       accessibilityMode="forceGlass"
-      intensity={22}
-      rim
-      specular
+      intensity={20}
+      rim={false}
+      specular={false}
       dim={0}
-      interactive={interactive}
+      interactive={false}
       borderRadius={borderRadius}
-      tintColor={active ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.02)'}
+      tintColor={active ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255, 255, 255, 0.015)'}
       style={[styles.container, style]}
     >
+      <View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          styles.hairlineRing,
+          { borderRadius },
+          active ? styles.borderActive : styles.borderInactive,
+        ]}
+      />
       {children}
     </LiquidGlassView>
   );
@@ -74,5 +83,14 @@ export const AppLiquidGlass = memo(function AppLiquidGlass({
 const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
+  },
+  hairlineRing: {
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  borderActive: {
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  borderInactive: {
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
 });

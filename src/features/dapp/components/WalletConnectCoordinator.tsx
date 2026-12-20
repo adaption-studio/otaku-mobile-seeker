@@ -1,7 +1,6 @@
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { memo, useEffect, useRef } from 'react';
-import { InteractionManager } from 'react-native';
 
 import { dappPermissionsService } from '@/services/dapp';
 import { mwaService } from '@/services/mwa';
@@ -72,12 +71,25 @@ export const WalletConnectCoordinator = memo(function WalletConnectCoordinator({
       }
     };
 
-    const handle = InteractionManager.runAfterInteractions(() => {
+    // Defer WalletConnect relay initialization until the JS event loop is idle after first paint.
+    if (typeof globalThis.requestIdleCallback === 'function') {
+      const idleId = globalThis.requestIdleCallback(() => {
+        void runInit();
+      });
+
+      return () => {
+        if (typeof globalThis.cancelIdleCallback === 'function') {
+          globalThis.cancelIdleCallback(idleId);
+        }
+      };
+    }
+
+    const timerId = setTimeout(() => {
       void runInit();
-    });
+    }, 50);
 
     return () => {
-      handle.cancel();
+      clearTimeout(timerId);
     };
   }, [isOnboarded, showError]);
 

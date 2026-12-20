@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import { chatDisplayText } from '@/services/chat/chatProtocol';
+import {
+  chatDisplayText,
+  locateLegacyStructuredEnvelope,
+} from '@/services/chat/chatProtocol';
 
 export const chartPointSchema = z.object({
   value: z.number(),
@@ -779,12 +782,74 @@ export function safeHttpsUrl(raw: string | null | undefined): string | undefined
   }
 }
 
-function stripJsonFence(rawText: string): string {
-  return rawText
-    .trim()
-    .replace(/^```json\s*/iu, '')
-    .replace(/\s*```$/u, '')
-    .trim();
+function joinProseBlocks(leadingProse: string, bodyContent: string): string {
+  const lead = leadingProse.trim();
+  const body = bodyContent.trim();
+
+  if (lead.length > 0 && body.length > 0) {
+    return `${lead}\n\n${body}`;
+  }
+
+  return body.length > 0 ? bodyContent : lead;
+}
+
+/**
+ * Escapes standalone approximation tildes (`~3.9%`, `~$59.85`, `~+12%`) outside
+ * inline/fenced code spans so C++ `md4c` never misinterprets pairs of `~` prices
+ * in the same paragraph as single-tilde strikethrough (`~...~`), while preserving
+ * GFM `~~strikethrough~~` and code blocks verbatim.
+ */
+export function escapeApproxTildesForMarkdown(markdown: string): string {
+  if (!markdown.includes('~')) {
+    return markdown;
+  }
+
+  let out = '';
+  let inFence = false;
+  let inInlineCode = false;
+  let idx = 0;
+
+  while (idx < markdown.length) {
+    if (!inInlineCode && markdown.startsWith('```', idx)) {
+      inFence = !inFence;
+      out += '```';
+      idx += 3;
+      continue;
+    }
+
+    const ch = markdown.charAt(idx);
+
+    if (!inFence && ch === '`') {
+      inInlineCode = !inInlineCode;
+      out += ch;
+      idx += 1;
+      continue;
+    }
+
+    if (!inFence && !inInlineCode && ch === '~') {
+      const prev = idx > 0 ? markdown.charAt(idx - 1) : '';
+      const next = idx + 1 < markdown.length ? markdown.charAt(idx + 1) : '';
+      const afterNext = idx + 2 < markdown.length ? markdown.charAt(idx + 2) : '';
+
+      const isDoubleTilde = prev === '~' || next === '~';
+      const isAlreadyEscaped = prev === '\\';
+
+      const isApproxNumber =
+        /\d/u.test(next)
+        || ((next === '$' || next === '+' || next === '-') && /\d/u.test(afterNext));
+
+      if (!isDoubleTilde && !isAlreadyEscaped && isApproxNumber) {
+        out += '\\~';
+        idx += 1;
+        continue;
+      }
+    }
+
+    out += ch;
+    idx += 1;
+  }
+
+  return out;
 }
 
 function extractLastBalancedJsonObject(raw: string): string | null {
@@ -849,19 +914,18 @@ function parseRawJsonCandidate(cleaned: string): string {
 }
 
 /**
- * Decodes completed or streaming Otaku AI `Output.object()` text into `{ content, card }`.
- * - While streaming incomplete JSON, hides raw JSON syntax and streams `content` smoothly.
- * - On completion, validates against the 12-card union schema (and legacy v1 history schema).
+ * Decodes AI SDK v7 assistant text (pure Markdown first, plus transparent backwards-compatible
+ * unwrapping of legacy or multi-step embedded `{ content, card }` JSON envelopes).
  */
 export function parseOtakuStructuredMessage(
   rawText: string,
   isStreaming: boolean,
 ): ParsedOtakuStructuredMessage {
-  const cleaned = stripJsonFence(rawText);
+  const located = locateLegacyStructuredEnvelope(rawText);
 
-  if (!cleaned.startsWith('{')) {
+  if (located === null) {
     return {
-      content: rawText,
+      content: chatDisplayText(rawText),
       card: { type: 'conversation' },
     };
   }
@@ -874,12 +938,12 @@ export function parseOtakuStructuredMessage(
   }
 
   try {
-    const rawObject: unknown = JSON.parse(parseRawJsonCandidate(cleaned));
+    const rawObject: unknown = JSON.parse(parseRawJsonCandidate(located.jsonSlice));
     const unified = otakuAgentResponseSchema.safeParse(rawObject);
 
     if (unified.success) {
       return {
-        content: unified.data.content,
+        content: joinProseBlocks(located.leadingProse, unified.data.content),
         card: unified.data.card,
       };
     }
@@ -887,11 +951,13 @@ export function parseOtakuStructuredMessage(
     const legacy = legacyEnvelopeSchema.safeParse(rawObject);
 
     if (legacy.success) {
+      const mergedLegacyContent = joinProseBlocks(located.leadingProse, legacy.data.content);
+
       if (legacy.data.type === 'token_info' && legacy.data.token !== null && legacy.data.token !== undefined) {
         const t = legacy.data.token;
 
         return {
-          content: legacy.data.content,
+          content: mergedLegacyContent,
           card: {
             type: 'token_overview',
             name: t.name,
@@ -925,7 +991,7 @@ export function parseOtakuStructuredMessage(
 
       if (legacy.data.type === 'token_list' && legacy.data.tokens !== null && legacy.data.tokens !== undefined) {
         return {
-          content: legacy.data.content,
+          content: mergedLegacyContent,
           card: {
             type: 'token_list',
             title: 'Solana Tokens',
@@ -946,7 +1012,7 @@ export function parseOtakuStructuredMessage(
       }
 
       return {
-        content: legacy.data.content,
+        content: mergedLegacyContent,
         card: { type: 'conversation' },
       };
     }
