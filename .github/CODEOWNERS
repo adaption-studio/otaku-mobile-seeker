@@ -1,0 +1,15 @@
+# Code Owners — Otaku Mobile Seeker
+# Explicit maintainer approval is required for all PRs, especially wallet, native, and build paths.
+
+* @clementcyberknight
+
+/.github/ @clementcyberknight
+/app.json @clementcyberknight
+/eas.json @clementcyberknight
+/bun.lock @clementcyberknight
+/bunfig.toml @clementcyberknight
+/package.json @clementcyberknight
+/patches/ @clementcyberknight
+/plugins/ @clementcyberknight
+/modules/ @clementcyberknight
+/src/ @clementcyberknight
