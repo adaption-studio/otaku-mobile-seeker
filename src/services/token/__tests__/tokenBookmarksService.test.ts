@@ -21,6 +21,7 @@ const { tokenBookmarksService } = await import('../tokenBookmarksService');
 describe('tokenBookmarksService', () => {
   beforeEach(() => {
     store.clear();
+    tokenBookmarksService.setRemoteSyncAdapter(null);
   });
 
   it('toggles bookmarks on and off and notifies subscribers', () => {
@@ -96,5 +97,64 @@ describe('tokenBookmarksService', () => {
     const updated = tokenBookmarksService.getBookmarks()[0];
     expect(updated?.priceUsd).toBe(156.67);
     expect(updated?.priceChangePercent).toBe(4.12);
+  });
+
+  it('syncs bookmarks with backend and pushes toggle mutations in background', async () => {
+    const pushedUpserts: string[] = [];
+    const pushedRemovals: string[] = [];
+
+    tokenBookmarksService.setRemoteSyncAdapter({
+      async upsertBookmark(item) {
+        pushedUpserts.push(item.id);
+      },
+      async removeBookmark(mintAddress) {
+        pushedRemovals.push(mintAddress);
+      },
+      async syncBookmarks(localItems) {
+        return [
+          ...localItems,
+          {
+            id: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+            name: 'Jupiter',
+            ticker: 'JUP',
+            iconUri: 'https://cdn.example.com/jup.png',
+            priceUsd: 1.15,
+            priceChangePercent: 5.2,
+            marketCap: 1_500_000_000,
+            bookmarkedAt: 1_760_000_000_000,
+          },
+        ];
+      },
+    });
+
+    tokenBookmarksService.toggleBookmark({
+      id: 'So11111111111111111111111111111111111111112',
+      name: 'Solana',
+      ticker: 'SOL',
+      priceUsd: 180,
+      priceChangePercent: 2.0,
+      marketCap: 85_000_000_000,
+    });
+
+    await Promise.resolve();
+    expect(pushedUpserts).toEqual(['So11111111111111111111111111111111111111112']);
+
+    const merged = await tokenBookmarksService.syncFromBackend();
+    expect(merged).toHaveLength(2);
+    expect(tokenBookmarksService.isBookmarked('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN')).toBe(
+      true,
+    );
+
+    tokenBookmarksService.toggleBookmark({
+      id: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+      name: 'Jupiter',
+      ticker: 'JUP',
+      priceUsd: 1.15,
+      priceChangePercent: 5.2,
+      marketCap: 1_500_000_000,
+    });
+
+    await Promise.resolve();
+    expect(pushedRemovals).toEqual(['JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN']);
   });
 });

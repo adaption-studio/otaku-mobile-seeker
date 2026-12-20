@@ -151,6 +151,15 @@ export const Endpoints = {
     /** Unique username availability check. */
     checkUsername: '/api/v1/user/username/check',
   },
+  bookmarks: {
+    /** List (GET) or upsert (POST) user token bookmarks (authenticated). */
+    base: '/api/v1/bookmarks',
+    /** Merge local and backend token bookmarks atomically (PUT, authenticated). */
+    sync: '/api/v1/bookmarks/sync',
+    /** Remove a single bookmarked token by mint address (DELETE, authenticated). */
+    remove: (mintAddress: string) =>
+      `/api/v1/bookmarks/${encodeURIComponent(mintAddress)}`,
+  },
   trigger: {
     /** Trigger V2 connection status for the authenticated wallet. */
     session: '/api/v1/trigger/session',

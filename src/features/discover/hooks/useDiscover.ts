@@ -155,9 +155,15 @@ export function useDiscover() {
   }, [activeSection, tokenTab, loadTokens]);
 
   useEffect(() => {
+    void tokenBookmarksService.syncFromBackend();
+  }, []);
+
+  useEffect(() => {
     if (activeSection !== 'tokens' || tokenTab !== 'bookmarked') {
       return undefined;
     }
+
+    void tokenBookmarksService.syncFromBackend();
 
     return tokenBookmarksService.subscribe(() => {
       void loadTokens('bookmarked');

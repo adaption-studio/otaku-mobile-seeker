@@ -1,17 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { usePreferencesContext } from '@/shared/providers/PreferencesProvider';
 import type { OtakuCard } from '../../domain/structuredOutputSchema';
 import {
   ChatCardSurface,
-  PrimaryCardButton,
   TokenAvatar,
   WebCardHeader,
   useCardCurrencyFormatters,
 } from './CardPrimitives';
+import {
+  convertUsdToYieldTokenAmount,
+  isYieldStablecoinSymbol,
+  isYieldUsdInputSupported,
+  resolveYieldTokenUsdPrice,
+  sanitizeUsdDecimalInput,
+} from './yieldAmountConversion';
 
 type YieldOpportunitiesCardData = Extract<OtakuCard, { type: 'yield_opportunities' }>;
 
@@ -126,11 +133,20 @@ export const YieldOpportunitiesChatCard = memo(function YieldOpportunitiesChatCa
   readonly card: YieldOpportunitiesCardData;
   readonly onEnterYield?: (input: EnterYieldSubmitInput) => void;
 }) {
+  const { rates, solPriceUsd, refreshRates } = usePreferencesContext();
+  const liveSolPriceUsd = solPriceUsd ?? rates?.solPriceUsd ?? null;
+
   const [expandedId, setExpandedId] = useState<string | null>(
     card.opportunities[0]?.id ?? null,
   );
 
-  const [amountInput, setAmountInput] = useState<string>('1');
+  const [usdInput, setUsdInput] = useState<string>('');
+
+  useEffect(() => {
+    if (liveSolPriceUsd === null) {
+      void refreshRates();
+    }
+  }, [liveSolPriceUsd, refreshRates]);
 
   const topApy = card.opportunities.reduce((max, item) => Math.max(max, item.apyPct), 0);
 
@@ -162,7 +178,22 @@ export const YieldOpportunitiesChatCard = memo(function YieldOpportunitiesChatCa
           {card.opportunities.map((opp) => {
             const isExpanded = expandedId === opp.id;
             const tvlLabel = formatCompactTvl(opp.tvlUsd);
-            const presets = opp.tokenSymbol.toUpperCase() === 'USDC' ? ['25', '100', '500'] : ['0.5', '1', '5'];
+            const isUsdSupported = isYieldUsdInputSupported(opp.tokenSymbol);
+            const isStable = isYieldStablecoinSymbol(opp.tokenSymbol);
+            const tokenUsdPrice = resolveYieldTokenUsdPrice(opp.tokenSymbol, liveSolPriceUsd);
+            const conversion = isUsdSupported
+              ? convertUsdToYieldTokenAmount(usdInput, tokenUsdPrice, opp.tokenSymbol)
+              : null;
+
+            const directTokenAmount = Number(usdInput.trim());
+            const canSubmit = isUsdSupported
+              ? conversion !== null
+              : Number.isFinite(directTokenAmount) && directTokenAmount > 0;
+
+            const ctaLabel =
+              opp.mechanicsType === 'lending' || opp.mechanicsType === 'vault'
+                ? `Deposit ${opp.tokenSymbol}`
+                : `Stake ${opp.tokenSymbol}`;
 
             return (
               <View key={opp.id} style={styles.rowCard}>
@@ -170,7 +201,7 @@ export const YieldOpportunitiesChatCard = memo(function YieldOpportunitiesChatCa
                   accessibilityRole="button"
                   accessibilityLabel={`Select ${opp.name} ${opp.apyPct.toFixed(2)}% ${opp.rateType}`}
                   onPress={() => setExpandedId((prev) => (prev === opp.id ? null : opp.id))}
-                  style={styles.rowTop}
+                  style={({ pressed }) => [styles.rowTop, pressed && styles.rowPressed]}
                 >
                   <TokenAvatar
                     uri={opp.logoUri ?? opp.tokenLogoUri}
@@ -213,57 +244,81 @@ export const YieldOpportunitiesChatCard = memo(function YieldOpportunitiesChatCa
 
                 {isExpanded && opp.canEnter ? (
                   <View style={styles.enterPanel}>
-                    <View style={styles.presetRow}>
-                      {presets.map((preset) => {
-                        const selected = amountInput.trim() === preset;
-
-                        return (
-                          <Pressable
-                            key={preset}
-                            accessibilityRole="button"
-                            onPress={() => setAmountInput(preset)}
-                            style={[styles.presetBtn, selected && styles.presetBtnSelected]}
-                          >
-                            <AppText
-                              style={[
-                                styles.presetText,
-                                selected && styles.presetTextSelected,
-                              ]}
-                            >
-                              {preset} {opp.tokenSymbol}
-                            </AppText>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-
-                    <View style={styles.inputRow}>
+                    <View style={styles.usdInputBox}>
+                      {isUsdSupported ? (
+                        <AppText style={styles.usdPrefix}>$</AppText>
+                      ) : null}
                       <TextInput
-                        value={amountInput}
-                        onChangeText={setAmountInput}
+                        value={usdInput}
+                        onChangeText={(text) => setUsdInput(sanitizeUsdDecimalInput(text))}
                         keyboardType="decimal-pad"
-                        placeholder={`Amount (${opp.tokenSymbol})`}
-                        placeholderTextColor="rgba(255, 255, 255, 0.4)"
+                        placeholder={isUsdSupported ? '0.00' : `Amount (${opp.tokenSymbol})`}
+                        placeholderTextColor="rgba(255, 255, 255, 0.32)"
+                        accessibilityLabel={
+                          isUsdSupported
+                            ? `USD amount to ${ctaLabel}`
+                            : `${opp.tokenSymbol} amount to ${ctaLabel}`
+                        }
                         style={styles.amountInput}
                       />
-                      <View style={styles.ctaWrap}>
-                        <PrimaryCardButton
-                          label={
-                            opp.mechanicsType === 'lending' || opp.mechanicsType === 'vault'
-                              ? `Deposit ${opp.tokenSymbol}`
-                              : `Stake ${opp.tokenSymbol}`
-                          }
-                          onPress={() => {
-                            const clean = amountInput.trim() || presets[1] || '1';
-                            onEnterYield?.({
-                              yieldId: opp.id,
-                              amount: clean,
-                              validatorAddress: opp.defaultValidatorAddress ?? null,
-                            });
-                          }}
-                        />
+                      <View style={styles.unitTag}>
+                        <AppText style={styles.unitTagText}>
+                          {isUsdSupported ? 'USD' : opp.tokenSymbol}
+                        </AppText>
                       </View>
                     </View>
+
+                    {isUsdSupported ? (
+                      <View style={styles.conversionRow}>
+                        <AppText style={styles.conversionPrimary} numberOfLines={1}>
+                          {tokenUsdPrice === null
+                            ? `Fetching live ${opp.tokenSymbol} price…`
+                            : conversion !== null
+                              ? `≈ ${conversion.displayAmount} ${opp.tokenSymbol}`
+                              : `0 ${opp.tokenSymbol}`}
+                        </AppText>
+                        {tokenUsdPrice !== null && !isStable ? (
+                          <AppText style={styles.conversionRate} numberOfLines={1}>
+                            1 {opp.tokenSymbol} ≈ ${tokenUsdPrice.toFixed(2)}
+                          </AppText>
+                        ) : null}
+                      </View>
+                    ) : null}
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={ctaLabel}
+                      accessibilityState={{ disabled: !canSubmit }}
+                      disabled={!canSubmit}
+                      onPress={() => {
+                        if (!canSubmit) {
+                          return;
+                        }
+
+                        const submitAmount = isUsdSupported
+                          ? (conversion?.submitAmount ?? '')
+                          : usdInput.trim();
+
+                        if (submitAmount.length === 0) {
+                          return;
+                        }
+
+                        onEnterYield?.({
+                          yieldId: opp.id,
+                          amount: submitAmount,
+                          validatorAddress: opp.defaultValidatorAddress ?? null,
+                        });
+                      }}
+                      style={({ pressed }) => [
+                        styles.submitBtn,
+                        !canSubmit && styles.submitBtnDisabled,
+                        pressed && canSubmit && styles.submitBtnPressed,
+                      ]}
+                    >
+                      <AppText style={styles.submitBtnText} numberOfLines={1}>
+                        {ctaLabel}
+                      </AppText>
+                    </Pressable>
                   </View>
                 ) : null}
               </View>
@@ -478,15 +533,19 @@ const styles = StyleSheet.create({
   },
   rowCard: {
     backgroundColor: '#252525',
-    borderRadius: 14,
+    borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 11,
-    gap: 8,
+    paddingVertical: 12,
+    gap: 10,
   },
   rowTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44,
     gap: 10,
+  },
+  rowPressed: {
+    opacity: 0.85,
   },
   rowMeta: {
     flex: 1,
@@ -569,50 +628,85 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semibold,
   },
   enterPanel: {
-    gap: 8,
-    paddingTop: 6,
+    gap: 10,
+    paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255, 255, 255, 0.1)',
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
   },
-  presetRow: {
+  usdInputBox: {
     flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+    borderRadius: 12,
+    paddingHorizontal: 12,
     gap: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
-  presetBtn: {
-    flex: 1,
-    paddingVertical: 6,
-    borderRadius: 9,
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  presetBtnSelected: {
-    backgroundColor: '#FFFFFF',
-  },
-  presetText: {
-    color: 'rgba(255, 255, 255, 0.85)',
-    fontSize: 11,
+  usdPrefix: {
+    color: 'rgba(255, 255, 255, 0.55)',
+    fontSize: 16,
     fontFamily: Fonts.semibold,
-  },
-  presetTextSelected: {
-    color: '#111111',
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
   },
   amountInput: {
     flex: 1,
-    height: 38,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    minHeight: 44,
     color: '#FFFFFF',
-    fontSize: 13,
-    fontFamily: Fonts.medium,
+    fontSize: 16,
+    fontFamily: Fonts.semibold,
+    fontVariant: ['tabular-nums'],
+    paddingVertical: 0,
   },
-  ctaWrap: {
-    flex: 1,
+  unitTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  unitTagText: {
+    color: 'rgba(255, 255, 255, 0.72)',
+    fontSize: 11,
+    fontFamily: Fonts.semibold,
+    letterSpacing: 0.3,
+  },
+  conversionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+    gap: 8,
+  },
+  conversionPrimary: {
+    color: 'rgba(255, 255, 255, 0.78)',
+    fontSize: 12,
+    fontFamily: Fonts.medium,
+    fontVariant: ['tabular-nums'],
+  },
+  conversionRate: {
+    color: 'rgba(255, 255, 255, 0.42)',
+    fontSize: 11,
+    fontFamily: Fonts.regular,
+    fontVariant: ['tabular-nums'],
+  },
+  submitBtn: {
+    minHeight: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    backgroundColor: '#FF4245',
+  },
+  submitBtnDisabled: {
+    opacity: 0.42,
+  },
+  submitBtnPressed: {
+    transform: [{ scale: 0.96 }],
+  },
+  submitBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontFamily: Fonts.semibold,
   },
   actionRow: {
     flexDirection: 'row',

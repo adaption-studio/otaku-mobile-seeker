@@ -3,6 +3,29 @@ import { z } from 'zod';
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
 
+export interface BookmarkRemoteSync {
+  upsertBookmark(item: BookmarkedToken): Promise<void>;
+  removeBookmark(mintAddress: string): Promise<void>;
+  syncBookmarks(localItems: readonly BookmarkedToken[]): Promise<BookmarkedToken[] | null>;
+}
+
+let remoteSyncOverride: BookmarkRemoteSync | null | undefined;
+let inflightSync: Promise<BookmarkedToken[]> | null = null;
+
+async function resolveRemoteSync(): Promise<BookmarkRemoteSync | null> {
+  if (remoteSyncOverride !== undefined) {
+    return remoteSyncOverride;
+  }
+
+  try {
+    const mod = await import('./tokenBookmarksApi');
+
+    return mod.tokenBookmarksApi;
+  } catch {
+    return null;
+  }
+}
+
 export type BookmarkedToken = {
   readonly id: string;
   readonly name: string;
@@ -172,6 +195,12 @@ export const tokenBookmarksService = {
     if (exists) {
       writeBookmarks(current.filter((item) => item.id.toLowerCase() !== targetKey));
 
+      void resolveRemoteSync().then((remote) => {
+        if (remote !== null) {
+          void remote.removeBookmark(id).catch(() => {});
+        }
+      });
+
       return false;
     }
 
@@ -187,6 +216,12 @@ export const tokenBookmarksService = {
     };
 
     writeBookmarks([nextItem, ...current]);
+
+    void resolveRemoteSync().then((remote) => {
+      if (remote !== null) {
+        void remote.upsertBookmark(nextItem).catch(() => {});
+      }
+    });
 
     return true;
   },
@@ -258,5 +293,44 @@ export const tokenBookmarksService = {
     return () => {
       listeners.delete(listener);
     };
+  },
+
+  setRemoteSyncAdapter(adapter: BookmarkRemoteSync | null | undefined): void {
+    remoteSyncOverride = adapter;
+  },
+
+  async syncFromBackend(): Promise<BookmarkedToken[]> {
+    if (inflightSync !== null) {
+      return inflightSync;
+    }
+
+    const run = async (): Promise<BookmarkedToken[]> => {
+      const local = readBookmarks();
+      const remote = await resolveRemoteSync();
+
+      if (remote === null) {
+        return local;
+      }
+
+      try {
+        const merged = await remote.syncBookmarks(local);
+
+        if (merged !== null) {
+          writeBookmarks(merged);
+
+          return readBookmarks();
+        }
+      } catch {
+        // Offline or unauthenticated — keep local bookmarks intact.
+      }
+
+      return local;
+    };
+
+    inflightSync = run().finally(() => {
+      inflightSync = null;
+    });
+
+    return inflightSync;
   },
 };
