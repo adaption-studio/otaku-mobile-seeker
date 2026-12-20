@@ -61,7 +61,7 @@
     "lottie-react-native": "~7.5.0",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react-dom": "19.3.1",
     "react-native": "0.88.2",
     "react-native-ease": "^0.10.0",
     "react-native-enriched-markdown": "^1.1.1",
