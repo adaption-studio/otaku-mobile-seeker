@@ -26,7 +26,7 @@
     "@walletconnect/core": "^2.23.0",
     "@walletconnect/types": "^2.23.0",
     "@walletconnect/utils": "^2.23.0",
-    "ai": "^7.0.136",
+    "ai": "^7.1.5",
     "bs58": "^6.0.0",
     "buffer": "^6.0.3",
     "expo": "58",
