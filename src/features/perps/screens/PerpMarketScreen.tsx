@@ -16,10 +16,8 @@ import { PerpMarketStatsCard } from '../components/PerpMarketStatsCard';
 import { PerpOrderModal } from '../components/PerpOrderModal';
 import { PerpOrderbookCard } from '../components/PerpOrderbookCard';
 import { PerpTransactionsList } from '../components/PerpTransactionsList';
-import type { PerpDetailTab, PerpTimeframe } from '../domain/perpTypes';
+import { PERP_TIMEFRAMES, type PerpDetailTab } from '../domain/perpTypes';
 import { usePerpMarket } from '../hooks/usePerpMarket';
-
-const PERP_TIMEFRAMES: readonly PerpTimeframe[] = ['LIVE', '15M', '1H', '4H', '1D', '1W'];
 
 const FALLBACK_ICON = require('@/assets/home-screen/token/random-token.png');
 
@@ -114,7 +112,7 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
                 style={[styles.tfPill, active && styles.tfPillActive]}
               >
                 <AppText style={[styles.tfText, active && styles.tfTextActive]}>
-                  {tf === 'LIVE' ? '• LIVE' : tf}
+                  {tf}
                 </AppText>
               </Pressable>
             );
@@ -188,12 +186,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 22,
+    paddingHorizontal: 18,
     marginTop: 12,
     marginBottom: 18,
   },
   tfPill: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 16,
   },

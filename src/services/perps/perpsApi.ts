@@ -116,19 +116,19 @@ interface CandleQueryParams {
 
 export function mapTimeframeToQuery(timeframe: PerpTimeframe): CandleQueryParams {
   switch (timeframe) {
-    case 'LIVE':
-      return { timeframe: '1m', limit: 30 };
-    case '15M':
+    case '1m':
       return { timeframe: '1m', limit: 60 };
-    case '1H':
+    case '5m':
       return { timeframe: '5m', limit: 48 };
-    case '4H':
+    case '15m':
       return { timeframe: '15m', limit: 48 };
-    case '1D':
-      return { timeframe: '1h', limit: 24 };
-    case '1W':
+    case '30m':
+      return { timeframe: '30m', limit: 48 };
+    case '1h':
+      return { timeframe: '1h', limit: 48 };
+    case '4h':
       return { timeframe: '4h', limit: 42 };
-    case '1M':
+    case '1d':
       return { timeframe: '1d', limit: 30 };
   }
 }
@@ -324,6 +324,15 @@ export async function fetchPerpMarketDetail(
   const changeAmountUsd = markPrice - startPrice;
   const changePercent = startPrice > 0 ? (changeAmountUsd / startPrice) * 100 : 0;
 
+  const resolvedMaxLeverage = Math.max(
+    0,
+    ...(meta?.leverageTiers ?? []).map((tier) =>
+      typeof tier.maxLeverage === 'number' && Number.isFinite(tier.maxLeverage)
+        ? tier.maxLeverage
+        : 0,
+    ),
+  );
+
   const detail: PerpMarketDetail = {
     symbol,
     name: meta?.metadata?.name ?? symbol,
@@ -336,7 +345,7 @@ export async function fetchPerpMarketDetail(
     changePercent: Number.isFinite(changePercent) ? changePercent : 0,
     changeAmountUsd: Number.isFinite(changeAmountUsd) ? changeAmountUsd : 0,
     fundingRateHourlyPct: Number.isFinite(latestFundingRate) ? latestFundingRate / 100 : 0,
-    maxLeverage: meta?.leverageTiers?.[0]?.maxLeverage ?? 20,
+    maxLeverage: resolvedMaxLeverage > 0 ? resolvedMaxLeverage : 20,
     takerFeePct: (meta?.takerFee ?? 0.00035) * 100,
     makerFeePct: (meta?.makerFee ?? 0.00005) * 100,
     candles,

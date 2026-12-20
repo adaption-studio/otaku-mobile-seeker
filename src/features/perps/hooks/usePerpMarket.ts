@@ -101,9 +101,9 @@ function mergeIncomingTrades(
 
 export function usePerpMarket(rawSymbol: string) {
   const symbol = useMemo(() => normalizePerpSymbol(rawSymbol || 'SOL'), [rawSymbol]);
-  const initialCached = useMemo(() => getCachedPerpMarketDetail(symbol, '1D'), [symbol]);
+  const initialCached = useMemo(() => getCachedPerpMarketDetail(symbol, '15m'), [symbol]);
 
-  const [timeframe, setTimeframe] = useState<PerpTimeframe>('1D');
+  const [timeframe, setTimeframe] = useState<PerpTimeframe>('15m');
   const [chartMode, setChartMode] = useState<ChartMode>('line');
   const [scrubbedPrice, setScrubbedPrice] = useState<number | null>(null);
   const [market, setMarket] = useState<PerpMarketDetail | null>(() => initialCached?.detail ?? null);
@@ -335,7 +335,7 @@ export function usePerpMarket(rawSymbol: string) {
   const livePrices = useMemo<number[]>(() => {
     const base = market?.prices ?? [];
 
-    if (timeframe === 'LIVE' && liveTicks.length >= 2) {
+    if (timeframe === '1m' && liveTicks.length >= 2) {
       return [...base.slice(-20), ...liveTicks].slice(-MAX_LIVE_TICKS);
     }
 

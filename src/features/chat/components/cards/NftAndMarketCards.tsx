@@ -208,6 +208,17 @@ export const SwapPreviewChatCard = memo(function SwapPreviewChatCard({
   );
 });
 
+function normalizeDisplayPercent(raw: number): number {
+  if (!Number.isFinite(raw) || raw < 0) {
+    return 0;
+  }
+
+  // Guard against legacy cached cards that stored micro-USD * 100 (e.g. 45000000 -> 45).
+  const scaled = raw > 100 ? raw / 1_000_000 : raw;
+
+  return Math.max(0, Math.min(100, Math.round(scaled)));
+}
+
 export const PredictionMarketChatCard = memo(function PredictionMarketChatCard({
   card,
 }: {
@@ -232,23 +243,28 @@ export const PredictionMarketChatCard = memo(function PredictionMarketChatCard({
       </Pressable>
 
       <View style={styles.outcomeList}>
-        {card.outcomes.slice(0, 4).map((outcome) => (
-          <Pressable
-            key={outcome.marketId}
-            onPress={() => router.push(`/(app)/predict/${encodeURIComponent(card.eventId)}`)}
-            style={styles.outcomeRow}
-          >
-            <AppText style={styles.outcomeName} numberOfLines={1}>
-              {outcome.name}
-            </AppText>
-            <View style={styles.outcomeOdds}>
-              <AppText style={styles.probText}>{Math.round(outcome.probabilityPct)}%</AppText>
-              <View style={styles.yesPill}>
-                <AppText style={styles.yesText}>Yes {outcome.yesCents}¢</AppText>
+        {card.outcomes.slice(0, 4).map((outcome) => {
+          const probPct = normalizeDisplayPercent(outcome.probabilityPct);
+          const yesCents = normalizeDisplayPercent(outcome.yesCents);
+
+          return (
+            <Pressable
+              key={outcome.marketId}
+              onPress={() => router.push(`/(app)/predict/${encodeURIComponent(card.eventId)}`)}
+              style={styles.outcomeRow}
+            >
+              <AppText style={styles.outcomeName} numberOfLines={1}>
+                {outcome.name}
+              </AppText>
+              <View style={styles.outcomeOdds}>
+                <AppText style={styles.probText}>{probPct}%</AppText>
+                <View style={styles.yesPill}>
+                  <AppText style={styles.yesText}>Yes {yesCents}¢</AppText>
+                </View>
               </View>
-            </View>
-          </Pressable>
-        ))}
+            </Pressable>
+          );
+        })}
       </View>
 
       <PrimaryCardButton

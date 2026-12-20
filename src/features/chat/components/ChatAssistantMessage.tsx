@@ -311,8 +311,8 @@ export const ChatAssistantMessage = memo(function ChatAssistantMessage({
         <AppText color="textSecondary">{getToolProgressLabel(tools)}</AppText>
       ) : null}
 
-      {showMetadata && duration ? (
-        <ChatToolMetadataRow duration={duration} />
+      {showMetadata && !isStreaming && (duration || content.length > 0) ? (
+        <ChatToolMetadataRow duration={duration} copyText={content} />
       ) : null}
     </View>
   );

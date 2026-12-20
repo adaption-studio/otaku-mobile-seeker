@@ -221,20 +221,64 @@ export function prepareChatMessages(messages: UIMessage[]): UIMessage[] {
   });
 }
 
-export function serializeChatMessage(message: UIMessage) {
-  const parts: UIMessage['parts'] = message.parts.map((part) =>
-    part.type === 'file' ? { type: 'text', text: `[Image: ${part.filename ?? 'image'}]` } : part,
-  );
+const MAX_SYNC_TEXT_CHARS = 30_000;
 
-  const cleanText =
+const MAX_SYNC_PARTS = 64;
+
+export function serializeChatMessage(message: UIMessage) {
+  const parts: UIMessage['parts'] = [];
+
+  for (const part of message.parts) {
+    if (parts.length >= MAX_SYNC_PARTS) {
+      break;
+    }
+
+    if (part.type === 'file') {
+      parts.push({ type: 'text', text: `[Image: ${part.filename ?? 'image'}]` });
+      continue;
+    }
+
+    if (part.type === 'text') {
+      const text =
+        message.role === 'assistant'
+          ? chatDisplayText(part.text).slice(0, MAX_SYNC_TEXT_CHARS)
+          : part.text.slice(0, MAX_SYNC_TEXT_CHARS);
+
+      if (text.length > 0) {
+        parts.push({ type: 'text', text });
+      }
+
+      continue;
+    }
+
+    // Persist rendered interactive cards (`data-otaku-card`), but drop transient loading/proposal
+    // events and huge raw `tool-*` output blobs (which otherwise exceed the sync payload cap).
+    if (part.type === 'data-otaku-card') {
+      parts.push(part);
+    }
+  }
+
+  const rawCleanText =
     message.role === 'assistant'
       ? chatDisplayText(chatMessageText(message))
       : chatMessageText(message);
+
+  const cleanText = rawCleanText.slice(0, MAX_SYNC_TEXT_CHARS);
+
+  // Preserve lightweight tool-call summaries (name + state only, never giant raw outputs).
+  const toolSummaries = message.parts
+    .filter(isToolUIPart)
+    .slice(0, 16)
+    .map((part) => ({
+      type: part.type,
+      toolCallId: part.toolCallId,
+      state: part.state,
+    }));
 
   return {
     local_id: message.id,
     role: message.role,
     content: { text: cleanText, parts },
-    tool_calls: parts.filter(isToolUIPart),
+    tool_calls: toolSummaries,
   };
 }

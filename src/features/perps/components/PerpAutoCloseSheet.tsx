@@ -74,7 +74,7 @@ export const PerpAutoCloseSheet = memo(function PerpAutoCloseSheet({
   onClose,
 }: PerpAutoCloseSheetProps) {
   const insets = useSafeAreaInsets();
-  const [timeframe, setTimeframe] = useState<AutoCloseTimeframe>('1D');
+  const [timeframe, setTimeframe] = useState<AutoCloseTimeframe>('15m');
   const [chartMode, setChartMode] = useState<ChartMode>('candles');
   const [unit, setUnit] = useState<AutoCloseInputUnit>('price');
   const [showHint, setShowHint] = useState(false);
@@ -161,7 +161,7 @@ export const PerpAutoCloseSheet = memo(function PerpAutoCloseSheet({
       return;
     }
 
-    if (timeframe === '1D' && market.prices.length >= 2) {
+    if (timeframe === '15m' && market.prices.length >= 2) {
       setSeriesPrices(market.prices);
       setSeriesCandles(market.candles);
       setIsLoadingSeries(false);

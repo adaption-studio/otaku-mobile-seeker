@@ -1,11 +1,11 @@
 import type { CandleData } from '@/features/token-details/domain/tokenTypes';
-import type { PerpSide } from './perpTypes';
+import type { PerpSide, PerpTimeframe } from './perpTypes';
 
 export type AutoCloseTargetKind = 'tp' | 'sl';
 
 export type AutoCloseInputUnit = 'percent' | 'price';
 
-export type AutoCloseTimeframe = 'LIVE' | '1D' | '1W' | '1M';
+export type AutoCloseTimeframe = PerpTimeframe;
 
 export type PriceDomain = {
   readonly min: number;
@@ -318,13 +318,19 @@ export function getTimeAxisLabels(
   timeframe: AutoCloseTimeframe,
 ): readonly [string, string, string] {
   switch (timeframe) {
-    case 'LIVE':
-      return ['-20m', '-10m', 'Now'];
-    case '1D':
-      return ['06:00', '12:00', '18:00'];
-    case '1W':
+    case '1m':
+      return ['-45m', '-20m', 'Now'];
+    case '5m':
+      return ['-3h', '-1.5h', 'Now'];
+    case '15m':
+      return ['-9h', '-4h', 'Now'];
+    case '30m':
+      return ['-18h', '-9h', 'Now'];
+    case '1h':
+      return ['-36h', '-18h', 'Now'];
+    case '4h':
       return ['5d ago', '3d ago', 'Today'];
-    case '1M':
+    case '1d':
       return ['3w ago', '2w ago', 'Today'];
   }
 }

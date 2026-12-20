@@ -1,6 +1,16 @@
 import type { CandleData } from '@/features/token-details/domain/tokenTypes';
 
-export type PerpTimeframe = 'LIVE' | '15M' | '1H' | '4H' | '1D' | '1W' | '1M';
+export type PerpTimeframe = '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d';
+
+export const PERP_TIMEFRAMES: readonly PerpTimeframe[] = [
+  '1m',
+  '5m',
+  '15m',
+  '30m',
+  '1h',
+  '4h',
+  '1d',
+];
 
 export type PerpDetailTab = 'orderbook' | 'transactions' | 'details';
 

@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import {
   EnrichedMarkdownText,
+  type EnrichedMarkdownTextProps,
   type LinkPressEvent,
   type MarkdownStyle,
   type Md4cFlags,
@@ -40,6 +41,11 @@ const STREAMDOWN_REMEND_CONFIG: RemendOptions = {
 const CRYPTO_SAFE_MD4C_FLAGS: Md4cFlags = {
   latexMath: false,
   admonitions: true,
+};
+
+const OTAKU_SELECTION_MENU_CONFIG: NonNullable<EnrichedMarkdownTextProps['selectionMenuConfig']> = {
+  copyAsMarkdown: { enabled: false },
+  copyImageUrl: { enabled: false },
 };
 
 const OTAKU_MARKDOWN_STYLE: MarkdownStyle = {
@@ -197,12 +203,16 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content }: Mark
       <EnrichedMarkdownText
         allowTrailingMargin={false}
         containerStyle={styles.streamdown}
+        enableBlockContextMenu={false}
         flavor="github"
         markdown={processedMarkdown}
         markdownStyle={OTAKU_MARKDOWN_STYLE}
         md4cFlags={CRYPTO_SAFE_MD4C_FLAGS}
         onLinkPress={handleLinkPress}
         selectable
+        selectionColor="rgba(255, 66, 69, 0.28)"
+        selectionHandleColor="#FF4245"
+        selectionMenuConfig={OTAKU_SELECTION_MENU_CONFIG}
         streamingAnimation
       />
     </View>

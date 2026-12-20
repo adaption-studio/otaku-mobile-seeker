@@ -26,7 +26,7 @@ import {
   priceToY,
   yToPrice,
 } from '../domain/autoCloseMath';
-import type { PerpSide } from '../domain/perpTypes';
+import { PERP_TIMEFRAMES, type PerpSide } from '../domain/perpTypes';
 
 const CANDLE_STICK_ICON = require('@/assets/token-details-screen/candle-stick.svg');
 
@@ -52,7 +52,7 @@ const EDGE_AUTOSCROLL_ZONE_PX = 18;
 
 const EDGE_AUTOSCROLL_INTERVAL_MS = 36;
 
-const TIMEFRAMES: readonly AutoCloseTimeframe[] = ['LIVE', '1D', '1W', '1M'];
+const TIMEFRAMES: readonly AutoCloseTimeframe[] = PERP_TIMEFRAMES;
 
 const GREEN_ACCENT = '#27C840';
 
@@ -757,7 +757,6 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
                 onPress={() => onSelectTimeframe(tf)}
                 style={[styles.tfPill, isActive && styles.tfPillActive]}
               >
-                {tf === 'LIVE' ? <View style={styles.liveDot} /> : null}
                 <AppText style={[styles.tfText, isActive && styles.tfTextActive]}>{tf}</AppText>
               </Pressable>
             );
@@ -996,22 +995,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
+    gap: 8,
     marginBottom: 12,
   },
   timeframeGroup: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    gap: 2,
   },
   tfPill: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    minWidth: 52,
+    minWidth: 34,
     height: 32,
-    paddingHorizontal: 12,
+    paddingHorizontal: 7,
     borderRadius: 100,
   },
   tfPillActive: {

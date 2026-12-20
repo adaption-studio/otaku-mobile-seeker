@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -58,6 +58,10 @@ export const PerpOrderModal = memo(function PerpOrderModal({
   const [leverage, setLeverage] = useState(() => Math.min(5, market.maxLeverage));
   const [showOrderTypeSheet, setShowOrderTypeSheet] = useState(false);
   const [showAutoCloseSheet, setShowAutoCloseSheet] = useState(false);
+
+  useEffect(() => {
+    setLeverage((prev) => Math.max(1, Math.min(prev, Math.max(1, Math.round(market.maxLeverage)))));
+  }, [market.symbol, market.maxLeverage]);
 
   const handleChangeLimitPrice = useCallback((text: string) => {
     setLimitPriceState(sanitizeDecimalInput(text, 6));
