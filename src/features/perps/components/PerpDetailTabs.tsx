@@ -14,33 +14,40 @@ import { Fonts } from '@/design/foundations/fonts';
 import type { PerpDetailTab } from '../domain/perpTypes';
 
 type PerpDetailTabsProps = {
-  activeTab: PerpDetailTab;
-  onSelectTab: (tab: PerpDetailTab) => void;
+  readonly activeTab: PerpDetailTab;
+  readonly onSelectTab: (tab: PerpDetailTab) => void;
 };
 
-const TAB_GAP = 24;
+type TabIndex = 0 | 1 | 2 | 3;
+
+const TAB_GAP = 22;
 
 // Fallback metrics before onLayout fires; replaced immediately by measured tab bounds.
-const INITIAL_TAB_X: readonly [number, number, number] = [0, 108, 228];
-const INITIAL_TAB_WIDTH: readonly [number, number, number] = [84, 96, 52];
+const INITIAL_TAB_X: readonly [number, number, number, number] = [0, 62, 166, 238];
 
-function tabToIndex(tab: PerpDetailTab): number {
-  if (tab === 'orderbook') {
+const INITIAL_TAB_WIDTH: readonly [number, number, number, number] = [40, 82, 50, 50];
+
+function tabToIndex(tab: PerpDetailTab): TabIndex {
+  if (tab === 'chart') {
     return 0;
   }
 
-  if (tab === 'transactions') {
+  if (tab === 'orderbook') {
     return 1;
   }
 
-  return 2;
+  if (tab === 'transactions') {
+    return 2;
+  }
+
+  return 3;
 }
 
 export const PerpDetailTabs = memo(function PerpDetailTabs({
   activeTab,
   onSelectTab,
 }: PerpDetailTabsProps) {
-  const progress = useSharedValue(tabToIndex(activeTab));
+  const progress = useSharedValue<number>(tabToIndex(activeTab));
   const tabX = useSharedValue<number[]>([...INITIAL_TAB_X]);
   const tabWidth = useSharedValue<number[]>([...INITIAL_TAB_WIDTH]);
 
@@ -52,10 +59,11 @@ export const PerpDetailTabs = memo(function PerpDetailTabs({
   }, [activeTab, progress]);
 
   const handleTabLayout = useCallback(
-    (index: 0 | 1 | 2) => (event: LayoutChangeEvent) => {
+    (index: TabIndex) => (event: LayoutChangeEvent) => {
       const { x, width } = event.nativeEvent.layout;
       const nextX = [...tabX.value];
       const nextWidth = [...tabWidth.value];
+
       nextX[index] = x;
       nextWidth[index] = width;
       tabX.value = nextX;
@@ -64,23 +72,37 @@ export const PerpDetailTabs = memo(function PerpDetailTabs({
     [tabWidth, tabX],
   );
 
-  const orderbookStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 1, 2], [1, 0.45, 0.45]),
+  const chartStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 1, 2, 3], [1, 0.45, 0.45, 0.45]),
   }));
 
-  const transactionsStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 1, 2], [0.45, 1, 0.45]),
+  const orderbookStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 1, 2, 3], [0.45, 1, 0.45, 0.45]),
+  }));
+
+  const tradesStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 1, 2, 3], [0.45, 0.45, 1, 0.45]),
   }));
 
   const detailsStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 1, 2], [0.45, 0.45, 1]),
+    opacity: interpolate(progress.value, [0, 1, 2, 3], [0.45, 0.45, 0.45, 1]),
   }));
 
   const indicatorStyle = useAnimatedStyle(() => {
     const xs = tabX.value;
     const widths = tabWidth.value;
-    const translateX = interpolate(progress.value, [0, 1, 2], [xs[0], xs[1], xs[2]]);
-    const width = interpolate(progress.value, [0, 1, 2], [widths[0], widths[1], widths[2]]);
+
+    const translateX = interpolate(
+      progress.value,
+      [0, 1, 2, 3],
+      [xs[0] ?? 0, xs[1] ?? 62, xs[2] ?? 166, xs[3] ?? 238],
+    );
+
+    const width = interpolate(
+      progress.value,
+      [0, 1, 2, 3],
+      [widths[0] ?? 40, widths[1] ?? 82, widths[2] ?? 50, widths[3] ?? 50],
+    );
 
     return {
       transform: [{ translateX }],
@@ -93,11 +115,26 @@ export const PerpDetailTabs = memo(function PerpDetailTabs({
       <View style={styles.tabsRow}>
         <Pressable
           accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'orderbook' }}
-          onPress={() => onSelectTab('orderbook')}
+          accessibilityState={{ selected: activeTab === 'chart' }}
+          onPress={() => onSelectTab('chart')}
           onLayout={handleTabLayout(0)}
           hitSlop={8}
-          style={styles.tabItem}
+          style={({ pressed }) => [styles.tabItem, pressed && styles.scalePressed]}
+        >
+          <Animated.View style={chartStyle}>
+            <AppText numberOfLines={1} style={styles.tabLabel}>
+              Chart
+            </AppText>
+          </Animated.View>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'orderbook' }}
+          onPress={() => onSelectTab('orderbook')}
+          onLayout={handleTabLayout(1)}
+          hitSlop={8}
+          style={({ pressed }) => [styles.tabItem, pressed && styles.scalePressed]}
         >
           <Animated.View style={orderbookStyle}>
             <AppText numberOfLines={1} style={styles.tabLabel}>
@@ -110,13 +147,13 @@ export const PerpDetailTabs = memo(function PerpDetailTabs({
           accessibilityRole="tab"
           accessibilityState={{ selected: activeTab === 'transactions' }}
           onPress={() => onSelectTab('transactions')}
-          onLayout={handleTabLayout(1)}
+          onLayout={handleTabLayout(2)}
           hitSlop={8}
-          style={styles.tabItem}
+          style={({ pressed }) => [styles.tabItem, pressed && styles.scalePressed]}
         >
-          <Animated.View style={transactionsStyle}>
+          <Animated.View style={tradesStyle}>
             <AppText numberOfLines={1} style={styles.tabLabel}>
-              Transactions
+              Trades
             </AppText>
           </Animated.View>
         </Pressable>
@@ -125,9 +162,9 @@ export const PerpDetailTabs = memo(function PerpDetailTabs({
           accessibilityRole="tab"
           accessibilityState={{ selected: activeTab === 'details' }}
           onPress={() => onSelectTab('details')}
-          onLayout={handleTabLayout(2)}
+          onLayout={handleTabLayout(3)}
           hitSlop={8}
-          style={styles.tabItem}
+          style={({ pressed }) => [styles.tabItem, pressed && styles.scalePressed]}
         >
           <Animated.View style={detailsStyle}>
             <AppText numberOfLines={1} style={styles.tabLabel}>
@@ -146,22 +183,28 @@ export const PerpDetailTabs = memo(function PerpDetailTabs({
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 22,
-    marginBottom: 14,
+    paddingHorizontal: 18,
+    marginTop: 6,
+    marginBottom: 12,
   },
   tabsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: TAB_GAP,
-    paddingBottom: 10,
   },
   tabItem: {
     flexShrink: 0,
+    minHeight: 38,
+    justifyContent: 'center',
     alignItems: 'flex-start',
+    paddingBottom: 6,
+  },
+  scalePressed: {
+    transform: [{ scale: 0.96 }],
   },
   tabLabel: {
     fontFamily: Fonts.displayMedium,
-    fontSize: 15,
+    fontSize: 14.5,
     lineHeight: 20,
     color: palette.white,
   },

@@ -12,7 +12,11 @@ export const PERP_TIMEFRAMES: readonly PerpTimeframe[] = [
   '1d',
 ];
 
-export type PerpDetailTab = 'orderbook' | 'transactions' | 'details';
+export type PerpDetailTab = 'chart' | 'orderbook' | 'transactions' | 'details';
+
+export type PerpOrderbookMetricMode = 'size' | 'total';
+
+export const PERP_ORDERBOOK_DEPTH = 18;
 
 export type PerpSide = 'long' | 'short';
 

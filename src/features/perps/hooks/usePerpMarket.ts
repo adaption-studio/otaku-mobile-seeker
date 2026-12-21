@@ -16,12 +16,14 @@ import { fetchPortfolio } from '@/services/portfolio/portfolioApi';
 import { walletRealtimeClient } from '@/services/realtime/walletRealtimeClient';
 import { generateCandles } from '@/features/token-details/domain/candleHelpers';
 import type { CandleData, ChartMode } from '@/features/token-details/domain/tokenTypes';
-import type {
-  PerpMarketDetail,
-  PerpOrderbook,
-  PerpSide,
-  PerpTimeframe,
-  PerpTradeFill,
+import { getTimeframeDurationMs } from '../domain/perpChartFormatters';
+import {
+  PERP_ORDERBOOK_DEPTH,
+  type PerpMarketDetail,
+  type PerpOrderbook,
+  type PerpSide,
+  type PerpTimeframe,
+  type PerpTradeFill,
 } from '../domain/perpTypes';
 
 const MAX_LIVE_TICKS = 60;
@@ -104,7 +106,7 @@ export function usePerpMarket(rawSymbol: string) {
   const initialCached = useMemo(() => getCachedPerpMarketDetail(symbol, '15m'), [symbol]);
 
   const [timeframe, setTimeframe] = useState<PerpTimeframe>('15m');
-  const [chartMode, setChartMode] = useState<ChartMode>('line');
+  const [chartMode, setChartMode] = useState<ChartMode>('candles');
   const [scrubbedPrice, setScrubbedPrice] = useState<number | null>(null);
   const [market, setMarket] = useState<PerpMarketDetail | null>(() => initialCached?.detail ?? null);
 
@@ -193,7 +195,7 @@ export function usePerpMarket(rawSymbol: string) {
     const unsubBook = walletRealtimeClient.subscribeChannel(
       { channel: 'l2Book', symbol },
       (payload) => {
-        const nextBook = parsePhoenixL2BookMessage(payload, symbol, 10);
+        const nextBook = parsePhoenixL2BookMessage(payload, symbol, PERP_ORDERBOOK_DEPTH);
 
         if (nextBook === null) {
           return;
@@ -376,6 +378,30 @@ export function usePerpMarket(rawSymbol: string) {
     return [...base.slice(0, -1), updatedLast];
   }, [market?.candles, liveMarkPrice, livePrices]);
 
+  const liveCandleTimestamps = useMemo<number[]>(() => {
+    const rawTimes = market?.candleTimestamps ?? [];
+
+    if (rawTimes.length === liveCandles.length && rawTimes.length > 0) {
+      return rawTimes;
+    }
+
+    if (liveCandles.length === 0) {
+      return [];
+    }
+
+    const nowMs = Date.now();
+    const stepMs = getTimeframeDurationMs(timeframe);
+    const synthesized: number[] = [];
+
+    for (let idx = 0; idx < liveCandles.length; idx += 1) {
+      const barsBack = liveCandles.length - 1 - idx;
+
+      synthesized.push(nowMs - barsBack * stepMs);
+    }
+
+    return synthesized;
+  }, [market?.candleTimestamps, liveCandles, timeframe]);
+
   const initialPrice = livePrices[0] ?? currentPrice;
 
   const currentChangeAmount = useMemo(() => {
@@ -418,6 +444,7 @@ export function usePerpMarket(rawSymbol: string) {
     trades,
     livePrices,
     liveCandles,
+    liveCandleTimestamps,
     timeframe,
     setTimeframe,
     chartMode,

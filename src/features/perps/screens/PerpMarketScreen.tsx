@@ -5,24 +5,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
-import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { TokenDescriptionCard } from '@/features/token-details/components/TokenDescriptionCard';
 import { TokenDetailsHeader } from '@/features/token-details/components/TokenDetailsHeader';
-import { TokenPriceChart } from '@/features/token-details/components/TokenPriceChart';
 import { TokenPriceSection } from '@/features/token-details/components/TokenPriceSection';
 import { PerpDetailTabs } from '../components/PerpDetailTabs';
 import { PerpMarketStatsCard } from '../components/PerpMarketStatsCard';
-import { PerpOrderModal } from '../components/PerpOrderModal';
 import { PerpOrderbookCard } from '../components/PerpOrderbookCard';
+import { PerpOrderModal } from '../components/PerpOrderModal';
+import { PerpTradingChart } from '../components/PerpTradingChart';
 import { PerpTransactionsList } from '../components/PerpTransactionsList';
-import { PERP_TIMEFRAMES, type PerpDetailTab } from '../domain/perpTypes';
+import type { PerpDetailTab } from '../domain/perpTypes';
 import { usePerpMarket } from '../hooks/usePerpMarket';
 
 const FALLBACK_ICON = require('@/assets/home-screen/token/random-token.png');
 
 type PerpMarketScreenProps = {
-  symbol: string;
+  readonly symbol: string;
 };
 
 export const PerpMarketScreen = memo(function PerpMarketScreen({
@@ -31,7 +30,7 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const [activeTab, setActiveTab] = useState<PerpDetailTab>('orderbook');
+  const [activeTab, setActiveTab] = useState<PerpDetailTab>('chart');
 
   const {
     symbol,
@@ -40,6 +39,7 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
     trades,
     livePrices,
     liveCandles,
+    liveCandleTimestamps,
     timeframe,
     setTimeframe,
     chartMode,
@@ -64,8 +64,13 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
     }
   }, [router]);
 
+  const handleScrubEnd = useCallback(() => {
+    setScrubbedPrice(null);
+  }, [setScrubbedPrice]);
+
   const isPositive = currentChangePercent >= 0;
   const iconSource = market?.logoUri ? { uri: market.logoUri } : FALLBACK_ICON;
+  const liveAnchorPrice = market?.markPrice ?? currentPrice;
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 8 }]}>
@@ -87,42 +92,29 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
           changeAmountUsd={currentChangeAmount}
         />
 
-        <TokenPriceChart
-          data={livePrices}
-          candles={liveCandles}
-          isPositive={isPositive}
-          isLoading={isChartLoading}
-          chartMode={chartMode}
-          onToggleChartMode={setChartMode}
-          onScrub={setScrubbedPrice}
-          onScrubEnd={() => setScrubbedPrice(null)}
-        />
-
-        {/* Timeframe Selector */}
-        <View style={styles.timeframeRow}>
-          {PERP_TIMEFRAMES.map((tf) => {
-            const active = tf === timeframe;
-
-            return (
-              <Pressable
-                key={tf}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() => setTimeframe(tf)}
-                style={[styles.tfPill, active && styles.tfPillActive]}
-              >
-                <AppText style={[styles.tfText, active && styles.tfTextActive]}>
-                  {tf}
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </View>
-
         <PerpDetailTabs activeTab={activeTab} onSelectTab={setActiveTab} />
 
-        {activeTab === 'orderbook' ? (
-          <PerpOrderbookCard orderbook={orderbook} isLive={isRealtimeConnected} />
+        {activeTab === 'chart' ? (
+          <PerpTradingChart
+            prices={livePrices}
+            candles={liveCandles}
+            timestamps={liveCandleTimestamps}
+            livePrice={liveAnchorPrice > 0 ? liveAnchorPrice : currentPrice}
+            isPositive={isPositive}
+            isLoading={isChartLoading}
+            timeframe={timeframe}
+            onSelectTimeframe={setTimeframe}
+            chartMode={chartMode}
+            onToggleChartMode={setChartMode}
+            onScrub={setScrubbedPrice}
+            onScrubEnd={handleScrubEnd}
+          />
+        ) : activeTab === 'orderbook' ? (
+          <PerpOrderbookCard
+            orderbook={orderbook}
+            symbol={symbol}
+            isLive={isRealtimeConnected}
+          />
         ) : activeTab === 'transactions' ? (
           <PerpTransactionsList
             symbol={symbol}
@@ -180,31 +172,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingTop: 4,
-  },
-  timeframeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    marginTop: 12,
-    marginBottom: 18,
-  },
-  tfPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 16,
-  },
-  tfPillActive: {
-    backgroundColor: '#2A2A2A',
-  },
-  tfText: {
-    fontFamily: Fonts.displayMedium,
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.45)',
-  },
-  tfTextActive: {
-    color: palette.white,
+    paddingTop: 2,
   },
   bottomBar: {
     position: 'absolute',
@@ -236,6 +204,7 @@ const styles = StyleSheet.create({
     color: '#0D0D0E',
   },
   pressed: {
-    opacity: 0.82,
+    opacity: 0.88,
+    transform: [{ scale: 0.96 }],
   },
 });

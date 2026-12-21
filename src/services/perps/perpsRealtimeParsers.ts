@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
-import type {
-  PerpOrderbook,
-  PerpOrderbookLevel,
-  PerpTradeFill,
+import {
+  PERP_ORDERBOOK_DEPTH,
+  type PerpOrderbook,
+  type PerpOrderbookLevel,
+  type PerpTradeFill,
 } from '@/features/perps/domain/perpTypes';
 import type { CandleData } from '@/features/token-details/domain/tokenTypes';
 
@@ -45,7 +46,7 @@ export type StreamJsonValue =
 
 export type StreamPayload = { readonly [key: string]: StreamJsonValue };
 
-const DEFAULT_BOOK_DEPTH = 10;
+const DEFAULT_BOOK_DEPTH = PERP_ORDERBOOK_DEPTH;
 
 const numericValueSchema = z
   .union([z.number(), z.string()])

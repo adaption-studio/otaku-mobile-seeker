@@ -7,11 +7,12 @@ import {
   type PerpPositionDto,
   type StreamPayload,
 } from '@/services/perps/perpsRealtimeParsers';
-import type {
-  PerpMarketDetail,
-  PerpOrderbook,
-  PerpOrderbookLevel,
-  PerpTimeframe,
+import {
+  PERP_ORDERBOOK_DEPTH,
+  type PerpMarketDetail,
+  type PerpOrderbook,
+  type PerpOrderbookLevel,
+  type PerpTimeframe,
 } from '@/features/perps/domain/perpTypes';
 import type { CandleData } from '@/features/token-details/domain/tokenTypes';
 
@@ -200,8 +201,8 @@ export async function fetchPerpOrderbook(rawSymbol: string): Promise<PerpOrderbo
     parse: parseJsonBody<OrderbookEnvelope>,
   });
 
-  const bids = mapLevels(envelope.data?.bids, 8);
-  const asks = mapLevels(envelope.data?.asks, 8);
+  const bids = mapLevels(envelope.data?.bids, PERP_ORDERBOOK_DEPTH);
+  const asks = mapLevels(envelope.data?.asks, PERP_ORDERBOOK_DEPTH);
   const bestBid = bids[0]?.price ?? 0;
   const bestAsk = asks[0]?.price ?? 0;
   const midPrice = bestBid > 0 && bestAsk > 0 ? (bestBid + bestAsk) / 2 : bestBid || bestAsk;
@@ -327,7 +328,7 @@ export async function fetchPerpMarketDetail(
   const resolvedMaxLeverage = Math.max(
     0,
     ...(meta?.leverageTiers ?? []).map((tier) =>
-      typeof tier.maxLeverage === 'number' && Number.isFinite(tier.maxLeverage)
+      tier.maxLeverage !== undefined && Number.isFinite(tier.maxLeverage)
         ? tier.maxLeverage
         : 0,
     ),
