@@ -12,6 +12,7 @@ import type { ChartMode, TimeframeOption, TokenDetails } from '../domain/tokenTy
 export function useTokenDetails(tokenId: string) {
   const router = useRouter();
   const { showSuccess, showWarning } = useNotification();
+
   const resolvedMint = useMemo(
     () => tokenRepository.resolveMint(tokenId || 'sol'),
     [tokenId],
@@ -20,21 +21,27 @@ export function useTokenDetails(tokenId: string) {
   const [activeTimeframe, setActiveTimeframe] = useState<TimeframeOption>('24H');
   const [chartMode, setChartMode] = useState<ChartMode>('candles');
   const [scrubbedPrice, setScrubbedPrice] = useState<number | null>(null);
+
   const [token, setToken] = useState<TokenDetails>(
     () =>
       tokenRepository.getCachedTokenDetails(resolvedMint, '24H') ??
       tokenRepository.createPlaceholder(resolvedMint),
   );
+
   const [isLoading, setIsLoading] = useState(
     () => tokenRepository.getCachedTokenDetails(resolvedMint, '24H') === undefined,
   );
+
   const [isChartLoading, setIsChartLoading] = useState(
     () => tokenRepository.getCachedTokenDetails(resolvedMint, '24H') === undefined,
   );
+
   const [error, setError] = useState<string | null>(null);
+
   const [isBookmarked, setIsBookmarked] = useState<boolean>(() =>
     tokenBookmarksService.isBookmarked(resolvedMint),
   );
+
   const requestRef = useRef(0);
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -96,6 +103,7 @@ export function useTokenDetails(tokenId: string) {
 
   useEffect(() => {
     setIsBookmarked(tokenBookmarksService.isBookmarked(resolvedMint));
+
     return tokenBookmarksService.subscribe(() => {
       setIsBookmarked(tokenBookmarksService.isBookmarked(resolvedMint));
     });

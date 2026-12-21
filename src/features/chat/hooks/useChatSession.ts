@@ -9,7 +9,7 @@ import { authenticatedChatFetch } from '@/services/chat/authenticatedChatFetch';
 import { ChatHistorySync } from '@/services/chat/chatHistorySync';
 import { chatMessageText } from '@/services/chat/chatProtocol';
 import { createChatTransport } from '@/services/chat/chatTransport';
-import { formatDuration } from '../domain/chatHelpers';
+import { formatDuration, formatVideoClock, inferAttachmentKind } from '../domain/chatHelpers';
 import { chatResponseErrorMessage } from '../domain/chatErrors';
 import {
   cardLoadingSchema,
@@ -337,23 +337,60 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
   const sendMessage = useCallback(async (text: string, media?: AttachedMedia, token?: AttachedToken) => {
     if (busyRef.current || isLoadingHistory || historyError || (!text.trim() && !media && !token)) return;
 
-    if (media && !media.dataUrl) {
-      setRequestError('Please attach the image again before sending.');
+    const hasFrames = Boolean(media?.frames && media.frames.length > 0);
+
+    if (media && !media.dataUrl && !hasFrames) {
+      setRequestError('Please attach the file again before sending.');
 
       return;
     }
 
-    const prompt = text.trim() || (media ? 'Describe this image.' : 'Tell me about this token.');
+    const mediaKind = media ? inferAttachmentKind(media) : undefined;
 
-    const content = token ? `${prompt}\n\n[CONTEXT:${JSON.stringify({
-      address: token.address, symbol: token.symbol, name: token.name,
-    })}]` : prompt;
+    const defaultMediaPrompt =
+      mediaKind === 'video'
+        ? 'Analyze this video clip.'
+        : mediaKind === 'document'
+          ? 'Analyze and summarize this document.'
+          : 'Describe this image.';
 
+    const prompt = text.trim() || (media ? defaultMediaPrompt : 'Tell me about this token.');
+
+    const videoContextNote =
+      media && mediaKind === 'video' && hasFrames
+        ? `\n\n[VIDEO_ATTACHMENT: "${media.name ?? 'video.mp4'}"${
+            formatVideoClock(media.durationMs) ? ` (${formatVideoClock(media.durationMs)})` : ''
+          } — ${media.frames?.length ?? 0} sampled keyframes attached below in chronological order]`
+        : '';
+
+    const tokenContextNote = token
+      ? `\n\n[CONTEXT:${JSON.stringify({
+          address: token.address,
+          symbol: token.symbol,
+          name: token.name,
+        })}]`
+      : '';
+
+    const content = `${prompt}${videoContextNote}${tokenContextNote}`;
     const parts: ChatUIMessage['parts'] = [{ type: 'text', text: content }];
 
-    if (media?.dataUrl) parts.push({
-      type: 'file', mediaType: media.type ?? 'image/jpeg', url: media.dataUrl, filename: media.name,
-    });
+    if (media && hasFrames && media.frames) {
+      media.frames.forEach((frame, frameIdx) => {
+        parts.push({
+          type: 'file',
+          mediaType: frame.mediaType || 'image/jpeg',
+          url: frame.dataUrl,
+          filename: `${media.name ?? 'video'}_frame_${frameIdx + 1}.jpg`,
+        });
+      });
+    } else if (media?.dataUrl) {
+      parts.push({
+        type: 'file',
+        mediaType: media.type ?? 'image/jpeg',
+        url: media.dataUrl,
+        filename: media.name,
+      });
+    }
 
     clearError();
     setRequestError(undefined);
@@ -363,12 +400,23 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     busyRef.current = true;
     const session = conversation;
 
+    const historyMedia: AttachedMedia | undefined = media
+      ? {
+          uri: media.kind === 'document' ? '' : media.uri,
+          kind: mediaKind,
+          name: media.name,
+          type: media.type,
+          size: media.size,
+          durationMs: media.durationMs,
+        }
+      : undefined;
+
     try {
       await sendSdkMessage({
         parts,
         metadata: {
           createdAt: startedAtRef.current,
-          attachedMedia: media ? { ...media, dataUrl: undefined } : undefined,
+          attachedMedia: historyMedia,
           attachedToken: token,
         },
       });
@@ -438,7 +486,10 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
     return {
       id: message.id,
       role: message.role,
-      content: parsedAssistant !== undefined ? parsedAssistant.content : rawText.split('\n\n[CONTEXT:')[0],
+      content:
+        parsedAssistant !== undefined
+          ? parsedAssistant.content
+          : rawText.split('\n\n[VIDEO_ATTACHMENT:')[0]?.split('\n\n[CONTEXT:')[0] ?? '',
       card: parsedAssistant?.card,
       cardLoading,
       createdAt: message.metadata?.createdAt ?? 0,
@@ -503,10 +554,17 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
 
     try {
       const prepared = await prepareStudioTokenLaunch({
+        platform: draft.platform,
         name: draft.name,
         ticker: draft.ticker,
         description: draft.description,
         preset: draft.preset,
+        initialBuySol: draft.initialBuySol ?? undefined,
+        bagsProtocol: draft.bagsProtocol,
+        mayhemMode: draft.mayhemMode,
+        imageUrl: draft.imageUrl ?? undefined,
+        imageBytesBase64: draft.imageBytesBase64 ?? undefined,
+        imageContentType: draft.imageContentType ?? undefined,
         websiteUrl: draft.websiteUrl ?? undefined,
         twitterUrl: draft.twitterUrl ?? undefined,
         telegramUrl: draft.telegramUrl ?? undefined,
@@ -552,7 +610,7 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
           ? cause.message
           : cause instanceof Error
             ? cause.message
-            : 'Unable to prepare Jupiter Studio launch transaction.';
+            : 'Unable to prepare token launch transaction.';
 
       setApprovalError(msg);
       setRequestError(msg);
@@ -1329,7 +1387,9 @@ export function useChatSession(initialToken?: AttachedToken, chatId?: string) {
             yieldNotice ??
             (isStudioLaunch
               ? `Token launched on Jupiter Studio! Mint: ${result.signature}`
-              : currentProposal?.kind === 'token_cleanup'
+              : currentProposal?.kind === 'token_launch'
+                ? `Token launch confirmed on-chain! Signature: ${result.signature}`
+                : currentProposal?.kind === 'token_cleanup'
                 ? `SOL rent reclaimed! Signature: ${result.signature}`
                 : currentProposal?.kind === 'studio_claim_fee'
                   ? `Studio creator fees claimed! Signature: ${result.signature}`

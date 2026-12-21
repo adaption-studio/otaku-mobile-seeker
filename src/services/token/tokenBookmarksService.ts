@@ -10,6 +10,7 @@ export interface BookmarkRemoteSync {
 }
 
 let remoteSyncOverride: BookmarkRemoteSync | null | undefined;
+
 let inflightSync: Promise<BookmarkedToken[]> | null = null;
 
 async function resolveRemoteSync(): Promise<BookmarkRemoteSync | null> {

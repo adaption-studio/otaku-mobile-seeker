@@ -181,11 +181,13 @@ export const YieldOpportunitiesChatCard = memo(function YieldOpportunitiesChatCa
             const isUsdSupported = isYieldUsdInputSupported(opp.tokenSymbol);
             const isStable = isYieldStablecoinSymbol(opp.tokenSymbol);
             const tokenUsdPrice = resolveYieldTokenUsdPrice(opp.tokenSymbol, liveSolPriceUsd);
+
             const conversion = isUsdSupported
               ? convertUsdToYieldTokenAmount(usdInput, tokenUsdPrice, opp.tokenSymbol)
               : null;
 
             const directTokenAmount = Number(usdInput.trim());
+
             const canSubmit = isUsdSupported
               ? conversion !== null
               : Number.isFinite(directTokenAmount) && directTokenAmount > 0;

@@ -399,6 +399,7 @@ describe('VaultService', () => {
           }
 
           const pwdBytes = new TextEncoder().encode(`hw-hmac:${password}`);
+
           const baseKey = await globalThis.crypto.subtle.importKey(
             'raw',
             pwdBytes,

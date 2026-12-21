@@ -190,6 +190,20 @@ export function chatDisplayText(raw: string): string {
   return decodedContent.length > 0 ? decodedContent : located.leadingProse;
 }
 
+function formatHistoricalFilePlaceholder(mediaType: string, filename: string | undefined): string {
+  const lower = mediaType.toLowerCase();
+
+  if (lower.startsWith('video/')) {
+    return `[Video: ${filename ?? 'video'}]`;
+  }
+
+  if (lower.startsWith('image/')) {
+    return `[Image: ${filename ?? 'image'}]`;
+  }
+
+  return `[Document: ${filename ?? 'document'}]`;
+}
+
 /** Mobile backend deliberately accepts clean text/file history, without replayed tools or raw JSON envelopes. */
 export function prepareChatMessages(messages: UIMessage[]): UIMessage[] {
   return messages.flatMap((message, index) => {
@@ -202,9 +216,9 @@ export function prepareChatMessages(messages: UIMessage[]): UIMessage[] {
 
       if (part.type !== 'file') return [];
 
-      // Keep image bytes on the current turn only, like the old mobile app.
+      // Keep inline attachment bytes on the current turn only so history stays lean.
       if (index < messages.length - 1 || !/^(data:|https?:\/\/)/.test(part.url)) {
-        return [{ type: 'text', text: `[Image: ${part.filename ?? 'image'}]` }];
+        return [{ type: 'text', text: formatHistoricalFilePlaceholder(part.mediaType, part.filename) }];
       }
 
       return [part];
@@ -234,7 +248,7 @@ export function serializeChatMessage(message: UIMessage) {
     }
 
     if (part.type === 'file') {
-      parts.push({ type: 'text', text: `[Image: ${part.filename ?? 'image'}]` });
+      parts.push({ type: 'text', text: formatHistoricalFilePlaceholder(part.mediaType, part.filename) });
       continue;
     }
 

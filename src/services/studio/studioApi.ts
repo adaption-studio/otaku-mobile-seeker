@@ -13,6 +13,7 @@ import {
 } from '@/services/tx-firewall/txFirewallTypes';
 
 export type PrepareStudioLaunchRequest = {
+  readonly platform?: 'jupiter_studio' | 'bags' | 'pump';
   readonly name: string;
   readonly ticker: string;
   readonly description: string;
@@ -23,9 +24,13 @@ export type PrepareStudioLaunchRequest = {
   readonly antiSniping?: boolean;
   readonly feeBps?: 100 | 200;
   readonly isLpLocked?: boolean;
+  readonly initialBuySol?: number;
+  readonly bagsProtocol?: 'meteora' | 'raydium';
+  readonly mayhemMode?: boolean;
   readonly websiteUrl?: string;
   readonly twitterUrl?: string;
   readonly telegramUrl?: string;
+  readonly imageUrl?: string;
   readonly imageBytesBase64?: string;
   readonly imageContentType?: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
 };

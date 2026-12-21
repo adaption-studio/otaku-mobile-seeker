@@ -13,13 +13,27 @@ export interface AttachedToken {
   iconUrl?: string;
 }
 
+export type AttachedMediaKind = 'image' | 'video' | 'document';
+
+export interface AttachedMediaFrame {
+  dataUrl: string;
+  mediaType: string;
+  timestampMs?: number;
+}
+
 export interface AttachedMedia {
   uri: string;
-  /** Request-only image bytes, never persisted in chat history. */
+  kind?: AttachedMediaKind;
+  /** Request-only payload bytes, never persisted in chat history. */
   dataUrl?: string;
+  /** Request-only extracted video keyframes for multimodal vision analysis. */
+  frames?: AttachedMediaFrame[];
+  /** Optional preview thumbnail URI or data URL for video clips. */
+  thumbnailUri?: string;
   name?: string;
   type?: string;
   size?: number;
+  durationMs?: number;
 }
 
 export type ChatUIMessage = UIMessage<

@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -384,7 +386,7 @@ class NativeAssistantModule : Module() {
       }
     }
 
-    /** Launches AssistantPickerActivity for "files", "photos", "camera", or "screen" and resolves with the attachment. */
+    /** Launches AssistantPickerActivity for "files", "photos", "video", "camera", or "screen" and resolves with the attachment. */
     AsyncFunction("pickAttachment") { kind: String, promise: Promise ->
       val context = appContext.reactContext ?: run {
         promise.resolve(null)
@@ -404,6 +406,90 @@ class NativeAssistantModule : Module() {
         pendingPickPromise = null
         promise.resolve(null)
       }
+    }
+
+    /** Extracts evenly spaced JPEG keyframes from a local video URI for multimodal AI vision analysis. */
+    AsyncFunction("extractVideoFrames") { uriString: String, maxFrames: Int, promise: Promise ->
+      val context = appContext.reactContext ?: run {
+        promise.resolve(null)
+        return@AsyncFunction
+      }
+
+      Thread {
+        val retriever = MediaMetadataRetriever()
+        try {
+          val parsedUri = Uri.parse(uriString)
+          if (parsedUri.scheme == "file" && parsedUri.path != null) {
+            retriever.setDataSource(parsedUri.path)
+          } else {
+            retriever.setDataSource(context, parsedUri)
+          }
+
+          val durationMs =
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+          val clampedCount = maxFrames.coerceIn(1, 4)
+          val ratios = when (clampedCount) {
+            1 -> listOf(0.15)
+            2 -> listOf(0.15, 0.70)
+            3 -> listOf(0.10, 0.50, 0.85)
+            else -> listOf(0.08, 0.36, 0.64, 0.90)
+          }
+
+          val frames = mutableListOf<Map<String, Any>>()
+          for (ratio in ratios) {
+            val timestampMs = if (durationMs > 0L) (durationMs * ratio).toLong() else 0L
+            val rawFrame = retriever.getFrameAtTime(
+              timestampMs * 1000L,
+              MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+            ) ?: continue
+
+            val maxEdge = 960
+            val longest = maxOf(rawFrame.width, rawFrame.height)
+            val scaled = if (longest > maxEdge && longest > 0) {
+              val scale = maxEdge.toFloat() / longest.toFloat()
+              Bitmap.createScaledBitmap(
+                rawFrame,
+                maxOf(1, (rawFrame.width * scale).toInt()),
+                maxOf(1, (rawFrame.height * scale).toInt()),
+                true
+              )
+            } else {
+              rawFrame
+            }
+            if (scaled !== rawFrame) {
+              rawFrame.recycle()
+            }
+
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 78, out)
+            scaled.recycle()
+
+            val dataUrl = "data:image/jpeg;base64,${Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)}"
+            frames.add(
+              mapOf(
+                "dataUrl" to dataUrl,
+                "mediaType" to "image/jpeg",
+                "timestampMs" to timestampMs
+              )
+            )
+          }
+
+          promise.resolve(
+            mapOf(
+              "durationMs" to durationMs,
+              "frames" to frames
+            )
+          )
+        } catch (e: Exception) {
+          Log.w(TAG, "Failed to extract video keyframes", e)
+          promise.resolve(null)
+        } finally {
+          try {
+            retriever.release()
+          } catch (_: Exception) {
+          }
+        }
+      }.start()
     }
 
     /** True when the screenshot accessibility service is enabled by the user. */

@@ -26,6 +26,7 @@ describe('tokenBookmarksService', () => {
 
   it('toggles bookmarks on and off and notifies subscribers', () => {
     let notifications = 0;
+
     const unsubscribe = tokenBookmarksService.subscribe(() => {
       notifications += 1;
     });

@@ -147,16 +147,20 @@ export function resolveTokenCandidate(
   }
 
   const cachedDetails = deps.getCachedDetails?.(externalMint);
+
   const resolvedIcon =
     safeHttpsIcon(spec.iconUrl) ??
     safeHttpsIcon(cachedDetails?.iconUrl) ??
     cachedDetails?.icon ??
     deps.genericIcon;
+
   const resolvedPrice = parsePositiveUsd(spec.priceUsd) ?? cachedDetails?.priceUsd ?? 0;
+
   const resolvedName =
     spec.name?.trim() ||
     cachedDetails?.name ||
     `Token ${externalMint.slice(0, 4)}…${externalMint.slice(-4)}`;
+
   const resolvedTicker = formatDisplayTicker(
     spec.symbol ?? cachedDetails?.ticker ?? spec.tokenOrSymbol,
     externalMint,

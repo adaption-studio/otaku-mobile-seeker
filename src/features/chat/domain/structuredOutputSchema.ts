@@ -171,6 +171,11 @@ export const nftCollectionCardSchema = z.object({
   totalSupply: z.number().nullable(),
 });
 
+export const nftAttributeSchema = z.object({
+  traitType: z.string(),
+  value: z.string(),
+});
+
 export const nftItemCardSchema = z.object({
   type: z.literal('nft_item'),
   name: z.string(),
@@ -180,6 +185,25 @@ export const nftItemCardSchema = z.object({
   mintAddress: z.string(),
   floorPriceSol: z.number().nullable(),
   floorPriceUsd: z.number().nullable(),
+  attributes: z.array(nftAttributeSchema).max(12).optional(),
+});
+
+export const nftGalleryItemSchema = z.object({
+  name: z.string(),
+  mintAddress: z.string(),
+  imageUrl: z.string().nullable(),
+  attributes: z.array(nftAttributeSchema).max(8),
+});
+
+export const nftGalleryCardSchema = z.object({
+  type: z.literal('nft_gallery'),
+  collectionName: z.string(),
+  collectionSlug: z.string().nullable(),
+  collectionIconUrl: z.string().nullable(),
+  floorPriceSol: z.number().nullable(),
+  floorPriceUsd: z.number().nullable(),
+  page: z.number().int().min(1),
+  items: z.array(nftGalleryItemSchema).min(1).max(10),
 });
 
 export const swapPreviewCardSchema = z.object({
@@ -301,6 +325,7 @@ export const cardLoadingSchema = z.object({
     'wallet_tx_history',
     'nft_collection',
     'nft_item',
+    'nft_gallery',
     'swap_preview',
     'prediction_market',
     'perp_market',
@@ -677,6 +702,7 @@ export const otakuCardSchema = z.discriminatedUnion('type', [
   walletTxHistoryCardSchema,
   nftCollectionCardSchema,
   nftItemCardSchema,
+  nftGalleryCardSchema,
   swapPreviewCardSchema,
   predictionMarketCardSchema,
   perpMarketCardSchema,
@@ -850,6 +876,107 @@ export function escapeApproxTildesForMarkdown(markdown: string): string {
   }
 
   return out;
+}
+
+const GFM_TABLE_SEPARATOR_PATTERN = /\|\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|/u;
+
+/**
+ * Normalizes collapsed or unseparated GFM tables emitted by LLMs (e.g.
+ * `pick one: | Col1 | Col2 | |---|---| | A | B || C | D |`) into valid
+ * blank-line-separated multi-line GFM tables so `md4c` renders native tables
+ * instead of raw pipe walls. Skips fenced code blocks verbatim.
+ */
+export function normalizeMarkdownTables(markdown: string): string {
+  if (!markdown.includes('|')) {
+    return markdown;
+  }
+
+  const lines = markdown.split('\n');
+  const out: string[] = [];
+  let inFence = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? '';
+    const trimmed = line.trim();
+
+    if (trimmed.startsWith('```')) {
+      inFence = !inFence;
+      out.push(line);
+      continue;
+    }
+
+    if (inFence) {
+      out.push(line);
+      continue;
+    }
+
+    // Case 1: Inline collapsed table on a single line containing a GFM separator row.
+    const sepMatch = GFM_TABLE_SEPARATOR_PATTERN.exec(line);
+
+    if (sepMatch !== null && !/^\s*\|[\s:|-]+\|\s*$/u.test(line)) {
+      const sepStart = sepMatch.index;
+      const sepText = sepMatch[0].trim();
+      const beforeSep = line.slice(0, sepStart);
+      const afterSep = line.slice(sepStart + sepMatch[0].length);
+
+      const firstPipe = beforeSep.indexOf('|');
+
+      if (firstPipe !== -1) {
+        const prosePrefix = beforeSep.slice(0, firstPipe).trimEnd();
+        const headerRow = beforeSep.slice(firstPipe).trim();
+
+        if (prosePrefix.length > 0) {
+          out.push(prosePrefix);
+          out.push('');
+        } else if (out.length > 0 && (out[out.length - 1] ?? '').trim().length > 0) {
+          out.push('');
+        }
+
+        out.push(headerRow);
+        out.push(sepText);
+
+        const bodyTrimmed = afterSep.trim();
+
+        if (bodyTrimmed.length > 0) {
+          const normalizedBody = bodyTrimmed
+            .replace(/\|\s*\|(?=\s*[^|\s])/gu, '|\n|')
+            .split('\n')
+            .map((row) => {
+              const cleanRow = row.trim();
+
+              if (!cleanRow) {
+                return '';
+              }
+
+              const withLeading = cleanRow.startsWith('|') ? cleanRow : `| ${cleanRow}`;
+
+              return withLeading.endsWith('|') ? withLeading : `${withLeading} |`;
+            })
+            .filter((row) => row.length > 0);
+
+          out.push(...normalizedBody);
+        }
+
+        continue;
+      }
+    }
+
+    // Case 2: Standard multi-line GFM table missing a preceding blank line.
+    const nextLine = i + 1 < lines.length ? (lines[i + 1] ?? '') : '';
+
+    const isTableHeader =
+      trimmed.startsWith('|')
+      && trimmed.endsWith('|')
+      && /^\s*\|[\s:|-]+\|\s*$/u.test(nextLine);
+
+    if (isTableHeader && out.length > 0 && (out[out.length - 1] ?? '').trim().length > 0) {
+      out.push('');
+    }
+
+    out.push(line);
+  }
+
+  return out.join('\n');
 }
 
 function extractLastBalancedJsonObject(raw: string): string | null {

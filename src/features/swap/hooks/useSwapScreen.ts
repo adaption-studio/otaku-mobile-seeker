@@ -132,11 +132,13 @@ export function useSwapScreen(initialInput?: SwapInitialParams | string) {
 
   const [inputToken, setInputToken] = useState<SwapToken>(defaultInput);
   const [outputToken, setOutputToken] = useState<SwapToken>(defaultOutput);
+
   const [inputAmount, setInputAmountState] = useState<string>(() =>
     normalizedParams.initialAmount
       ? sanitizeDecimalInput(normalizedParams.initialAmount, defaultInput.decimals ?? 9)
       : '',
   );
+
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
   const [isQuoting, setIsQuoting] = useState<boolean>(false);
   const [quote, setQuote] = useState<SwapQuoteResponse | null>(null);

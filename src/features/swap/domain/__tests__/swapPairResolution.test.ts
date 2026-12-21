@@ -9,9 +9,13 @@ import {
 import type { SwapToken } from '../swapTypes';
 
 const SOL_MINT = 'So11111111111111111111111111111111111111112';
+
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+
 const BONK_MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
+
 const SANTA_MINT = '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr';
+
 const GENERIC_ICON = { uri: 'https://cdn.otakufinance.trade/generic.png' };
 
 const SOL_TOKEN: SwapToken = {

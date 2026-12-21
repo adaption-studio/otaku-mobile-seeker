@@ -405,6 +405,7 @@ export const PerpAutoCloseSheet = memo(function PerpAutoCloseSheet({
       editingField === 'tp' && draftText.length > 0
         ? (() => {
             const parsed = parseTargetDraftNumber(draftText);
+
             if (parsed === null) return tpPrice;
 
             return unit === 'percent'
@@ -417,6 +418,7 @@ export const PerpAutoCloseSheet = memo(function PerpAutoCloseSheet({
       editingField === 'sl' && draftText.length > 0
         ? (() => {
             const parsed = parseTargetDraftNumber(draftText);
+
             if (parsed === null) return slPrice;
 
             return unit === 'percent'
@@ -427,6 +429,7 @@ export const PerpAutoCloseSheet = memo(function PerpAutoCloseSheet({
 
     const finalTpPct =
       finalTp !== null ? Number(targetPriceToPct(referenceEntry, finalTp, side, 'tp').toFixed(2)) : null;
+
     const finalSlPct =
       finalSl !== null ? Number(targetPriceToPct(referenceEntry, finalSl, side, 'sl').toFixed(2)) : null;
 
@@ -602,6 +605,7 @@ export const PerpAutoCloseSheet = memo(function PerpAutoCloseSheet({
                           commitDraftField(editingField, draftText);
                           setEditingField(null);
                         }
+
                         setUnit('price');
                       }}
                       style={[
@@ -629,6 +633,7 @@ export const PerpAutoCloseSheet = memo(function PerpAutoCloseSheet({
                           commitDraftField(editingField, draftText);
                           setEditingField(null);
                         }
+
                         setUnit('percent');
                       }}
                       style={[

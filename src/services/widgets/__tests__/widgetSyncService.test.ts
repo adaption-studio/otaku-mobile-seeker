@@ -24,6 +24,7 @@ mock.module('../OtakuMarketWidget', () => ({
 }));
 
 const { parseWidgetSource, parseWidgetTheme } = await import('../widgetPreferences');
+
 const {
   buildTokenDeepLink,
   buildWidgetSnapshotProps,

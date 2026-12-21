@@ -38,6 +38,18 @@ export const PHOENIX_PROGRAM_ID = 'PhoeNiXZ8ByJGLkxNfZRnkUfjvmuYqLR89jjFHGqdXY';
 
 export const METEORA_DBC_PROGRAM_ID = 'dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN';
 
+export const METEORA_DAMM_V2_PROGRAM_ID = 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG';
+
+export const BAGS_FEE_SHARE_V1_PROGRAM_ID = 'FEEhPbKVKnco9EXnaY3i4R5rQVUx91wgVfu8qokixywi';
+
+export const BAGS_FEE_SHARE_V2_PROGRAM_ID = 'FEE2tBhCKAt7shrod19QttSVREUYPiyMzoku1mL1gqVK';
+
+export const RAYDIUM_LAUNCHLAB_PROGRAM_ID = 'LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj';
+
+export const PUMP_PROGRAM_ID = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P';
+
+export const PUMP_MAYHEM_PROGRAM_ID = 'MAyhSmzXzV1pTf7LsNkrNwkWKTo4ougAJ1PPg47MD4e';
+
 export const METAPLEX_TOKEN_METADATA_PROGRAM_ID = 'metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s';
 
 export const STAKE_PROGRAM_ID = 'Stake11111111111111111111111111111111111111';
@@ -63,6 +75,12 @@ export const ASSISTANT_ALLOWED_PROGRAMS = new Set<string>([
   JUPITER_V6_PROGRAM_ID,
   PHOENIX_PROGRAM_ID,
   METEORA_DBC_PROGRAM_ID,
+  METEORA_DAMM_V2_PROGRAM_ID,
+  BAGS_FEE_SHARE_V1_PROGRAM_ID,
+  BAGS_FEE_SHARE_V2_PROGRAM_ID,
+  RAYDIUM_LAUNCHLAB_PROGRAM_ID,
+  PUMP_PROGRAM_ID,
+  PUMP_MAYHEM_PROGRAM_ID,
   METAPLEX_TOKEN_METADATA_PROGRAM_ID,
   STAKE_PROGRAM_ID,
   MARINADE_PROGRAM_ID,
@@ -306,7 +324,48 @@ export function auditTransactionInstructions(params: {
     };
   }
 
-  for (const ix of message.instructions) {
+  const normalizedInstructions: {
+    readonly programAddressIndex: number;
+    readonly accountIndices: readonly number[];
+    readonly data: Uint8Array;
+  }[] = [];
+
+  if (message.version === 1) {
+    for (let i = 0; i < message.instructionHeaders.length; i += 1) {
+      const header = message.instructionHeaders[i];
+      const payload = message.instructionPayloads[i];
+
+      if (header === undefined || payload === undefined) {
+        return {
+          allowed: false,
+          findings: [
+            {
+              code: 'malformed_transaction',
+              severity: 'block',
+              message: 'Solana v1 transaction has mismatched instruction headers and payloads.',
+            },
+          ],
+          programIds: [],
+        };
+      }
+
+      normalizedInstructions.push({
+        programAddressIndex: header.programAccountIndex,
+        accountIndices: [...payload.instructionAccountIndices],
+        data: Uint8Array.from(payload.instructionData),
+      });
+    }
+  } else {
+    for (const ix of message.instructions) {
+      normalizedInstructions.push({
+        programAddressIndex: ix.programAddressIndex,
+        accountIndices: ix.accountIndices !== undefined ? [...ix.accountIndices] : [],
+        data: ix.data !== undefined ? Uint8Array.from(ix.data) : new Uint8Array(0),
+      });
+    }
+  }
+
+  for (const ix of normalizedInstructions) {
     const programId = resolvedAccountKeys[ix.programAddressIndex];
 
     if (programId === undefined) {
@@ -320,13 +379,10 @@ export function auditTransactionInstructions(params: {
 
     programSet.add(programId);
 
-    const data = ix.data !== undefined ? Uint8Array.from(ix.data) : new Uint8Array(0);
-    const accounts = ix.accountIndices !== undefined ? [...ix.accountIndices] : [];
-
     inspectSingleInstruction({
       programId,
-      accountIndices: accounts,
-      data,
+      accountIndices: ix.accountIndices,
+      data: ix.data,
       resolvedAccountKeys,
       signerAddress,
       checkAllowlist: true,

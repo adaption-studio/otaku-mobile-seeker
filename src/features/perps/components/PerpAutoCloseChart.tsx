@@ -235,6 +235,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
       if (movesUp && y <= TOP_INSET + EDGE_AUTOSCROLL_ZONE_PX) {
         const intensity =
           1 - Math.max(0, y - TOP_INSET) / Math.max(1, EDGE_AUTOSCROLL_ZONE_PX);
+
         const step = span * (0.025 + 0.065 * intensity);
         const nextMax = Math.min(entryPrice * 1_001, cur.max + step);
 
@@ -252,8 +253,10 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
         }
       } else if (!movesUp && y >= TOP_INSET + PLOT_HEIGHT - EDGE_AUTOSCROLL_ZONE_PX) {
         const distFromBottom = TOP_INSET + PLOT_HEIGHT - y;
+
         const intensity =
           1 - Math.max(0, distFromBottom) / Math.max(1, EDGE_AUTOSCROLL_ZONE_PX);
+
         const step = span * (0.025 + 0.055 * intensity);
         const nextMin = Math.max(entryPrice * 0.001, cur.min - step);
 
@@ -295,6 +298,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
   const commitTpFromY = useCallback(
     (yVal: number, ended: boolean) => {
       lastDragYRef.current = ended ? null : yVal;
+
       const nextPrice = yToPrice(
         yVal,
         frozenDomainRef.current,
@@ -314,6 +318,7 @@ export const PerpAutoCloseChart = memo(function PerpAutoCloseChart({
   const commitSlFromY = useCallback(
     (yVal: number, ended: boolean) => {
       lastDragYRef.current = ended ? null : yVal;
+
       const nextPrice = yToPrice(
         yVal,
         frozenDomainRef.current,

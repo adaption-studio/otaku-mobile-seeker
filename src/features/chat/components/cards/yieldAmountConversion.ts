@@ -28,6 +28,7 @@ export function sanitizeUsdDecimalInput(raw: string): string {
   }
 
   const whole = cleaned.slice(0, dotIndex).slice(0, 10);
+
   const fraction = cleaned
     .slice(dotIndex + 1)
     .replace(/\./g, '')

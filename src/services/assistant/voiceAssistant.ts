@@ -15,7 +15,18 @@ export interface AssistantEventPayload {
   initialPrompt?: string;
 }
 
-export type AssistantAttachmentKind = 'screen' | 'photos' | 'camera' | 'files';
+export type AssistantAttachmentKind = 'screen' | 'photos' | 'video' | 'camera' | 'files';
+
+export interface ExtractedVideoFrame {
+  dataUrl: string;
+  mediaType: string;
+  timestampMs?: number;
+}
+
+export interface ExtractedVideoFramesResult {
+  durationMs: number;
+  frames: ExtractedVideoFrame[];
+}
 
 /** Attachment forwarded from the native overlay into the chat stream. */
 export interface AssistantAttachment {
@@ -62,6 +73,7 @@ type NativeAssistantBridge = {
   setAssistantThinking(thinking: boolean): Promise<void>;
   captureScreenshot(): Promise<AssistantAttachment | null>;
   pickAttachment(kind: AssistantAttachmentKind): Promise<AssistantAttachment | null>;
+  extractVideoFrames?(uriString: string, maxFrames: number): Promise<ExtractedVideoFramesResult | null>;
   isScreenshotEnabled(): Promise<boolean>;
   openScreenshotSettings(): Promise<void>;
   startVoiceCapture?(): Promise<boolean>;
@@ -368,6 +380,32 @@ export const VoiceAssistantService = {
       console.warn(
         '[VoiceAssistant] Failed to pick attachment:',
         err instanceof Error ? err.message : String(err)
+      );
+
+      return null;
+    }
+  },
+
+  /**
+   * Extracts up to `maxFrames` JPEG keyframes from a local video URI for multimodal AI vision.
+   * Returns `null` when unavailable in an older native binary so callers can degrade gracefully.
+   */
+  async extractVideoFrames(
+    uriString: string,
+    maxFrames = 4,
+  ): Promise<ExtractedVideoFramesResult | null> {
+    if (!nativeModule?.extractVideoFrames) {
+      return null;
+    }
+
+    try {
+      const result = await nativeModule.extractVideoFrames(uriString, maxFrames);
+
+      return result ?? null;
+    } catch (err: unknown) {
+      console.warn(
+        '[VoiceAssistant] Failed to extract video frames:',
+        err instanceof Error ? err.message : String(err),
       );
 
       return null;

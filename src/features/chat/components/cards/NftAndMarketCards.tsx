@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { memo, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
@@ -17,10 +17,13 @@ import {
   useCardCurrencyFormatters,
   WebCardHeader,
 } from './CardPrimitives';
+import { NftLightboxModal, type NftLightboxEntry } from './NftLightboxModal';
 
 type NftCollectionCardData = Extract<OtakuCard, { type: 'nft_collection' }>;
 
 type NftItemCardData = Extract<OtakuCard, { type: 'nft_item' }>;
+
+type NftGalleryCardData = Extract<OtakuCard, { type: 'nft_gallery' }>;
 
 type SwapPreviewCardData = Extract<OtakuCard, { type: 'swap_preview' }>;
 
@@ -86,11 +89,41 @@ export const NftItemChatCard = memo(function NftItemChatCard({
 }) {
   const safeImg = safeHttpsUrl(card.imageUrl);
   const { formatPrice } = useCardCurrencyFormatters();
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const lightboxItems = useMemo<readonly NftLightboxEntry[]>(
+    () => [
+      {
+        name: card.name,
+        mintAddress: card.mintAddress,
+        imageUrl: card.imageUrl,
+        attributes: card.attributes,
+      },
+    ],
+    [card.attributes, card.imageUrl, card.mintAddress, card.name],
+  );
+
+  const previewTraits = card.attributes?.slice(0, 3) ?? [];
 
   return (
     <ChatCardSurface>
       {safeImg ? (
-        <Image source={{ uri: safeImg }} style={styles.nftArt} contentFit="cover" cachePolicy="memory-disk" />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`View ${card.name} full size`}
+          onPress={() => setLightboxOpen(true)}
+          style={({ pressed }) => [styles.nftArtFrame, pressed && styles.pressedScale]}
+        >
+          <Image
+            source={{ uri: safeImg }}
+            style={styles.nftArtImage}
+            contentFit="contain"
+            cachePolicy="memory-disk"
+          />
+          <View pointerEvents="none" style={styles.expandBadge}>
+            <Ionicons name="expand-outline" size={14} color="#FFFFFF" />
+          </View>
+        </Pressable>
       ) : null}
 
       <View style={styles.rowBetween}>
@@ -116,6 +149,18 @@ export const NftItemChatCard = memo(function NftItemChatCard({
         </View>
       </View>
 
+      {previewTraits.length > 0 ? (
+        <View style={styles.traitChipRow}>
+          {previewTraits.map((trait) => (
+            <View key={`${trait.traitType}:${trait.value}`} style={styles.traitChip}>
+              <AppText style={styles.traitChipText} numberOfLines={1}>
+                {trait.value}
+              </AppText>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
       <PrimaryCardButton
         label="Open on Magic Eden"
         tone="neutral"
@@ -125,6 +170,122 @@ export const NftItemChatCard = memo(function NftItemChatCard({
             `https://magiceden.io/item-details/${encodeURIComponent(card.mintAddress)}`,
           );
         }}
+      />
+
+      <NftLightboxModal
+        visible={lightboxOpen}
+        collectionName={card.collectionName}
+        floorPriceSol={card.floorPriceSol}
+        floorPriceUsd={card.floorPriceUsd}
+        items={lightboxItems}
+        initialIndex={0}
+        onClose={() => setLightboxOpen(false)}
+      />
+    </ChatCardSurface>
+  );
+});
+
+export const NftGalleryChatCard = memo(function NftGalleryChatCard({
+  card,
+}: {
+  card: NftGalleryCardData;
+}) {
+  const { formatPrice } = useCardCurrencyFormatters();
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  return (
+    <ChatCardSurface>
+      <View style={styles.rowBetween}>
+        <View style={styles.identity}>
+          <TokenAvatar uri={card.collectionIconUrl} label={card.collectionName} size={32} />
+          <View style={styles.flexCol}>
+            <AppText style={styles.title} numberOfLines={1}>
+              {card.collectionName}
+            </AppText>
+            <AppText style={styles.subtitle} numberOfLines={1}>
+              {card.floorPriceSol !== null
+                ? `Floor ${card.floorPriceSol.toFixed(2)} SOL${
+                    card.floorPriceUsd !== null ? ` · ${formatPrice(card.floorPriceUsd)}` : ''
+                  }`
+                : 'Solana NFT Collection'}
+            </AppText>
+          </View>
+        </View>
+
+        <View style={styles.galleryCountPill}>
+          <AppText style={styles.galleryCountText}>{card.items.length} NFTs</AppText>
+        </View>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={GALLERY_TILE_WIDTH + GALLERY_TILE_GAP}
+        decelerationRate="fast"
+        contentContainerStyle={styles.galleryScrollContent}
+      >
+        {card.items.map((item, idx) => {
+          const itemImg = safeHttpsUrl(item.imageUrl);
+          const leadTrait = item.attributes[0];
+
+          return (
+            <Pressable
+              key={item.mintAddress}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${item.name} full size`}
+              onPress={() => setLightboxIndex(idx)}
+              style={({ pressed }) => [styles.galleryTile, pressed && styles.pressedScale]}
+            >
+              <View style={styles.galleryArtFrame}>
+                {itemImg ? (
+                  <Image
+                    source={{ uri: itemImg }}
+                    style={styles.nftArtImage}
+                    contentFit="contain"
+                    cachePolicy="memory-disk"
+                  />
+                ) : (
+                  <Ionicons name="image-outline" size={28} color="rgba(255, 255, 255, 0.3)" />
+                )}
+                <View pointerEvents="none" style={styles.expandBadge}>
+                  <Ionicons name="expand-outline" size={13} color="#FFFFFF" />
+                </View>
+              </View>
+
+              <View style={styles.galleryTileMeta}>
+                <AppText style={styles.galleryTileTitle} numberOfLines={1}>
+                  {item.name}
+                </AppText>
+                <AppText style={styles.galleryTileSubtitle} numberOfLines={1}>
+                  {leadTrait ? `${leadTrait.traitType}: ${leadTrait.value}` : 'Tap to inspect'}
+                </AppText>
+              </View>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {card.collectionSlug ? (
+        <PrimaryCardButton
+          label="Open Collection on Magic Eden"
+          tone="neutral"
+          icon="open-outline"
+          onPress={() => {
+            void safeOpenHttpsUrl(
+              `https://magiceden.io/marketplace/${encodeURIComponent(card.collectionSlug ?? '')}`,
+            );
+          }}
+        />
+      ) : null}
+
+      <NftLightboxModal
+        visible={lightboxIndex !== null}
+        collectionName={card.collectionName}
+        floorPriceSol={card.floorPriceSol}
+        floorPriceUsd={card.floorPriceUsd}
+        items={card.items}
+        initialIndex={lightboxIndex ?? 0}
+        onClose={() => setLightboxIndex(null)}
       />
     </ChatCardSurface>
   );
@@ -190,6 +351,7 @@ export const SwapPreviewChatCard = memo(function SwapPreviewChatCard({
         tone="green"
         icon="swap-horizontal"
         onPress={() => {
+          // SAFETY: Expo Router typed routes register `/(app)/swap` with these query params.
           router.push({
             pathname: '/(app)/swap',
             params: {
@@ -336,6 +498,10 @@ export const PerpMarketChatCard = memo(function PerpMarketChatCard({
   );
 });
 
+const GALLERY_TILE_WIDTH = 212;
+
+const GALLERY_TILE_GAP = 10;
+
 const styles = StyleSheet.create({
   banner: {
     width: '100%',
@@ -343,11 +509,108 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: '#252525',
   },
-  nftArt: {
+  // Full 1:1 uncropped artwork frame with better-ui pure-white 1px low-opacity outline
+  nftArtFrame: {
     width: '100%',
-    height: 210,
+    aspectRatio: 1,
+    maxHeight: 300,
     borderRadius: 16,
-    backgroundColor: '#252525',
+    backgroundColor: '#141416',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.10)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nftArtImage: {
+    width: '100%',
+    height: '100%',
+  },
+  expandBadge: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(0, 0, 0, 0.58)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  traitChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  traitChip: {
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    maxWidth: '48%',
+  },
+  traitChipText: {
+    fontFamily: Fonts.regular,
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.72)',
+  },
+  galleryCountPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  galleryCountText: {
+    fontFamily: Fonts.medium,
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontVariant: ['tabular-nums'],
+  },
+  galleryScrollContent: {
+    gap: GALLERY_TILE_GAP,
+    paddingRight: 4,
+  },
+  // Concentric gallery tile: outer 16 = inner art frame 10 + padding 6
+  galleryTile: {
+    width: GALLERY_TILE_WIDTH,
+    backgroundColor: '#222225',
+    borderRadius: 16,
+    padding: 6,
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  galleryArtFrame: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 10,
+    backgroundColor: '#141416',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.10)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  galleryTileMeta: {
+    paddingHorizontal: 4,
+    paddingBottom: 2,
+    gap: 2,
+  },
+  galleryTileTitle: {
+    fontFamily: Fonts.medium,
+    fontSize: 13.5,
+    color: '#FFFFFF',
+  },
+  galleryTileSubtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.54)',
+  },
+  pressedScale: {
+    opacity: 0.9,
+    transform: [{ scale: 0.96 }],
   },
   rowBetween: {
     flexDirection: 'row',

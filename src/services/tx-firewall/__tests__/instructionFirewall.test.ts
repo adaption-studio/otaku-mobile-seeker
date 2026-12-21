@@ -1,10 +1,17 @@
 import { describe, expect, it, mock } from 'bun:test';
 import {
+  address,
+  appendTransactionMessageInstruction,
+  compileTransactionMessage,
+  createTransactionMessage,
   getCompiledTransactionMessageEncoder,
   getTransactionEncoder,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
   type Address,
   type Blockhash,
   type SignatureBytes,
+  type TransactionMessageBytes,
 } from '@solana/kit';
 
 mock.module('@/services/solana/rpcClient', () => ({
@@ -20,9 +27,13 @@ const { decodeAltAddressesFromBytes } = await import('../altResolver');
 
 const {
   auditTransactionInstructions,
+  BAGS_FEE_SHARE_V2_PROGRAM_ID,
   DRIFT_PROGRAM_ID,
   KAMINO_FARMS_PROGRAM_ID,
   KAMINO_LEND_PROGRAM_ID,
+  PUMP_MAYHEM_PROGRAM_ID,
+  PUMP_PROGRAM_ID,
+  RAYDIUM_LAUNCHLAB_PROGRAM_ID,
   KAMINO_VAULT_PROGRAM_ID,
   MARINADE_PROGRAM_ID,
   METAPLEX_TOKEN_METADATA_PROGRAM_ID,
@@ -662,5 +673,110 @@ describe('instructionFirewall & altResolver', () => {
 
       expect(parsed.success).toBe(true);
     }
+  });
+
+  it('audits Solana v1 (Bags.fm) and Pump.fun create_v2 transactions accurately while blocking v1 attacks', () => {
+    const payer = address(SIGNER);
+
+    const buildV1Tx = (
+      programId: string,
+      data: Uint8Array,
+    ): { txBase64: string; accounts: string[] } => {
+      const msgV1 = appendTransactionMessageInstruction(
+        {
+          programAddress: address(programId),
+          accounts: [{ address: payer, role: 3 }],
+          data,
+        },
+        setTransactionMessageLifetimeUsingBlockhash(
+          {
+            blockhash: '11111111111111111111111111111111' as Blockhash,
+            lastValidBlockHeight: 100n,
+          },
+          setTransactionMessageFeePayer(payer, createTransactionMessage({ version: 1 })),
+        ),
+      );
+
+      const compiled = compileTransactionMessage(msgV1);
+      const msgBytes = getCompiledTransactionMessageEncoder().encode(compiled);
+
+      const txBytes = getTransactionEncoder().encode({
+        // SAFETY: `getCompiledTransactionMessageEncoder().encode` returns exact serialized TransactionMessageBytes.
+        messageBytes: msgBytes as TransactionMessageBytes,
+        signatures: { [payer]: null },
+      });
+
+      return {
+        txBase64: bytesToBase64(new Uint8Array(txBytes)),
+        accounts: [...compiled.staticAccounts],
+      };
+    };
+
+    // Valid Bags.fm v1 launch transactions (Bags Fee Share V2 + Raydium LaunchLab)
+    const bagsV1 = buildV1Tx(BAGS_FEE_SHARE_V2_PROGRAM_ID, new Uint8Array([1, 2, 3, 4]));
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: bagsV1.txBase64,
+        resolvedAccountKeys: bagsV1.accounts,
+        signerAddress: SIGNER,
+      }).allowed,
+    ).toBe(true);
+
+    const raydiumV1 = buildV1Tx(RAYDIUM_LAUNCHLAB_PROGRAM_ID, new Uint8Array([9, 8, 7]));
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: raydiumV1.txBase64,
+        resolvedAccountKeys: raydiumV1.accounts,
+        signerAddress: SIGNER,
+      }).allowed,
+    ).toBe(true);
+
+    // Malicious Solana v1 SystemProgram::Assign (1) MUST be hard-blocked!
+    const assignData = new Uint8Array(36);
+
+    assignData[0] = 1;
+
+    const maliciousAssignV1 = buildV1Tx(SYSTEM_PROGRAM_ID, assignData);
+
+    const assignVerdict = auditTransactionInstructions({
+      transactionBase64: maliciousAssignV1.txBase64,
+      resolvedAccountKeys: maliciousAssignV1.accounts,
+      signerAddress: SIGNER,
+    });
+
+    expect(assignVerdict.allowed).toBe(false);
+    expect(assignVerdict.findings[0]?.code).toBe('blocked_assign');
+
+    // Unverified program in Solana v1 MUST be hard-blocked!
+    const unverifiedV1 = buildV1Tx(ATTACKER, new Uint8Array([0]));
+
+    const unverifiedVerdict = auditTransactionInstructions({
+      transactionBase64: unverifiedV1.txBase64,
+      resolvedAccountKeys: unverifiedV1.accounts,
+      signerAddress: SIGNER,
+    });
+
+    expect(unverifiedVerdict.allowed).toBe(false);
+    expect(unverifiedVerdict.findings[0]?.code).toBe('disallowed_program');
+
+    // Valid Pump.fun create_v2 + Mayhem program allowlisted
+    const pumpAccounts = [SIGNER, ATTACKER, PUMP_PROGRAM_ID, PUMP_MAYHEM_PROGRAM_ID];
+
+    const pumpTx = buildTestTxBase64({
+      accounts: pumpAccounts,
+      programIndex: 2,
+      accountIndices: [0, 1, 3],
+      data: new Uint8Array([214, 144, 76, 236, 95, 139, 49, 180]),
+    });
+
+    expect(
+      auditTransactionInstructions({
+        transactionBase64: pumpTx,
+        resolvedAccountKeys: pumpAccounts,
+        signerAddress: SIGNER,
+      }).allowed,
+    ).toBe(true);
   });
 });

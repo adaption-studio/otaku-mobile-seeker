@@ -4,6 +4,7 @@ import { chatDisplayText } from '@/services/chat/chatProtocol';
 import {
   cardLoadingSchema,
   escapeApproxTildesForMarkdown,
+  normalizeMarkdownTables,
   otakuCardSchema,
   parseOtakuStructuredMessage,
   safeHttpsUrl,
@@ -22,6 +23,33 @@ describe('structuredOutputSchema (12-card union + streaming parser)', () => {
     // Never flashes empty on mid-escape trailing backslash or partial \uXX sequence
     expect(chatDisplayText('{"content":"Checking SOL\\')).toBe('Checking SOL');
     expect(chatDisplayText('{"content":"Checking SOL\\u00')).toBe('Checking SOL');
+  });
+
+  test('normalizeMarkdownTables repairs collapsed inline GFM tables and preserves code fences', () => {
+    const collapsed =
+      '3. Bonding curve preset — pick one: | Preset | Start → Graduate mcap | Notes | |--------|----------------------|-------| | **meme** | 16K → 69K USDC | Fast || **indie** | 32K → 240K USDC | Vested |';
+
+    const fixed = normalizeMarkdownTables(collapsed);
+
+    expect(fixed).toContain('3. Bonding curve preset — pick one:\n\n| Preset | Start → Graduate mcap | Notes |');
+    expect(fixed).toContain('\n|--------|----------------------|-------|\n');
+    expect(fixed).toContain('| **meme** | 16K → 69K USDC | Fast |\n| **indie** | 32K → 240K USDC | Vested |');
+
+    const fenced = '```text\nkeep: | A | B | |---|---| | 1 | 2 |\n```';
+
+    expect(normalizeMarkdownTables(fenced)).toBe(fenced);
+
+    // Standard multi-line table directly after prose gets a blank line inserted before header
+    const missingBlankLine = 'Compare launchpads:\n| Venue | Quote |\n|---|---|\n| Jupiter | USDC |';
+
+    expect(normalizeMarkdownTables(missingBlankLine)).toBe(
+      'Compare launchpads:\n\n| Venue | Quote |\n|---|---|\n| Jupiter | USDC |',
+    );
+
+    // Plain prose containing pipes without a GFM separator row stays untouched
+    const proseWithPipes = 'Pick Jupiter | Bags.fm | Pump.fun and check `SOL | USDC` liquidity.';
+
+    expect(normalizeMarkdownTables(proseWithPipes)).toBe(proseWithPipes);
   });
 
   test('parses complete unified 12-card payloads across all variants', () => {
@@ -765,6 +793,7 @@ describe('structuredOutputSchema (12-card union + streaming parser)', () => {
 
   test('unwraps multi-step leading prose followed by fenced ```json { content, card } without leaking raw JSON', () => {
     const step1 = 'Want me to audit a few?';
+
     const embeddedJson = JSON.stringify({
       content:
         "I've pulled the live Solana market-cap leaderboard for you — card below, in exact rank order.\n\nWhat stands out: **SOL (#1)** is up ~3.9% at ~$59.85 on **$1.79B** of 24h volume.",
@@ -806,6 +835,7 @@ describe('structuredOutputSchema (12-card union + streaming parser)', () => {
       "Want me to audit a few?\n\nI've pulled the live Solana market-cap leaderboard for you — card below, in exact rank order.\n\nWhat stands out: **SOL (#1)** is up ~3.9% at ~$59.85 on **$1.79B** of 24h volume.",
     );
     expect(completed.card.type).toBe('token_list');
+
     if (completed.card.type === 'token_list') {
       expect(completed.card.tokens[0]?.ticker).toBe('SOL');
     }

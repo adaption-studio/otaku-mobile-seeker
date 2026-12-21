@@ -12,6 +12,7 @@ import remend, { type RemendOptions } from 'remend';
 import { Fonts } from '@/design/foundations/fonts';
 import {
   escapeApproxTildesForMarkdown,
+  normalizeMarkdownTables,
   safeHttpsUrl,
 } from '../domain/structuredOutputSchema';
 
@@ -183,7 +184,10 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content }: Mark
       return '';
     }
 
-    return remend(escapeApproxTildesForMarkdown(content), STREAMDOWN_REMEND_CONFIG);
+    return remend(
+      normalizeMarkdownTables(escapeApproxTildesForMarkdown(content)),
+      STREAMDOWN_REMEND_CONFIG,
+    );
   }, [content]);
 
   const handleLinkPress = useCallback((event: LinkPressEvent) => {
@@ -210,8 +214,8 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content }: Mark
         md4cFlags={CRYPTO_SAFE_MD4C_FLAGS}
         onLinkPress={handleLinkPress}
         selectable
-        selectionColor="rgba(255, 66, 69, 0.28)"
-        selectionHandleColor="#FF4245"
+        selectionColor="rgba(255, 255, 255, 0.16)"
+        selectionHandleColor="#E4E4E7"
         selectionMenuConfig={OTAKU_SELECTION_MENU_CONFIG}
         streamingAnimation
       />

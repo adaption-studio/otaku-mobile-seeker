@@ -8,6 +8,7 @@ import {
 } from './AnalyticsAndReceiptCards';
 import {
   NftCollectionChatCard,
+  NftGalleryChatCard,
   NftItemChatCard,
   PerpMarketChatCard,
   PredictionMarketChatCard,
@@ -121,6 +122,8 @@ export const ChatCardRenderer = memo(function ChatCardRenderer({
       return <NftCollectionChatCard card={card} />;
     case 'nft_item':
       return <NftItemChatCard card={card} />;
+    case 'nft_gallery':
+      return <NftGalleryChatCard card={card} />;
     case 'swap_preview':
       return <SwapPreviewChatCard card={card} />;
     case 'prediction_market':

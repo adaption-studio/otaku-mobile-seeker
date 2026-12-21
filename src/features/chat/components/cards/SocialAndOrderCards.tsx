@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { memo, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { pickChatImage } from '@/services/chat/chatAttachments';
 import type { OtakuCard } from '../../domain/structuredOutputSchema';
 import {
   ChatCardSurface,
@@ -36,12 +38,21 @@ function shortDate(raw: string): string {
   return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
+export type TokenLaunchVenue = 'jupiter_studio' | 'bags' | 'pump';
+
+export type TokenLaunchImageMime = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+
 export type TokenLaunchSubmitDraft = {
+  readonly platform: TokenLaunchVenue;
   readonly name: string;
   readonly ticker: string;
   readonly description: string;
   readonly preset: 'meme' | 'indie' | 'custom';
+  readonly bagsProtocol?: 'meteora' | 'raydium';
+  readonly mayhemMode?: boolean;
   readonly imageUrl: string | null;
+  readonly imageBytesBase64?: string | null;
+  readonly imageContentType?: TokenLaunchImageMime | null;
   readonly websiteUrl: string | null;
   readonly twitterUrl: string | null;
   readonly telegramUrl: string | null;
@@ -51,6 +62,43 @@ export type TokenLaunchSubmitDraft = {
 type TokenLaunchPreset = 'meme' | 'indie' | 'custom';
 
 const TOKEN_LAUNCH_PRESETS: readonly TokenLaunchPreset[] = ['meme', 'indie', 'custom'];
+
+const TOKEN_LAUNCH_VENUES: readonly {
+  readonly id: TokenLaunchVenue;
+  readonly label: string;
+}[] = [
+  { id: 'jupiter_studio', label: 'Jupiter' },
+  { id: 'bags', label: 'Bags.fm' },
+  { id: 'pump', label: 'Pump.fun' },
+];
+
+function normalizeVenue(platform: TokenLaunchCardData['platform']): TokenLaunchVenue {
+  if (platform === 'bags' || platform === 'pump') return platform;
+
+  return 'jupiter_studio';
+}
+
+function extractInlineImageFromDataUrl(
+  dataUrl: string,
+): { readonly bytesBase64: string; readonly contentType: TokenLaunchImageMime } | null {
+  const match = /^data:(image\/(?:jpeg|png|gif|webp));base64,([A-Za-z0-9+/=\s]+)$/u.exec(
+    dataUrl.trim(),
+  );
+
+  if (!match) return null;
+
+  const mime = match[1];
+  const base64 = (match[2] ?? '').replace(/\s+/gu, '');
+
+  if (
+    base64.length === 0 ||
+    (mime !== 'image/jpeg' && mime !== 'image/png' && mime !== 'image/gif' && mime !== 'image/webp')
+  ) {
+    return null;
+  }
+
+  return { bytesBase64: base64, contentType: mime };
+}
 
 function platformLabel(platform: TokenLaunchCardData['platform']): string {
   if (platform === 'jupiter_studio') return 'Jupiter Studio';
@@ -195,38 +243,159 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
   const { formatCompact } = useCardCurrencyFormatters();
   const initialPreset: TokenLaunchPreset = card.preset ?? 'meme';
   const [isEditing, setIsEditing] = useState(false);
+
+  const [draftPlatform, setDraftPlatform] = useState<TokenLaunchVenue>(() =>
+    normalizeVenue(card.platform),
+  );
+
   const [draftName, setDraftName] = useState(card.name);
   const [draftTicker, setDraftTicker] = useState(card.ticker);
   const [draftDescription, setDraftDescription] = useState(card.description);
   const [draftPreset, setDraftPreset] = useState<TokenLaunchPreset>(initialPreset);
+  const [draftBagsProtocol, setDraftBagsProtocol] = useState<'meteora' | 'raydium'>('meteora');
+
+  const [draftInitialBuySol, setDraftInitialBuySol] = useState(
+    card.initialBuySol !== null ? String(card.initialBuySol) : '',
+  );
+
+  const [draftMayhemMode, setDraftMayhemMode] = useState(false);
+  const [pickedImageUri, setPickedImageUri] = useState<string | null>(null);
+  const [pickedImageBytes, setPickedImageBytes] = useState<string | null>(null);
+  const [pickedImageMime, setPickedImageMime] = useState<TokenLaunchImageMime | null>(null);
 
   useEffect(() => {
+    setDraftPlatform(normalizeVenue(card.platform));
     setDraftName(card.name);
     setDraftTicker(card.ticker);
     setDraftDescription(card.description);
     setDraftPreset(card.preset ?? 'meme');
-  }, [card.name, card.ticker, card.description, card.preset]);
+    setDraftInitialBuySol(card.initialBuySol !== null ? String(card.initialBuySol) : '');
+  }, [card.platform, card.name, card.ticker, card.description, card.preset, card.initialBuySol]);
+
+  const handlePickTokenImage = useCallback(async () => {
+    const picked = await pickChatImage();
+
+    if (!picked || !picked.dataUrl) {
+      return;
+    }
+
+    const parsed = extractInlineImageFromDataUrl(picked.dataUrl);
+
+    if (!parsed) {
+      return;
+    }
+
+    setPickedImageUri(picked.uri);
+    setPickedImageBytes(parsed.bytesBase64);
+    setPickedImageMime(parsed.contentType);
+  }, []);
 
   const effectiveName = draftName.trim() || card.name;
   const effectiveTicker = (draftTicker.trim() || card.ticker).replace(/^\$/, '').toUpperCase();
   const effectiveDescription = draftDescription.trim() || card.description;
+  const effectiveArtworkUri = pickedImageUri ?? card.imageUrl;
+
+  const parsedBuySol = Number(draftInitialBuySol.trim());
+
+  const effectiveInitialBuySol =
+    draftInitialBuySol.trim().length > 0 && Number.isFinite(parsedBuySol) && parsedBuySol > 0
+      ? Math.min(parsedBuySol, 100)
+      : card.initialBuySol;
+
+  const platformChanged = draftPlatform !== normalizeVenue(card.platform);
+  const hasCustomImage = pickedImageBytes !== null;
 
   const feePercentLabel =
     card.feeBps !== null ? `${(card.feeBps / 100).toFixed(2)}%` : undefined;
+
+  const launchButtonLabel =
+    draftPlatform === 'bags'
+      ? 'Launch on Bags.fm'
+      : draftPlatform === 'pump'
+        ? 'Launch on Pump.fun'
+        : 'Launch on Jupiter Studio';
+
+  const viewExternalLabel =
+    card.platform === 'bags'
+      ? 'View on Bags.fm'
+      : card.platform === 'pump'
+        ? 'View on Pump.fun'
+        : 'View on Studio';
 
   return (
     <ChatCardSurface>
       <WebCardHeader
         title="Token Launch"
         pills={[
-          { label: platformLabel(card.platform), tone: 'green' },
-          { label: `${presetLabel(draftPreset)} Curve`, tone: 'neutral' },
-          { label: card.status === 'ready' ? 'Ready' : 'Preview', tone: 'amber' },
+          { label: platformLabel(draftPlatform), tone: 'green' },
+          ...(draftPlatform === 'jupiter_studio'
+            ? [{ label: `${presetLabel(draftPreset)} Curve`, tone: 'neutral' as const }]
+            : draftPlatform === 'bags'
+              ? [{ label: draftBagsProtocol === 'raydium' ? 'Raydium' : 'Meteora', tone: 'neutral' as const }]
+              : [{ label: 'Token-2022', tone: 'neutral' as const }]),
+          { label: card.status === 'ready' && !platformChanged ? 'Ready' : 'Preview', tone: 'amber' },
         ]}
       />
 
+      {onLaunchToken ? (
+        <View style={styles.venueTrack}>
+          {TOKEN_LAUNCH_VENUES.map((venue) => {
+            const active = draftPlatform === venue.id;
+
+            return (
+              <Pressable
+                key={venue.id}
+                onPress={() => setDraftPlatform(venue.id)}
+                style={({ pressed }) => [
+                  styles.venuePill,
+                  active && styles.venuePillActive,
+                  pressed && styles.pressedScale,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`Launch on ${venue.label}`}
+              >
+                <AppText style={[styles.venuePillText, active && styles.venuePillTextActive]}>
+                  {venue.label}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+
       <View style={styles.identity}>
-        <TokenAvatar uri={card.imageUrl} label={effectiveTicker} size={42} />
+        <Pressable
+          onPress={() => {
+            if (onLaunchToken) {
+              void handlePickTokenImage();
+            }
+          }}
+          disabled={!onLaunchToken}
+          style={({ pressed }) => [
+            styles.artworkButton,
+            pressed && onLaunchToken && styles.pressedScale,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={effectiveArtworkUri ? 'Change token artwork' : 'Upload token artwork'}
+        >
+          {effectiveArtworkUri ? (
+            <Image
+              source={{ uri: effectiveArtworkUri }}
+              style={styles.artworkImage}
+              contentFit="cover"
+              transition={150}
+            />
+          ) : (
+            <TokenAvatar uri={null} label={effectiveTicker} size={52} />
+          )}
+          {onLaunchToken ? (
+            <View style={styles.artworkBadge}>
+              <Ionicons name="camera" size={11} color="#FFFFFF" />
+            </View>
+          ) : null}
+        </Pressable>
+
         <View style={styles.flexCol}>
           <AppText style={styles.title} numberOfLines={1}>
             {effectiveName} (${effectiveTicker})
@@ -234,16 +403,24 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
           <AppText style={styles.subtitle} numberOfLines={2}>
             {effectiveDescription}
           </AppText>
-          {card.mintAddress ? (
+          {card.mintAddress && !platformChanged ? (
             <AppText style={styles.metaCaption} numberOfLines={1}>
               Mint: {shortMintAddress(card.mintAddress)}
             </AppText>
-          ) : null}
+          ) : (
+            <AppText style={styles.metaCaption} numberOfLines={1}>
+              {effectiveArtworkUri
+                ? hasCustomImage
+                  ? 'Custom artwork ready'
+                  : 'Artwork attached'
+                : 'Tap icon to add artwork'}
+            </AppText>
+          )}
         </View>
         {onLaunchToken ? (
           <Pressable
             onPress={() => setIsEditing((prev) => !prev)}
-            style={({ pressed }) => [styles.editToggle, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.editToggle, pressed && styles.pressedScale]}
             accessibilityRole="button"
             accessibilityLabel={isEditing ? 'Close launch editor' : 'Edit token launch parameters'}
           >
@@ -276,7 +453,7 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
                 placeholderTextColor="#71717A"
                 style={styles.editInput}
                 autoCapitalize="characters"
-                maxLength={12}
+                maxLength={10}
               />
             </View>
           </View>
@@ -294,52 +471,135 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
             />
           </View>
 
-          <View style={styles.presetRow}>
-            {TOKEN_LAUNCH_PRESETS.map((presetOption) => {
-              const selected = draftPreset === presetOption;
+          {draftPlatform === 'jupiter_studio' ? (
+            <View style={styles.presetRow}>
+              {TOKEN_LAUNCH_PRESETS.map((presetOption) => {
+                const selected = draftPreset === presetOption;
 
-              return (
-                <Pressable
-                  key={presetOption}
-                  onPress={() => setDraftPreset(presetOption)}
-                  style={({ pressed }) => [
-                    styles.presetChip,
-                    selected && styles.presetChipActive,
-                    pressed && styles.pressed,
-                  ]}
+                return (
+                  <Pressable
+                    key={presetOption}
+                    onPress={() => setDraftPreset(presetOption)}
+                    style={({ pressed }) => [
+                      styles.presetChip,
+                      selected && styles.presetChipActive,
+                      pressed && styles.pressedScale,
+                    ]}
+                  >
+                    <AppText style={[styles.presetChipText, selected && styles.presetChipTextActive]}>
+                      {presetLabel(presetOption)}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {draftPlatform === 'bags' ? (
+            <View style={styles.editRow}>
+              <View style={styles.editFieldHalf}>
+                <AppText style={styles.editLabel}>Bags Protocol</AppText>
+                <View style={styles.presetRow}>
+                  {(['meteora', 'raydium'] as const).map((proto) => {
+                    const selected = draftBagsProtocol === proto;
+
+                    return (
+                      <Pressable
+                        key={proto}
+                        onPress={() => setDraftBagsProtocol(proto)}
+                        style={({ pressed }) => [
+                          styles.presetChip,
+                          selected && styles.presetChipActive,
+                          pressed && styles.pressedScale,
+                        ]}
+                      >
+                        <AppText
+                          style={[styles.presetChipText, selected && styles.presetChipTextActive]}
+                        >
+                          {proto === 'meteora' ? 'Meteora' : 'Raydium'}
+                        </AppText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+              <View style={styles.editFieldSmall}>
+                <AppText style={styles.editLabel}>Dev Buy (SOL)</AppText>
+                <TextInput
+                  value={draftInitialBuySol}
+                  onChangeText={setDraftInitialBuySol}
+                  placeholder="0"
+                  placeholderTextColor="#71717A"
+                  style={styles.editInput}
+                  keyboardType="decimal-pad"
+                  maxLength={8}
+                />
+              </View>
+            </View>
+          ) : null}
+
+          {draftPlatform === 'pump' ? (
+            <Pressable
+              onPress={() => setDraftMayhemMode((prev) => !prev)}
+              style={({ pressed }) => [styles.toggleRow, pressed && styles.pressedScale]}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: draftMayhemMode }}
+            >
+              <View style={styles.flexCol}>
+                <AppText style={styles.editLabel}>Mayhem Mode</AppText>
+                <AppText style={styles.metaCaption}>Pump.fun v2 bonding curve option</AppText>
+              </View>
+              <View style={[styles.togglePill, draftMayhemMode && styles.togglePillActive]}>
+                <AppText
+                  style={[styles.presetChipText, draftMayhemMode && styles.presetChipTextActive]}
                 >
-                  <AppText style={[styles.presetChipText, selected && styles.presetChipTextActive]}>
-                    {presetLabel(presetOption)}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </View>
+                  {draftMayhemMode ? 'On' : 'Off'}
+                </AppText>
+              </View>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 
       <View style={styles.statsRow}>
-        {card.initialMarketCapUsd !== null ? (
-          <StatPill label="Start MC" value={formatCompact(card.initialMarketCapUsd)} />
+        {draftPlatform === 'jupiter_studio' ? (
+          <>
+            {card.initialMarketCapUsd !== null ? (
+              <StatPill label="Start MC" value={formatCompact(card.initialMarketCapUsd)} />
+            ) : (
+              <StatPill label="Preset" value={presetLabel(draftPreset)} />
+            )}
+            {card.migrationMarketCapUsd !== null ? (
+              <StatPill label="Grad MC" value={formatCompact(card.migrationMarketCapUsd)} />
+            ) : null}
+            {feePercentLabel ? <StatPill label="Fee" value={feePercentLabel} /> : null}
+            {card.isLpLocked !== null ? (
+              <StatPill label="LP" value={card.isLpLocked ? 'Locked' : 'Standard'} />
+            ) : null}
+          </>
+        ) : draftPlatform === 'bags' ? (
+          <>
+            <StatPill
+              label="Curve"
+              value={draftBagsProtocol === 'raydium' ? 'Raydium Lab' : 'Meteora DBC'}
+            />
+            <StatPill
+              label="Dev Buy"
+              value={effectiveInitialBuySol !== null ? `${effectiveInitialBuySol} SOL` : 'None'}
+            />
+            <StatPill label="Creator Fee" value="100% Share" />
+          </>
         ) : (
-          <StatPill label="Preset" value={presetLabel(draftPreset)} />
+          <>
+            <StatPill label="Standard" value="Token-2022" />
+            <StatPill label="Curve" value="Pump Bonding" />
+            <StatPill label="Mayhem" value={draftMayhemMode ? 'Enabled' : 'Standard'} />
+          </>
         )}
-        {card.migrationMarketCapUsd !== null ? (
-          <StatPill label="Grad MC" value={formatCompact(card.migrationMarketCapUsd)} />
-        ) : (
-          <StatPill
-            label="Initial Buy"
-            value={card.initialBuySol !== null ? `${card.initialBuySol} SOL` : 'None'}
-          />
-        )}
-        {feePercentLabel ? <StatPill label="Fee" value={feePercentLabel} /> : null}
-        {card.isLpLocked !== null ? (
-          <StatPill label="LP" value={card.isLpLocked ? 'Locked' : 'Standard'} />
-        ) : null}
       </View>
 
       <View style={styles.ctaRow}>
-        {card.status === 'ready' && onReviewLaunch && !isEditing ? (
+        {card.status === 'ready' && onReviewLaunch && !isEditing && !platformChanged && !hasCustomImage ? (
           <PrimaryCardButton
             label="Review & Approve Launch"
             tone="green"
@@ -348,29 +608,34 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
           />
         ) : onLaunchToken ? (
           <PrimaryCardButton
-            label="Launch on Jupiter Studio"
+            label={launchButtonLabel}
             tone="green"
             icon="rocket-outline"
             onPress={() => {
               setIsEditing(false);
               onLaunchToken({
+                platform: draftPlatform,
                 name: effectiveName,
                 ticker: effectiveTicker,
                 description: effectiveDescription,
                 preset: draftPreset,
+                bagsProtocol: draftPlatform === 'bags' ? draftBagsProtocol : undefined,
+                mayhemMode: draftPlatform === 'pump' ? draftMayhemMode : undefined,
                 imageUrl: card.imageUrl,
+                imageBytesBase64: pickedImageBytes,
+                imageContentType: pickedImageMime,
                 websiteUrl: card.websiteUrl,
                 twitterUrl: card.twitterUrl,
                 telegramUrl: card.telegramUrl,
-                initialBuySol: card.initialBuySol,
+                initialBuySol: draftPlatform === 'bags' ? effectiveInitialBuySol : null,
               });
             }}
           />
         ) : null}
 
-        {card.studioUrl ? (
+        {card.studioUrl && !platformChanged ? (
           <PrimaryCardButton
-            label="View on Studio"
+            label={viewExternalLabel}
             tone="neutral"
             icon="open-outline"
             onPress={() => {
@@ -483,6 +748,7 @@ export const LimitOrderChatCard = memo(function LimitOrderChatCard({
           tone="neutral"
           icon="swap-horizontal"
           onPress={() => {
+            // SAFETY: Expo Router typed routes omit optional query params on dynamic swap push.
             router.push({
               pathname: '/(app)/swap',
               params: {
@@ -768,7 +1034,91 @@ const styles = StyleSheet.create({
     backgroundColor: '#27C840',
     borderRadius: 4,
   },
+  venueTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#161618',
+    borderRadius: 14,
+    padding: 3,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  venuePill: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 11,
+  },
+  venuePillActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  venuePillText: {
+    fontFamily: Fonts.semibold,
+    fontSize: 12.5,
+    color: '#A1A1AA',
+  },
+  venuePillTextActive: {
+    color: '#111111',
+  },
+  artworkButton: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1A1A1E',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.10)',
+  },
+  artworkImage: {
+    width: 56,
+    height: 56,
+    borderRadius: 13,
+  },
+  artworkBadge: {
+    position: 'absolute',
+    right: 3,
+    bottom: 3,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(17, 17, 19, 0.84)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 11,
+    backgroundColor: '#1A1A1A',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  togglePill: {
+    minWidth: 48,
+    minHeight: 28,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#252528',
+  },
+  togglePillActive: {
+    backgroundColor: '#FFFFFF',
+  },
   pressed: {
     opacity: 0.78,
+  },
+  pressedScale: {
+    opacity: 0.9,
+    transform: [{ scale: 0.96 }],
   },
 });

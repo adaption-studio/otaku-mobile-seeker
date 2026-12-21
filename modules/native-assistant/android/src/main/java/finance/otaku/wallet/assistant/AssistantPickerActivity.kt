@@ -37,6 +37,22 @@ class AssistantPickerActivity : ComponentActivity() {
     const val EXTRA_KIND = "kind"
     private const val MAX_IMAGE_EDGE_PX = 1280
     private const val MAX_FILE_BYTES = 8 * 1024 * 1024 // 8 MB cap to prevent OOM
+    private val ALLOWED_DOCUMENT_MIME_FILTER = arrayOf(
+      "application/pdf",
+      "text/plain",
+      "text/markdown",
+      "text/csv",
+      "text/comma-separated-values",
+      "text/tab-separated-values",
+      "application/json",
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    )
+    private val ALLOWED_DOCUMENT_EXTENSIONS = setOf(
+      "pdf", "txt", "md", "markdown", "csv", "tsv", "json", "jsonl",
+      "jpg", "jpeg", "png", "webp"
+    )
   }
 
   private var cameraOutputFile: File? = null
@@ -45,7 +61,9 @@ class AssistantPickerActivity : ComponentActivity() {
   private val photoPicker =
     registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
       if (uri != null) {
-        emitUriAttachment(uri, "photos", "image/jpeg")
+        val kind = intent.getStringExtra(EXTRA_KIND) ?: "photos"
+        val fallback = if (kind == "video") "video/mp4" else "image/jpeg"
+        emitUriAttachment(uri, kind, fallback)
       }
 
       finish()
@@ -91,7 +109,11 @@ class AssistantPickerActivity : ComponentActivity() {
     try {
       when (kind) {
         "camera" -> launchCamera()
-        "files" -> filePicker.launch(arrayOf("*/*"))
+        "files" -> filePicker.launch(ALLOWED_DOCUMENT_MIME_FILTER)
+        "video" ->
+          photoPicker.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+          )
         "screen" -> launchScreenCapture()
         else ->
           photoPicker.launch(
@@ -277,8 +299,19 @@ class AssistantPickerActivity : ComponentActivity() {
         else -> "attachment"
       }
       val displayName = resolveDisplayName(uri, defaultName)
+      if (kind == "files") {
+        val ext = displayName.substringAfterLast('.', "").lowercase()
+        if (ext.isNotEmpty() && ext !in ALLOWED_DOCUMENT_EXTENSIONS) {
+          Toast.makeText(this, "Supported files: PDF, TXT, MD, CSV, TSV, JSON, or images", Toast.LENGTH_SHORT).show()
+          return
+        }
+        if (mediaType.contains("svg") || mediaType.contains("xml") || mediaType.contains("html")) {
+          Toast.makeText(this, "Unsupported file format", Toast.LENGTH_SHORT).show()
+          return
+        }
+      }
 
-      if (mediaType.startsWith("image/")) {
+      if (mediaType == "image/jpeg" || mediaType == "image/png" || mediaType == "image/webp") {
         val decoded = decodeScaledBitmap(uri, MAX_IMAGE_EDGE_PX)
         if (decoded != null) {
           val out = ByteArrayOutputStream()
