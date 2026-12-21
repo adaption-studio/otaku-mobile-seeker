@@ -37,11 +37,13 @@ class NativeAssistantModule : Module() {
     @Volatile
     private var pendingPickPromise: Promise? = null
 
-    fun notifyTriggered(triggerSource: String, initialPrompt: String = "") {
-      instance?.sendEvent(EVENT_TRIGGERED, mapOf(
+    fun notifyTriggered(triggerSource: String, initialPrompt: String = ""): Boolean {
+      val module = instance ?: return false
+      module.sendEvent(EVENT_TRIGGERED, mapOf(
         "triggerSource" to triggerSource,
         "initialPrompt" to initialPrompt
       ))
+      return true
     }
 
     fun notifyDismissed() {

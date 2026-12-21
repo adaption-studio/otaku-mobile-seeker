@@ -46,7 +46,6 @@ export function usePinSetup() {
       onboardingRepository.setLockEnabled(false);
       onboardingRepository.setCompleted(true);
       isSubmittingRef.current = false;
-      router.replace('/portfolio');
 
       return;
     }
@@ -67,11 +66,8 @@ export function usePinSetup() {
       await vaultService.init(pin, pending);
       onboardingSession.clear();
 
-      // 2. Mark onboarding complete
+      // 2. Mark onboarding complete — RootLayout's Stack.Protected atomically swaps (auth) -> (app).
       onboardingRepository.setCompleted(true);
-
-      // Explicitly enter the app; don't rely solely on the route guard flip.
-      router.replace('/portfolio');
     } catch (err: unknown) {
       console.error('[usePinSetup] Failed to initialize vault:', err);
 

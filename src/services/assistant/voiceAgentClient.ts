@@ -1,10 +1,7 @@
 import { z } from 'zod';
 
-import { Env } from '@/config/environment';
 import { otakuCardSchema } from '@/features/chat/domain/structuredOutputSchema';
 import { Endpoints } from '@/services/api/endpoints';
-import { refreshSessionWithQueue } from '@/services/auth/sessionRefresh';
-import { sessionStore } from '@/services/auth/sessionStore';
 import { assistantTxProposalSchema } from '@/services/tx-firewall/txFirewallTypes';
 
 const voiceTokenSummarySchema = z.object({
@@ -136,21 +133,119 @@ type VoiceClientCommand =
   | { readonly type: 'vad.speech_end' }
   | { readonly type: 'ping' };
 
-type VoiceEventListener = (event: VoiceServerEvent) => void;
+export type VoiceEventListener = (event: VoiceServerEvent) => void;
 
-type VoiceConnectionOptions = {
+export interface VoiceTransportSocket {
+  readonly readyState: number;
+  onopen: (() => void) | null;
+  onmessage: ((event: { readonly data?: string | ArrayBuffer | Blob | null }) => void) | null;
+  onerror: ((event: { readonly type?: string }) => void) | null;
+  onclose: ((event: { readonly code: number; readonly reason: string }) => void) | null;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+}
+
+export type VoiceSocketFactory = (url: string, protocols: string[]) => VoiceTransportSocket;
+
+export type VoiceConnectionOptions = {
   readonly chatId?: string;
   readonly onEvent: VoiceEventListener;
   readonly onClose?: () => void;
+  readonly createSocket?: VoiceSocketFactory;
+  readonly resolveAccessToken?: () => Promise<string | null>;
+  readonly resolveWsUrl?: (chatId?: string) => string;
 };
 
 const CONNECT_TIMEOUT_MS = 10_000;
 
 const HEARTBEAT_INTERVAL_MS = 25_000;
 
+// Holds ~3 seconds of 32 ms Silero pre-roll + opening speech frames while the cascade WS opens.
+const MAX_BUFFERED_COMMANDS = 96;
+
+const SOCKET_OPEN_READY_STATE = 1;
+
 const rawTextSchema = z.string();
 
-function buildVoiceWsUrl(chatId?: string): string {
+function defaultCreateSocket(url: string, protocols: string[]): VoiceTransportSocket {
+  const ws = new WebSocket(url, protocols);
+
+  const adapter: VoiceTransportSocket = {
+    get readyState(): number {
+      return ws.readyState;
+    },
+    onopen: null,
+    onmessage: null,
+    onerror: null,
+    onclose: null,
+    send(data: string): void {
+      ws.send(data);
+    },
+    close(code?: number, reason?: string): void {
+      ws.close(code, reason);
+    },
+  };
+
+  ws.onopen = () => {
+    adapter.onopen?.();
+  };
+
+  ws.onmessage = (event) => {
+    const parsedData = rawTextSchema.safeParse(event.data);
+    adapter.onmessage?.({ data: parsedData.success ? parsedData.data : null });
+  };
+
+  ws.onerror = (event) => {
+    adapter.onerror?.({ type: event.type });
+  };
+
+  ws.onclose = (event) => {
+    adapter.onclose?.({ code: event.code, reason: event.reason });
+  };
+
+  return adapter;
+}
+
+async function defaultResolveAccessToken(onEvent: VoiceEventListener): Promise<string | null> {
+  const [{ sessionStore }, { refreshSessionWithQueue }] = await Promise.all([
+    import('@/services/auth/sessionStore'),
+    import('@/services/auth/sessionRefresh'),
+  ]);
+
+  await sessionStore.ensureLoaded();
+
+  if (sessionStore.getAccessToken() !== null && sessionStore.isAccessTokenExpired()) {
+    try {
+      await refreshSessionWithQueue();
+    } catch (cause) {
+      console.error('[VoiceAgentClient] Failed to refresh expired access token:', cause);
+      onEvent({
+        type: 'error',
+        message: 'Your wallet session expired. Please unlock or sign in again.',
+        fatal: true,
+      });
+
+      return null;
+    }
+  }
+
+  const token = sessionStore.getAccessToken();
+
+  if (token === null) {
+    onEvent({
+      type: 'error',
+      message: 'Sign in with your wallet to start live voice.',
+      fatal: true,
+    });
+
+    return null;
+  }
+
+  return token;
+}
+
+async function defaultResolveVoiceWsUrl(chatId?: string): Promise<string> {
+  const { Env } = await import('@/config/environment');
   const base = Env.apiBaseUrl.replace(/\/+$/u, '');
 
   const wsBase = base.startsWith('https://')
@@ -165,48 +260,69 @@ function buildVoiceWsUrl(chatId?: string): string {
 }
 
 export class VoiceAgentClient {
-  #socket: WebSocket | null = null;
+  #socket: VoiceTransportSocket | null = null;
+  #connectingPromise: Promise<boolean> | null = null;
+  #options: VoiceConnectionOptions | null = null;
+  #pendingQueue: VoiceClientCommand[] = [];
   #heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   #connectTimeout: ReturnType<typeof setTimeout> | null = null;
   #onEvent: VoiceEventListener | null = null;
   #isClosed = false;
 
-  async connect(options: VoiceConnectionOptions): Promise<boolean> {
+  /**
+   * Configures the cascaded Silero VAD + STT/DeepSeek/TTS session without opening
+   * an upfront WebSocket connection while the user is silent.
+   */
+  configure(options: VoiceConnectionOptions): void {
     this.disconnect();
     this.#isClosed = false;
+    this.#options = options;
     this.#onEvent = options.onEvent;
+  }
 
-    await sessionStore.ensureLoaded();
-
-    if (sessionStore.getAccessToken() !== null && sessionStore.isAccessTokenExpired()) {
-      try {
-        await refreshSessionWithQueue();
-      } catch (cause) {
-        console.error('[VoiceAgentClient] Failed to refresh expired access token:', cause);
-        options.onEvent({
-          type: 'error',
-          message: 'Your wallet session expired. Please unlock or sign in again.',
-          fatal: true,
-        });
-
-        return false;
-      }
+  async ensureConnected(): Promise<boolean> {
+    if (this.#isClosed || this.#options === null) {
+      return false;
     }
 
-    const token = sessionStore.getAccessToken();
+    if (this.#socket !== null && this.#socket.readyState === SOCKET_OPEN_READY_STATE) {
+      return true;
+    }
 
-    if (token === null) {
-      options.onEvent({
-        type: 'error',
-        message: 'Sign in with your wallet to start live voice.',
-        fatal: true,
-      });
+    if (this.#connectingPromise !== null) {
+      return await this.#connectingPromise;
+    }
+
+    const activeOptions = this.#options;
+
+    const promise = this.#openSocket(activeOptions).finally(() => {
+      if (this.#connectingPromise === promise) {
+        this.#connectingPromise = null;
+      }
+    });
+
+    this.#connectingPromise = promise;
+
+    return await promise;
+  }
+
+  async #openSocket(options: VoiceConnectionOptions): Promise<boolean> {
+    const token = options.resolveAccessToken
+      ? await options.resolveAccessToken()
+      : await defaultResolveAccessToken(options.onEvent);
+
+    if (token === null || this.#isClosed) {
+      this.#pendingQueue = [];
 
       return false;
     }
 
-    const url = buildVoiceWsUrl(options.chatId);
-    const socket = new WebSocket(url, [`otaku.${token}`]);
+    const url = options.resolveWsUrl
+      ? options.resolveWsUrl(options.chatId)
+      : await defaultResolveVoiceWsUrl(options.chatId);
+
+    const factory = options.createSocket ?? defaultCreateSocket;
+    const socket = factory(url, [`otaku.${token}`]);
     this.#socket = socket;
 
     return await new Promise<boolean>((resolve) => {
@@ -226,7 +342,7 @@ export class VoiceAgentClient {
           console.error('[VoiceAgentClient] Connection timed out after', CONNECT_TIMEOUT_MS, 'ms');
           options.onEvent({
             type: 'error',
-            message: 'Connection to Otaku live voice timed out. Please try again.',
+            message: 'Connection to Otaku voice timed out. Please try again.',
             fatal: true,
           });
           this.disconnect();
@@ -242,8 +358,10 @@ export class VoiceAgentClient {
           return;
         }
 
+        this.#flushPendingQueue();
+
         this.#heartbeatTimer = setInterval(() => {
-          this.#sendJson({ type: 'ping' });
+          this.#sendImmediate({ type: 'ping' });
         }, HEARTBEAT_INTERVAL_MS);
 
         finish(true);
@@ -273,7 +391,7 @@ export class VoiceAgentClient {
           console.error('[VoiceAgentClient] Failed to parse server JSON frame:', cause);
           options.onEvent({
             type: 'error',
-            message: 'Received malformed live voice frame from server.',
+            message: 'Received malformed voice frame from server.',
             fatal: false,
           });
         }
@@ -283,7 +401,7 @@ export class VoiceAgentClient {
         console.error('[VoiceAgentClient] WebSocket transport error:', event.type);
         options.onEvent({
           type: 'error',
-          message: 'Could not connect to Otaku live voice server.',
+          message: 'Could not connect to Otaku voice server.',
           fatal: !settled,
         });
         finish(false);
@@ -302,7 +420,7 @@ export class VoiceAgentClient {
           );
           options.onEvent({
             type: 'error',
-            message: event.reason || `Live voice disconnected (code ${event.code}).`,
+            message: event.reason || `Voice session disconnected (code ${event.code}).`,
             fatal: true,
           });
         }
@@ -314,14 +432,14 @@ export class VoiceAgentClient {
   }
 
   appendAudio(audioBase64: string): void {
-    this.#sendJson({ type: 'audio.append', audioBase64 });
+    this.#enqueueOrSend({ type: 'audio.append', audioBase64 });
   }
 
   sendTextTurn(text: string): void {
     const trimmed = text.trim();
 
     if (trimmed.length > 0) {
-      this.#sendJson({ type: 'text.send', text: trimmed });
+      this.#enqueueOrSend({ type: 'text.send', text: trimmed });
     }
   }
 
@@ -331,7 +449,7 @@ export class VoiceAgentClient {
     readonly dataUrl?: string;
     readonly textContent?: string;
   }): void {
-    this.#sendJson({
+    this.#enqueueOrSend({
       type: 'attachment.add',
       name: input.name,
       mediaType: input.mediaType,
@@ -341,19 +459,24 @@ export class VoiceAgentClient {
   }
 
   interrupt(audioEndMs: number): void {
-    this.#sendJson({ type: 'interrupt', audioEndMs: Math.max(0, Math.round(audioEndMs)) });
+    if (this.#socket !== null && this.#socket.readyState === SOCKET_OPEN_READY_STATE) {
+      this.#sendImmediate({ type: 'interrupt', audioEndMs: Math.max(0, Math.round(audioEndMs)) });
+    }
   }
 
   sendVadSpeechStart(): void {
-    this.#sendJson({ type: 'vad.speech_start' });
+    this.#enqueueOrSend({ type: 'vad.speech_start' });
   }
 
   sendVadSpeechEnd(): void {
-    this.#sendJson({ type: 'vad.speech_end' });
+    this.#enqueueOrSend({ type: 'vad.speech_end' });
   }
 
   disconnect(): void {
     this.#isClosed = true;
+    this.#connectingPromise = null;
+    this.#options = null;
+    this.#pendingQueue = [];
     this.#clearHeartbeat();
     this.#clearConnectTimeout();
 
@@ -370,25 +493,40 @@ export class VoiceAgentClient {
     this.#onEvent = null;
   }
 
-  #sendJson(payload: VoiceClientCommand): void {
-    if (this.#socket === null || this.#socket.readyState !== WebSocket.OPEN) {
-      if (
-        payload.type !== 'audio.append' &&
-        payload.type !== 'ping' &&
-        payload.type !== 'vad.speech_start' &&
-        payload.type !== 'vad.speech_end'
-      ) {
-        console.warn(
-          '[VoiceAgentClient] Cannot send command while socket is not open:',
-          payload.type,
-        );
-        this.#onEvent?.({
-          type: 'error',
-          message: 'Live voice connection is not ready. Please try again.',
-          fatal: false,
-        });
-      }
+  #enqueueOrSend(payload: VoiceClientCommand): void {
+    if (this.#isClosed || this.#options === null) {
+      return;
+    }
 
+    if (this.#socket !== null && this.#socket.readyState === SOCKET_OPEN_READY_STATE) {
+      this.#sendImmediate(payload);
+
+      return;
+    }
+
+    if (this.#pendingQueue.length >= MAX_BUFFERED_COMMANDS) {
+      this.#pendingQueue.shift();
+    }
+
+    this.#pendingQueue.push(payload);
+    void this.ensureConnected();
+  }
+
+  #flushPendingQueue(): void {
+    if (this.#socket === null || this.#socket.readyState !== SOCKET_OPEN_READY_STATE) {
+      return;
+    }
+
+    const snapshot = this.#pendingQueue;
+    this.#pendingQueue = [];
+
+    for (const command of snapshot) {
+      this.#sendImmediate(command);
+    }
+  }
+
+  #sendImmediate(payload: VoiceClientCommand): void {
+    if (this.#socket === null || this.#socket.readyState !== SOCKET_OPEN_READY_STATE) {
       return;
     }
 
@@ -398,7 +536,7 @@ export class VoiceAgentClient {
       console.error('[VoiceAgentClient] Failed to transmit WS command:', payload.type, cause);
       this.#onEvent?.({
         type: 'error',
-        message: 'Failed to transmit live voice data to server.',
+        message: 'Failed to transmit voice data to server.',
         fatal: false,
       });
     }

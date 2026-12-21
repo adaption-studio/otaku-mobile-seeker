@@ -35,7 +35,7 @@ configureNotificationHandler();
 
 export default function RootLayout() {
   const isOnboarded = useOnboardingCompleted();
-  const { isAuthenticated, isReady, signIn } = useSession();
+  const { isAuthenticated, isReady } = useSession();
   const sessionAttemptedRef = useRef(false);
   const [appReady, setAppReady] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(() => !onboardingRepository.isLockEnabled());
@@ -70,19 +70,19 @@ export default function RootLayout() {
 
     sessionAttemptedRef.current = true;
 
-    // `register` is find-or-create on the backend (idempotent), so it works for
-    // both first-run and returning wallets in a single round trip.
+    // Route initial post-signup registration through the single-flight refresh queue
+    // so concurrent authenticated API calls on mount await this exact promise instead of 401-racing.
     void (async () => {
       if (walletAccountService.isSeekerConnectMode()) {
         await seekerConnectService.restoreAuthorization();
       }
 
-      await signIn({ isNewUser: true });
+      await refreshSessionWithQueue();
     })().catch((cause) => {
       sessionAttemptedRef.current = false;
       console.warn('[RootLayout] Failed to establish wallet session:', cause);
     });
-  }, [isReady, isOnboarded, isUnlocked, isAuthenticated, signIn]);
+  }, [isReady, isOnboarded, isUnlocked, isAuthenticated]);
 
   useEffect(() => {
     // Safety fallback: ensure splash always dismisses within 1.5s max if onLayout didn't trigger
@@ -150,5 +150,6 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: palette.ink,
   },
 });

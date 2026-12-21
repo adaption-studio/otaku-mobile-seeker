@@ -19,7 +19,8 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Low-latency 16 kHz mono PCM16 full-duplex audio engine for Zoom Speech-to-Speech.
+ * Low-latency 16 kHz mono PCM16 full-duplex audio engine for on-device Silero VAD
+ * and cascaded STT + DeepSeek + TTS streaming.
  * Uses hardware AcousticEchoCanceler + NoiseSuppressor so users can interrupt (barge-in)
  * naturally while Otaku is speaking.
  */

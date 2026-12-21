@@ -19,6 +19,8 @@ import {
   type BulkStatsResponseDto,
   type BulkTickerDto,
   mapBulkStatsToPerps,
+  mapPhoenixCatalogToDiscoverPerps,
+  type PhoenixMarketsOverviewEnvelope,
 } from './perpMarketMapper';
 import {
   type JupiterEventDto,
@@ -35,6 +37,8 @@ const TOKEN_CACHE_TTL_MS = 60_000;
 
 const TOKEN_SEARCH_CACHE_TTL_MS = 30_000;
 
+const PERP_CACHE_TTL_MS = 30_000;
+
 const DAPP_CACHE_TTL_MS = 300_000;
 
 const SOLANA_MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
@@ -43,6 +47,8 @@ type CacheEntry<T> = {
   readonly data: T;
   readonly expiresAtMs: number;
 };
+
+let perpMarketsCache: CacheEntry<DiscoverPerpMarket[]> | null = null;
 
 const tokenTabCache = new Map<DiscoverTab, CacheEntry<DiscoverToken[]>>();
 
@@ -333,55 +339,127 @@ export const discoverRepository = {
     };
   },
 
-  async fetchPerpMarkets(): Promise<DiscoverPerpMarket[]> {
-    const statsRes = await fetch(`${BULK_API_BASE}/stats?period=1d`, {
-      headers: { Accept: 'application/json' },
-    });
-
-    if (!statsRes.ok) {
-      throw new Error(`Failed to load perp markets (${statsRes.status})`);
+  async fetchPerpMarkets(options?: { forceRefresh?: boolean }): Promise<DiscoverPerpMarket[]> {
+    if (
+      !options?.forceRefresh &&
+      perpMarketsCache !== null &&
+      Date.now() <= perpMarketsCache.expiresAtMs
+    ) {
+      return perpMarketsCache.data;
     }
 
-    const statsBody = parseJsonBody<BulkStatsResponseDto>(await statsRes.text());
-    const rawMarkets = Array.isArray(statsBody.markets) ? statsBody.markets : [];
+    const fetchLegacyBulkFallback = async (): Promise<DiscoverPerpMarket[]> => {
+      const statsRes = await fetch(`${BULK_API_BASE}/stats?period=1d`, {
+        headers: { Accept: 'application/json' },
+      });
 
-    const activeTop = rawMarkets
-      .filter((item: BulkStatsMarketDto) => (item.markPrice ?? 0) > 0 && (item.quoteVolume ?? 0) > 0)
-      .sort((a, b) => (b.quoteVolume ?? 0) - (a.quoteVolume ?? 0))
-      .slice(0, PERP_ENRICH_LIMIT);
-
-    const [tickerResults, phoenixLogos] = await Promise.all([
-      Promise.allSettled(
-        activeTop.map(async (item) => {
-          const res = await fetch(`${BULK_API_BASE}/ticker/${encodeURIComponent(item.symbol)}`, {
-            headers: { Accept: 'application/json' },
-          });
-
-          if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
-          }
-
-          return parseJsonBody<BulkTickerDto>(await res.text());
-        }),
-      ),
-      fetchPerpLogoMap().catch(() => new Map<string, string>()),
-    ]);
-
-    const tickersBySymbol = new Map<string, BulkTickerDto>();
-
-    tickerResults.forEach((result, index) => {
-      if (result.status === 'fulfilled') {
-        tickersBySymbol.set(result.value.symbol, result.value);
-      } else {
-        const failedSymbol = activeTop[index]?.symbol ?? 'unknown';
-        console.warn(`[discoverRepository] Perp ticker failed for ${failedSymbol}:`, result.reason);
+      if (!statsRes.ok) {
+        return [];
       }
-    });
 
-    return mapBulkStatsToPerps(activeTop, tickersBySymbol).map((perp) => ({
-      ...perp,
-      iconUrl: phoenixLogos.get(normalizePerpSymbol(perp.symbol)),
-    }));
+      const statsBody = parseJsonBody<BulkStatsResponseDto>(await statsRes.text());
+      const rawMarkets = Array.isArray(statsBody.markets) ? statsBody.markets : [];
+
+      const activeTop = rawMarkets
+        .filter(
+          (item: BulkStatsMarketDto) =>
+            (item.markPrice ?? 0) > 0 && (item.quoteVolume ?? 0) > 0,
+        )
+        .sort((a, b) => (b.quoteVolume ?? 0) - (a.quoteVolume ?? 0))
+        .slice(0, PERP_ENRICH_LIMIT);
+
+      const [tickerResults, phoenixLogos] = await Promise.all([
+        Promise.allSettled(
+          activeTop.map(async (item) => {
+            const res = await fetch(
+              `${BULK_API_BASE}/ticker/${encodeURIComponent(item.symbol)}`,
+              { headers: { Accept: 'application/json' } },
+            );
+
+            if (!res.ok) {
+              throw new Error(`HTTP ${res.status}`);
+            }
+
+            return parseJsonBody<BulkTickerDto>(await res.text());
+          }),
+        ),
+        fetchPerpLogoMap().catch(() => new Map<string, string>()),
+      ]);
+
+      const tickersBySymbol = new Map<string, BulkTickerDto>();
+
+      tickerResults.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+          tickersBySymbol.set(result.value.symbol, result.value);
+        } else {
+          const failedSymbol = activeTop[index]?.symbol ?? 'unknown';
+          console.warn(
+            `[discoverRepository] Perp ticker failed for ${failedSymbol}:`,
+            result.reason,
+          );
+        }
+      });
+
+      return mapBulkStatsToPerps(activeTop, tickersBySymbol).map((perp) => ({
+        ...perp,
+        iconUrl: phoenixLogos.get(normalizePerpSymbol(perp.symbol)),
+      }));
+    };
+
+    try {
+      const phoenixEnvelope = await apiClient.request<
+        PhoenixMarketsOverviewEnvelope,
+        undefined
+      >({
+        method: 'GET',
+        path: Endpoints.perps.markets,
+        auth: true,
+        parse: parseJsonBody<PhoenixMarketsOverviewEnvelope>,
+      });
+
+      const phoenixMapped = mapPhoenixCatalogToDiscoverPerps(phoenixEnvelope);
+      const hasPhoenixPrices = phoenixMapped.some((item) => item.markPriceUsd > 0);
+
+      if (phoenixMapped.length > 0 && hasPhoenixPrices) {
+        perpMarketsCache = {
+          data: phoenixMapped,
+          expiresAtMs: Date.now() + PERP_CACHE_TTL_MS,
+        };
+
+        return phoenixMapped;
+      }
+
+      if (phoenixMapped.length > 0) {
+        const fallbackRows = await fetchLegacyBulkFallback().catch(() => []);
+        const fallbackMap = new Map<string, DiscoverPerpMarket>();
+
+        for (const row of fallbackRows) {
+          fallbackMap.set(row.baseAsset.toUpperCase(), row);
+        }
+
+        const merged = mapPhoenixCatalogToDiscoverPerps(phoenixEnvelope, fallbackMap);
+
+        perpMarketsCache = {
+          data: merged,
+          expiresAtMs: Date.now() + PERP_CACHE_TTL_MS,
+        };
+
+        return merged;
+      }
+    } catch (cause) {
+      console.warn('[discoverRepository] Phoenix catalog fetch failed, trying fallback:', cause);
+    }
+
+    const legacy = await fetchLegacyBulkFallback();
+
+    if (legacy.length > 0) {
+      perpMarketsCache = {
+        data: legacy,
+        expiresAtMs: Date.now() + PERP_CACHE_TTL_MS,
+      };
+    }
+
+    return legacy;
   },
 
   async recordDappVisit(dappId?: string, url?: string): Promise<void> {

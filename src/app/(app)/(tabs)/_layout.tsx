@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { AppTabBar, AppTabButton } from '@/design/components/AppTabBar';
+import { palette } from '@/design/foundations/colors';
 import { resolveUserAvatarUri } from '@/services/profile/defaultAvatars';
 import { useWalletProfile } from '@/services/profile/useWalletProfile';
 import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
@@ -15,6 +16,7 @@ const ICONS = {
 };
 
 export const unstable_settings = {
+  anchor: 'portfolio',
   initialRouteName: 'portfolio',
 };
 
@@ -32,7 +34,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs style={styles.tabs}>
-      <TabSlot />
+      <TabSlot detachInactiveScreens={false} style={styles.tabSlot} />
 
       <TabList asChild>
         <AppTabBar>
@@ -57,5 +59,10 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   tabs: {
     flex: 1,
+    backgroundColor: palette.ink,
+  },
+  tabSlot: {
+    flex: 1,
+    backgroundColor: palette.ink,
   },
 });

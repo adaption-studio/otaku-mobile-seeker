@@ -77,6 +77,12 @@ export function usePortfolio(): UsePortfolioResult {
         return;
       }
 
+      await sessionStore.ensureLoaded();
+
+      if (sessionStore.getAccessToken() === null) {
+        return;
+      }
+
       setIsRefreshing(true);
 
       try {
@@ -108,6 +114,21 @@ export function usePortfolio(): UsePortfolioResult {
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  // Reload automatically as soon as post-signup SIWS registration establishes the session token.
+  useEffect(() => {
+    let hadToken = sessionStore.getAccessToken() !== null;
+
+    return sessionStore.subscribe((next) => {
+      const hasToken = next !== null;
+
+      if (!hadToken && hasToken) {
+        void load();
+      }
+
+      hadToken = hasToken;
+    });
   }, [load]);
 
   // Ensure signup/login default avatar & backend username hydrate across Header, TabBar, and Profile.

@@ -88,6 +88,8 @@ export type DiscoverPerpMarket = {
   baseAsset: string;
   underlyingName: string;
   iconUrl?: string;
+  assetClass?: string;
+  tags?: readonly string[];
   markPriceUsd: number;
   priceChangePercent: number;
   fundingRatePercent: number;

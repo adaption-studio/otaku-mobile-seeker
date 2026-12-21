@@ -201,7 +201,7 @@ function buildCardFromVoiceToolResult(
   return undefined;
 }
 
-export type VoiceModeStatus = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking';
+export type VoiceModeStatus = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 function buildDefaultAttachmentPrompt(attachments: ReadonlyArray<AssistantAttachment>): string {
   const firstKind = attachments[0]?.kind;
@@ -495,6 +495,9 @@ export function useAssistantOverlay() {
         chatIdRef.current = event.chatId;
         setVoiceStatus('listening');
         setVoiceError(null);
+        nativeVoiceStatusRef.current = 'listening';
+        nativeVoiceErrorRef.current = null;
+        pushNativeVoiceState(0.24);
 
         return;
 
@@ -661,8 +664,11 @@ export function useAssistantOverlay() {
     setIsGenerating(false);
     setVoiceError(null);
     setIsVoiceMode(true);
-    setVoiceStatus('connecting');
-    voiceEnergy.value = 0.35;
+    setVoiceStatus('listening');
+    voiceEnergy.value = 0.24;
+    nativeVoiceStatusRef.current = 'listening';
+    nativeVoiceErrorRef.current = null;
+    pushNativeVoiceState(0.24);
 
     const hasMic = await ensureMicrophonePermission();
 
@@ -681,7 +687,7 @@ export function useAssistantOverlay() {
     const client = new VoiceAgentClient();
     voiceClientRef.current = client;
 
-    const connected = await client.connect({
+    client.configure({
       chatId: chatIdRef.current ?? undefined,
       onEvent: handleVoiceServerEvent,
       onClose: () => {
@@ -690,10 +696,6 @@ export function useAssistantOverlay() {
         }
       },
     });
-
-    if (!connected || voiceClientRef.current !== client) {
-      return;
-    }
 
     await VoiceAssistantService.setVoiceMuted(isSpeakerMuted);
 
@@ -727,6 +729,9 @@ export function useAssistantOverlay() {
         setVoiceStatus('listening');
         setActiveToolLabel(null);
         setCardLoading(undefined);
+        nativeVoiceStatusRef.current = 'listening';
+        nativeVoiceToolRef.current = null;
+        pushNativeVoiceState(0.42);
 
         if (isSpeakingRef.current) {
           isSpeakingRef.current = false;
@@ -741,6 +746,8 @@ export function useAssistantOverlay() {
       if (vadEvent.type === 'speech_end') {
         setVoiceStatus('thinking');
         voiceEnergy.value = 0.55;
+        nativeVoiceStatusRef.current = 'thinking';
+        pushNativeVoiceState(0.55);
         client.sendVadSpeechEnd();
       }
     });
@@ -927,12 +934,12 @@ export function useAssistantOverlay() {
     const unsubscribe = VoiceAssistantService.subscribe((event: AssistantEventPayload) => {
       if (event.triggerSource === 'native_voice_mode') {
         isNativeVoiceRef.current = true;
-        nativeVoiceStatusRef.current = 'connecting';
+        nativeVoiceStatusRef.current = 'listening';
         nativeVoiceTranscriptRef.current = '';
         nativeVoiceToolRef.current = null;
         nativeVoiceErrorRef.current = null;
         nativeVoiceCardJsonRef.current = null;
-        pushNativeVoiceState(0.35);
+        pushNativeVoiceState(0.24);
         void startVoiceMode();
 
         return;

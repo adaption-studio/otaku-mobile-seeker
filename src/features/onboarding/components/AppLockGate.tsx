@@ -106,6 +106,7 @@ export function AppLockGate({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: palette.ink,
   },
   privacyShield: {
     position: 'absolute',

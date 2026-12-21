@@ -70,10 +70,14 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
 
   const isPositive = currentChangePercent >= 0;
   const iconSource = market?.logoUri ? { uri: market.logoUri } : FALLBACK_ICON;
-  const liveAnchorPrice = market?.markPrice ?? currentPrice;
+  const bestBid = orderbook?.bids[0]?.price ?? null;
+  const bestAsk = orderbook?.asks[0]?.price ?? null;
+  const liveAnchorPrice = bestBid ?? market?.markPrice ?? currentPrice;
+  const bottomBarPadding = Math.max(insets.bottom, 14);
+  const bottomBarClearance = bottomBarPadding + 64;
 
   return (
-    <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 8 }]}>
+    <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 6 }]}>
       <TokenDetailsHeader
         name={market?.name ?? symbol}
         ticker={`${symbol}-PERP`}
@@ -81,25 +85,25 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
         onBack={handleBack}
       />
 
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 96 }]}
-        showsVerticalScrollIndicator={false}
-      >
-        <TokenPriceSection
-          priceUsd={currentPrice}
-          changePercent={currentChangePercent}
-          changeAmountUsd={currentChangeAmount}
-        />
+      <TokenPriceSection
+        priceUsd={currentPrice}
+        changePercent={currentChangePercent}
+        changeAmountUsd={currentChangeAmount}
+      />
 
-        <PerpDetailTabs activeTab={activeTab} onSelectTab={setActiveTab} />
+      <PerpDetailTabs activeTab={activeTab} onSelectTab={setActiveTab} />
 
-        {activeTab === 'chart' ? (
+      {activeTab === 'chart' ? (
+        <View style={[styles.fullChartBody, { paddingBottom: bottomBarClearance }]}>
           <PerpTradingChart
+            symbol={symbol}
+            marketName={market?.name ?? `${symbol} Perpetual`}
             prices={livePrices}
             candles={liveCandles}
             timestamps={liveCandleTimestamps}
             livePrice={liveAnchorPrice > 0 ? liveAnchorPrice : currentPrice}
+            bestBid={bestBid}
+            bestAsk={bestAsk}
             isPositive={isPositive}
             isLoading={isChartLoading}
             timeframe={timeframe}
@@ -109,28 +113,36 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
             onScrub={setScrubbedPrice}
             onScrubEnd={handleScrubEnd}
           />
-        ) : activeTab === 'orderbook' ? (
-          <PerpOrderbookCard
-            orderbook={orderbook}
-            symbol={symbol}
-            isLive={isRealtimeConnected}
-          />
-        ) : activeTab === 'transactions' ? (
-          <PerpTransactionsList
-            symbol={symbol}
-            trades={trades}
-            isLive={isRealtimeConnected}
-          />
-        ) : market ? (
-          <>
-            <TokenDescriptionCard description={market.description} />
-            <PerpMarketStatsCard market={market} />
-          </>
-        ) : null}
-      </ScrollView>
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomBarClearance + 20 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {activeTab === 'orderbook' ? (
+            <PerpOrderbookCard
+              orderbook={orderbook}
+              symbol={symbol}
+              isLive={isRealtimeConnected}
+            />
+          ) : activeTab === 'transactions' ? (
+            <PerpTransactionsList
+              symbol={symbol}
+              trades={trades}
+              isLive={isRealtimeConnected}
+            />
+          ) : market ? (
+            <>
+              <TokenDescriptionCard description={market.description} />
+              <PerpMarketStatsCard market={market} />
+            </>
+          ) : null}
+        </ScrollView>
+      )}
 
       {/* Bottom Sticky Long / Short Action Bar */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+      <View style={[styles.bottomBar, { paddingBottom: bottomBarPadding }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Long ${symbol}`}
@@ -167,6 +179,9 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: '#1A1A1A',
+  },
+  fullChartBody: {
+    flex: 1,
   },
   scrollView: {
     flex: 1,

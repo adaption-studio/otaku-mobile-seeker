@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { tokenBookmarksService } from '@/services/token/tokenBookmarksService';
 import { discoverRepository } from '../data/discoverRepository';
+import { filterAndRankPerpMarkets } from '../data/perpMarketMapper';
 import type {
   DappCategory,
   DappSite,
@@ -135,7 +136,9 @@ export function useDiscover() {
     }
 
     try {
-      setPerpMarkets(await discoverRepository.fetchPerpMarkets());
+      setPerpMarkets(
+        await discoverRepository.fetchPerpMarkets({ forceRefresh: isPullRefresh }),
+      );
     } catch (cause: unknown) {
       console.warn('[useDiscover] Failed to load perp markets:', cause);
       setPerpMarkets([]);
@@ -273,11 +276,8 @@ export function useDiscover() {
   }, [trendingTokens, normalizedTokenQuery, trimmedQuery.length, remoteSearchTokens]);
 
   const filteredPerpMarkets = useMemo(
-    () =>
-      perpMarkets.filter((perp) =>
-        matches(query, [perp.symbol, perp.underlyingName, perp.baseAsset, perp.id]),
-      ),
-    [perpMarkets, query],
+    () => filterAndRankPerpMarkets(perpMarkets, searchQuery),
+    [perpMarkets, searchQuery],
   );
 
   const filteredDapps = useMemo(() => {

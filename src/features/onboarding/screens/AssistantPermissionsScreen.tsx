@@ -88,7 +88,6 @@ export function AssistantPermissionsScreen() {
     if (walletAccountService.isSeekerConnectMode()) {
       onboardingRepository.setLockEnabled(false);
       onboardingRepository.setCompleted(true);
-      router.replace('/portfolio');
 
       return;
     }

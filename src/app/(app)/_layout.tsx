@@ -2,6 +2,7 @@ import { palette } from '@/design/foundations/colors';
 import { Stack } from 'expo-router';
 
 export const unstable_settings = {
+  anchor: '(tabs)',
   initialRouteName: '(tabs)',
 };
 
@@ -13,7 +14,6 @@ export default function AppLayout() {
         animation: 'slide_from_right',
         contentStyle: { backgroundColor: palette.ink },
       }}
-      initialRouteName="(tabs)"
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen

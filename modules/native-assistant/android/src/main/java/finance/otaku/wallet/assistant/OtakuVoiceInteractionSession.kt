@@ -341,10 +341,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       val statusLabel = when {
         !error.isNullOrBlank() -> error
         !toolLabel.isNullOrBlank() -> toolLabel
-        status == "connecting" -> "Connecting live voice…"
         status == "thinking" -> "Thinking…"
-        status == "speaking" -> "Speaking…"
-        status == "listening" -> "Listening…"
         else -> ""
       }
       nativeVoiceStatusView?.text = statusLabel
@@ -1459,8 +1456,16 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
       imm?.hideSoftInputFromWindow(inputField.windowToken, 0)
       enterNativeVoiceUi()
-      updateNativeVoiceState("connecting", 0.3f, "", null, null)
-      NativeAssistantModule.notifyTriggered("native_voice_mode", "")
+      updateNativeVoiceState("listening", 0.24f, "", null, null)
+      if (!NativeAssistantModule.notifyTriggered("native_voice_mode", "")) {
+        updateNativeVoiceState(
+          "listening",
+          0.2f,
+          "",
+          null,
+          "Open Otaku once to sign in and activate live voice."
+        )
+      }
     }
 
     fun submitQuery(query: String) {
@@ -1975,21 +1980,6 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
-    val voiceKeyboardBtn = ImageView(context).apply {
-      setImageDrawable(createVectorDrawable(KEYBOARD_ICON_PATH, 21f, Color.WHITE, 24f))
-      background = glossyDarkCircleBg(false)
-      scaleType = ImageView.ScaleType.CENTER
-      elevation = 4f * density
-      isClickable = true
-      contentDescription = "Switch to typing"
-      layoutParams = LinearLayout.LayoutParams(dpToPx(42f), dpToPx(42f)).apply {
-        rightMargin = dpToPx(8f)
-      }
-      setOnClickListener {
-        exitNativeVoiceUi(notifyJs = true, restoreSheet = true, focusInput = true)
-      }
-    }
-
     val voicePlusBtn = ImageView(context).apply {
       setImageDrawable(lightPlusIcon)
       background = glossyDarkCircleBg(false)
@@ -2028,6 +2018,22 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     }
     nativeFluidOrbView = orbView
 
+    val voiceKeyboardBtn = ImageView(context).apply {
+      setImageDrawable(createVectorDrawable(KEYBOARD_ICON_PATH, 21f, Color.WHITE, 24f))
+      background = glossyDarkCircleBg(false)
+      scaleType = ImageView.ScaleType.CENTER
+      elevation = 4f * density
+      isClickable = true
+      contentDescription = "Switch to typing"
+      layoutParams = LinearLayout.LayoutParams(dpToPx(42f), dpToPx(42f)).apply {
+        leftMargin = dpToPx(10f)
+        rightMargin = dpToPx(8f)
+      }
+      setOnClickListener {
+        exitNativeVoiceUi(notifyJs = true, restoreSheet = true, focusInput = true)
+      }
+    }
+
     val voiceCloseBtn = ImageView(context).apply {
       setImageDrawable(lightCloseIcon)
       background = glossyDarkCircleBg(true)
@@ -2035,19 +2041,17 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       elevation = 4f * density
       isClickable = true
       contentDescription = "Close assistant"
-      layoutParams = LinearLayout.LayoutParams(dpToPx(42f), dpToPx(42f)).apply {
-        leftMargin = dpToPx(10f)
-      }
+      layoutParams = LinearLayout.LayoutParams(dpToPx(42f), dpToPx(42f))
       setOnClickListener {
         exitNativeVoiceUi(notifyJs = true, restoreSheet = false)
         finish()
       }
     }
 
-    voiceDock.addView(voiceKeyboardBtn)
     voiceDock.addView(voicePlusBtn)
     voiceDock.addView(voiceScreenBtn)
     voiceDock.addView(orbView)
+    voiceDock.addView(voiceKeyboardBtn)
     voiceDock.addView(voiceCloseBtn)
     voiceBottomColumn.addView(voiceDock)
     voiceOverlay.addView(voiceBottomColumn)

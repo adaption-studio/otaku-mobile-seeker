@@ -118,19 +118,19 @@ interface CandleQueryParams {
 export function mapTimeframeToQuery(timeframe: PerpTimeframe): CandleQueryParams {
   switch (timeframe) {
     case '1m':
-      return { timeframe: '1m', limit: 60 };
+      return { timeframe: '1m', limit: 240 };
     case '5m':
-      return { timeframe: '5m', limit: 48 };
+      return { timeframe: '5m', limit: 240 };
     case '15m':
-      return { timeframe: '15m', limit: 48 };
+      return { timeframe: '15m', limit: 240 };
     case '30m':
-      return { timeframe: '30m', limit: 48 };
+      return { timeframe: '30m', limit: 240 };
     case '1h':
-      return { timeframe: '1h', limit: 48 };
+      return { timeframe: '1h', limit: 240 };
     case '4h':
-      return { timeframe: '4h', limit: 42 };
+      return { timeframe: '4h', limit: 240 };
     case '1d':
-      return { timeframe: '1d', limit: 30 };
+      return { timeframe: '1d', limit: 180 };
   }
 }
 

@@ -30,7 +30,7 @@ const MAX_LIVE_TICKS = 60;
 
 const MAX_RECENT_TRADES = 50;
 
-const MAX_CANDLE_BARS = 120;
+const MAX_CANDLE_BARS = 260;
 
 function hasOrderbookChanged(prev: PerpOrderbook | null, next: PerpOrderbook): boolean {
   if (prev === null) {
