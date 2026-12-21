@@ -34,7 +34,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs style={styles.tabs}>
-      <TabSlot detachInactiveScreens={false} style={styles.tabSlot} />
+      <TabSlot />
 
       <TabList asChild>
         <AppTabBar>
@@ -58,10 +58,6 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   tabs: {
-    flex: 1,
-    backgroundColor: palette.ink,
-  },
-  tabSlot: {
     flex: 1,
     backgroundColor: palette.ink,
   },

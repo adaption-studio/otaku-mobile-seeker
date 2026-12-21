@@ -215,6 +215,7 @@ export const AppTabButton = memo(function AppTabButton({
 const styles = StyleSheet.create({
   bar: {
     position: 'absolute',
+    zIndex: 20,
     alignSelf: 'center',
     width: BAR_WIDTH,
     maxWidth: '94%',
