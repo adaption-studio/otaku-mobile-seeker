@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +9,11 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
+import { refreshAiMemory, useAiMemory } from '@/services/ai/aiMemoryStore';
+import {
+  refreshConnectedPlugins,
+  useConnectedPlugins,
+} from '@/services/plugins/connectedPluginsStore';
 import {
   WIDGET_SOURCE_OPTIONS,
   WIDGET_THEME_OPTIONS,
@@ -88,9 +94,24 @@ function getWidgetThemeLabel(theme: WidgetThemePreference): string {
 
 export const ProfileScreen = memo(function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { t } = useTranslation();
   const [activePicker, setActivePicker] = useState<PickerKind>(null);
   const [secretModalMode, setSecretModalMode] = useState<WalletSecretViewMode | null>(null);
+  const { plugins: connectedPlugins, hasLoaded: hasLoadedPlugins } = useConnectedPlugins();
+  const { count: memoryCount, hasLoaded: hasLoadedMemory } = useAiMemory();
+
+  const connectedPluginsCount = useMemo(
+    () => (hasLoadedPlugins ? connectedPlugins.filter((item) => item.enabled).length : null),
+    [connectedPlugins, hasLoadedPlugins],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshConnectedPlugins();
+      void refreshAiMemory();
+    }, []),
+  );
 
   const {
     activeTab,
@@ -317,6 +338,55 @@ export const ProfileScreen = memo(function ProfileScreen() {
     ],
   );
 
+  const renderAiTab = useCallback(
+    () => (
+      <>
+        <ProfileSettingCard
+          title="Connectors"
+          subtitle="Connect Notion, Google Sheets, PayBox, Birdeye & MCPs"
+          onPress={() => router.push('/(app)/plugins')}
+        >
+          <View style={styles.selectorRow}>
+            {connectedPluginsCount !== null ? (
+              <View style={styles.valuePill}>
+                <AppText style={styles.valueText} numberOfLines={1}>
+                  {connectedPluginsCount > 0 ? `${connectedPluginsCount} active` : 'None'}
+                </AppText>
+              </View>
+            ) : null}
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color="rgba(255, 255, 255, 0.45)"
+            />
+          </View>
+        </ProfileSettingCard>
+
+        <ProfileSettingCard
+          title="Memory"
+          subtitle="View, save, or clear facts Otaku remembers across chats"
+          onPress={() => router.push('/(app)/ai-memory')}
+        >
+          <View style={styles.selectorRow}>
+            {hasLoadedMemory ? (
+              <View style={styles.valuePill}>
+                <AppText style={styles.valueText} numberOfLines={1}>
+                  {memoryCount > 0 ? `${memoryCount} saved` : 'Empty'}
+                </AppText>
+              </View>
+            ) : null}
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color="rgba(255, 255, 255, 0.45)"
+            />
+          </View>
+        </ProfileSettingCard>
+      </>
+    ),
+    [connectedPluginsCount, hasLoadedMemory, memoryCount, router],
+  );
+
   const renderSecurityTab = useCallback(
     () => (
       <>
@@ -498,6 +568,7 @@ export const ProfileScreen = memo(function ProfileScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {activeTab === 'general' && renderGeneralTab()}
+        {activeTab === 'ai' && renderAiTab()}
         {activeTab === 'security' && renderSecurityTab()}
         {activeTab === 'notifications' && renderNotificationsTab()}
         {activeTab === 'display' && renderDisplayTab()}

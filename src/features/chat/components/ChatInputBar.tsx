@@ -1,9 +1,12 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -18,6 +21,7 @@ import Animated, {
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
 import { Spacing } from '@/design/foundations/spacing';
+import { saveAiMemoryEntry } from '@/services/ai/aiMemoryStore';
 import {
   captureChatCameraImage,
   ChatAttachmentError,
@@ -25,11 +29,16 @@ import {
   pickChatImage,
   pickChatVideo,
 } from '@/services/chat/chatAttachments';
+import {
+  refreshConnectedPlugins,
+  useConnectedPlugins,
+} from '@/services/plugins/connectedPluginsStore';
 import { useTranslation } from '@/shared/hooks/useTranslation';
 import type { AttachedMedia, AttachedToken } from '../domain/chatTypes';
 import { ChatAttachedMediaCard } from './ChatAttachedMediaCard';
 import { ChatAttachedTokenCard } from './ChatAttachedTokenCard';
 import { ChatAttachmentMenu, type ChatAttachmentAction } from './ChatAttachmentMenu';
+import { ChatSlashCommandMenu, type SlashCommandPick } from './ChatSlashCommandMenu';
 
 const ADD_ICON = require('@/assets/chatbot-screen/Add.svg');
 
@@ -57,10 +66,30 @@ export const ChatInputBar = memo(function ChatInputBar({
   onStop,
 }: ChatInputBarProps) {
   const { t } = useTranslation();
+  const router = useRouter();
   const [text, setText] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isSlashDismissed, setIsSlashDismissed] = useState(false);
   const [isAttaching, setIsAttaching] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string>();
+  const { plugins: connectedPlugins } = useConnectedPlugins();
+  const [selectedPluginId, setSelectedPluginId] = useState<string | null>(null);
+
+  const activePlugins = useMemo(
+    () => connectedPlugins.filter((plugin) => plugin.enabled),
+    [connectedPlugins],
+  );
+
+  const selectedPlugin = useMemo(
+    () => activePlugins.find((plugin) => plugin.id === selectedPluginId) ?? null,
+    [activePlugins, selectedPluginId],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshConnectedPlugins();
+    }, []),
+  );
 
   // Skip animation on initial render (`0` at mount); smoothly interruptible on toggle.
   const menuProgress = useSharedValue(0);
@@ -93,6 +122,43 @@ export const ChatInputBar = memo(function ChatInputBar({
     setIsMenuOpen(false);
   }, []);
 
+  const handleChangeText = useCallback((nextText: string) => {
+    setText(nextText);
+    setIsSlashDismissed(false);
+  }, []);
+
+  const handlePickSlashCommand = useCallback(
+    (pick: SlashCommandPick) => {
+      if (pick.type === 'open_connectors') {
+        setText('');
+        setIsSlashDismissed(true);
+        router.push('/(app)/plugins');
+
+        return;
+      }
+
+      if (pick.type === 'open_memory') {
+        setText('');
+        setIsSlashDismissed(true);
+        router.push('/(app)/ai-memory');
+
+        return;
+      }
+
+      if (pick.type === 'select_plugin') {
+        setSelectedPluginId(pick.plugin.id);
+        setText('');
+        setIsSlashDismissed(true);
+
+        return;
+      }
+
+      setText(pick.text);
+      setIsSlashDismissed(true);
+    },
+    [router],
+  );
+
   const handleSelectAttachment = useCallback(
     async (action: ChatAttachmentAction) => {
       setIsMenuOpen(false);
@@ -101,6 +167,12 @@ export const ChatInputBar = memo(function ChatInputBar({
 
       try {
         let media: AttachedMedia | undefined;
+
+        if (action === 'connectors') {
+          router.push('/(app)/plugins');
+
+          return;
+        }
 
         if (action === 'camera') {
           media = await captureChatCameraImage();
@@ -129,7 +201,7 @@ export const ChatInputBar = memo(function ChatInputBar({
         setIsAttaching(false);
       }
     },
-    [onAttachMedia, t],
+    [onAttachMedia, router, t],
   );
 
   const handleSend = useCallback(() => {
@@ -139,10 +211,95 @@ export const ChatInputBar = memo(function ChatInputBar({
     if (!trimmed && !attachedMedia && !attachedToken) return;
 
     setIsMenuOpen(false);
-    onSend(trimmed, attachedMedia, attachedToken);
+    setIsSlashDismissed(true);
+
+    // Handle bare navigation slash commands
+    if (trimmed === '/plugin' || trimmed === '/plugins') {
+      setText('');
+      Keyboard.dismiss();
+      router.push('/(app)/plugins');
+
+      return;
+    }
+
+    if (trimmed === '/memory' || trimmed === '/memory manage') {
+      setText('');
+      Keyboard.dismiss();
+      router.push('/(app)/ai-memory');
+
+      return;
+    }
+
+    let outboundText = trimmed;
+
+    if (trimmed.toLowerCase().startsWith('/memory ')) {
+      const rest = trimmed.slice('/memory '.length).trim();
+
+      if (rest.toLowerCase().startsWith('save ')) {
+        const fact = rest.slice('save '.length).trim();
+
+        if (fact) {
+          const memoryKey = `note_${Date.now().toString(36)}`;
+
+          void saveAiMemoryEntry(memoryKey, fact).catch((err) => {
+            const msg = err instanceof Error ? err.message : 'Unable to save memory right now.';
+
+            console.warn('[ChatInputBar] /memory save failed:', msg);
+            setAttachmentError(msg);
+          });
+          outboundText = `[Memory Save] Save this to my AI memory and confirm: ${fact}`;
+        }
+      } else if (rest) {
+        outboundText = `[Memory] Interact with my AI memory (save if this is a preference/fact, or recall if this is a question): ${rest}`;
+      }
+    } else if (trimmed.toLowerCase().startsWith('/plugin ')) {
+      const rest = trimmed.slice('/plugin '.length).trim();
+      const firstSpace = rest.indexOf(' ');
+      const slugToken = (firstSpace === -1 ? rest : rest.slice(0, firstSpace)).toLowerCase();
+      const promptRest = firstSpace === -1 ? '' : rest.slice(firstSpace + 1).trim();
+
+      const matched = activePlugins.find(
+        (plugin) =>
+          plugin.slug.toLowerCase() === slugToken ||
+          plugin.displayName.toLowerCase() === slugToken,
+      );
+
+      if (matched) {
+        setSelectedPluginId(matched.id);
+
+        if (!promptRest) {
+          setText('');
+
+          return;
+        }
+
+        outboundText = `[Use connected plugin: ${matched.displayName} (${matched.slug})] ${promptRest}`;
+      }
+    } else if (selectedPlugin && trimmed) {
+      outboundText = `[Use connected plugin: ${selectedPlugin.displayName} (${selectedPlugin.slug})] ${trimmed}`;
+    }
+
+    onSend(outboundText, attachedMedia, attachedToken);
     setText('');
     Keyboard.dismiss();
-  }, [text, attachedMedia, attachedToken, onSend, disabled, isAttaching]);
+  }, [
+    activePlugins,
+    attachedMedia,
+    attachedToken,
+    disabled,
+    isAttaching,
+    onSend,
+    router,
+    selectedPlugin,
+    text,
+  ]);
+
+  const showSlashMenu =
+    !disabled &&
+    !isMenuOpen &&
+    !isSlashDismissed &&
+    text.trimStart().startsWith('/') &&
+    !text.trim().includes('  ');
 
   const canSend = Boolean(text.trim() || attachedMedia || attachedToken) && !disabled && !isAttaching;
 
@@ -156,6 +313,15 @@ export const ChatInputBar = memo(function ChatInputBar({
         onClose={handleCloseMenu}
       />
 
+      {showSlashMenu ? (
+        <ChatSlashCommandMenu
+          query={text}
+          connectedPlugins={connectedPlugins}
+          onPick={handlePickSlashCommand}
+          onClose={() => setIsSlashDismissed(true)}
+        />
+      ) : null}
+
       <View style={styles.container}>
         {attachmentError ? (
           <View style={styles.errorBanner}>
@@ -163,6 +329,76 @@ export const ChatInputBar = memo(function ChatInputBar({
               {attachmentError}
             </AppText>
           </View>
+        ) : null}
+
+        {/* Connected Plugins Bar */}
+        {activePlugins.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.pluginsStrip}
+            contentContainerStyle={styles.pluginsStripContent}
+          >
+            {activePlugins.map((plugin) => {
+              const isSelected = selectedPlugin?.id === plugin.id;
+
+              return (
+                <Pressable
+                  key={plugin.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
+                  accessibilityLabel={
+                    isSelected
+                      ? `Deselect ${plugin.displayName} plugin`
+                      : `Use ${plugin.displayName} plugin`
+                  }
+                  hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                  onPress={() =>
+                    setSelectedPluginId((prev) => (prev === plugin.id ? null : plugin.id))
+                  }
+                  style={({ pressed }) => [
+                    styles.pluginChip,
+                    isSelected && styles.pluginChipSelected,
+                    pressed && styles.pressedScale,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.pluginDot,
+                      isSelected && styles.pluginDotSelected,
+                    ]}
+                  />
+                  <AppText
+                    numberOfLines={1}
+                    style={[
+                      styles.pluginChipText,
+                      isSelected && styles.pluginChipTextSelected,
+                    ]}
+                  >
+                    {plugin.displayName}
+                  </AppText>
+                  {isSelected ? (
+                    <Ionicons name="close" size={12} color="#FF6B6E" />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Manage connectors"
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              onPress={() => router.push('/(app)/plugins')}
+              style={({ pressed }) => [styles.pluginManageChip, pressed && styles.pressedScale]}
+            >
+              <Ionicons
+                name="add"
+                size={13}
+                color="rgba(255, 255, 255, 0.55)"
+              />
+            </Pressable>
+          </ScrollView>
         ) : null}
 
         {/* Attached Token Pill (Figma node 457:649) */}
@@ -179,9 +415,13 @@ export const ChatInputBar = memo(function ChatInputBar({
         <TextInput
           style={styles.input}
           value={text}
-          onChangeText={setText}
+          onChangeText={handleChangeText}
           onFocus={handleCloseMenu}
-          placeholder={t('chatUi.placeholder')}
+          placeholder={
+            selectedPlugin
+              ? `Ask ${selectedPlugin.displayName}...`
+              : `${t('chatUi.placeholder')} (type /plugin or /memory)`
+          }
           placeholderTextColor="rgba(255, 255, 255, 0.4)"
           multiline={true}
           numberOfLines={2}
@@ -258,11 +498,65 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.035)',
     borderRadius: 24,
     paddingHorizontal: 14,
-    paddingTop: 14,
+    paddingTop: 12,
     paddingBottom: 10,
   },
   errorBanner: {
     marginBottom: 8,
+  },
+  pluginsStrip: {
+    marginBottom: 8,
+    flexGrow: 0,
+  },
+  pluginsStripContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pluginChip: {
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  pluginChipSelected: {
+    backgroundColor: 'rgba(255, 66, 69, 0.14)',
+    borderColor: 'rgba(255, 66, 69, 0.45)',
+  },
+  pluginDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#3DD68C',
+  },
+  pluginDotSelected: {
+    backgroundColor: '#FF4245',
+  },
+  pluginChipText: {
+    color: 'rgba(255, 255, 255, 0.82)',
+    fontFamily: Fonts.displayMedium,
+    fontSize: 12,
+    lineHeight: 15,
+    maxWidth: 110,
+  },
+  pluginChipTextSelected: {
+    color: '#FFFFFF',
+  },
+  pluginManageChip: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   input: {
     color: '#FFFFFF',

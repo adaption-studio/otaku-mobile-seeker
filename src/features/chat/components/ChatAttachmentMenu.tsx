@@ -6,7 +6,7 @@ import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
 
-export type ChatAttachmentAction = 'camera' | 'photos' | 'video' | 'document';
+export type ChatAttachmentAction = 'camera' | 'photos' | 'video' | 'document' | 'connectors';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -53,6 +53,14 @@ const ATTACHMENT_OPTIONS: readonly AttachmentMenuOption[] = [
     icon: 'document-text-outline',
     iconColor: '#3DD68C',
     badgeBg: 'rgba(61, 214, 140, 0.14)',
+  },
+  {
+    id: 'connectors',
+    title: 'Connectors',
+    subtitle: 'Notion, PayBox, Sheets & MCPs',
+    icon: 'extension-puzzle-outline',
+    iconColor: '#F59E0B',
+    badgeBg: 'rgba(245, 158, 11, 0.14)',
   },
 ];
 

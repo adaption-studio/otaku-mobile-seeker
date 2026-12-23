@@ -38,6 +38,20 @@ export default function AppLayout() {
         }}
       />
       <Stack.Screen
+        name="plugins"
+        options={{
+          headerShown: false,
+          animation: 'slide_from_right',
+        }}
+      />
+      <Stack.Screen
+        name="ai-memory"
+        options={{
+          headerShown: false,
+          animation: 'slide_from_right',
+        }}
+      />
+      <Stack.Screen
         name="agent/deploy"
         options={{
           headerShown: false,

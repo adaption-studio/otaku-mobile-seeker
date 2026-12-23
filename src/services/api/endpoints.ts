@@ -210,4 +210,22 @@ export const Endpoints = {
     submitHash: (transactionId: string) =>
       `/api/v1/yield/transactions/${encodeURIComponent(transactionId)}/submit-hash`,
   },
+  plugins: {
+    /** Curated MCP plugin catalog (Google Sheets, Notion, PayBox, DefiLlama, Birdeye, Custom). */
+    catalog: '/api/v1/plugins/catalog',
+    /** List authenticated user's connected MCP plugins and cached tools. */
+    list: '/api/v1/plugins',
+    /** Connect an MCP plugin via API key / bearer token (sealed in Terminal 3 TEE). */
+    connect: '/api/v1/plugins/connect',
+    /** Start OAuth 2.1 + PKCE sign-in for an OAuth-enabled MCP plugin. */
+    oauthStart: '/api/v1/plugins/oauth/start',
+    /** Re-discover remote MCP tools and check for schema drift. */
+    sync: (pluginId: string) => `/api/v1/plugins/${encodeURIComponent(pluginId)}/sync`,
+    /** Toggle enabled state, approve schema drift, or configure tool approval overrides. */
+    update: (pluginId: string) => `/api/v1/plugins/${encodeURIComponent(pluginId)}`,
+    /** Revoke Terminal 3 TEE secret and disconnect the plugin. */
+    disconnect: (pluginId: string) => `/api/v1/plugins/${encodeURIComponent(pluginId)}`,
+    /** Fetch Terminal 3 Merkle-signed plugin audit trail. */
+    auditLog: '/api/v1/plugins/audit-log',
+  },
 } as const;

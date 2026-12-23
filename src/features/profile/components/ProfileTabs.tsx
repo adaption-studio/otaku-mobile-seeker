@@ -15,6 +15,7 @@ type ProfileTabsProps = {
 
 const TABS: Array<{ id: ProfileTab; labelKey: string; fallbackLabel: string }> = [
   { id: 'general', labelKey: 'profileSettings.tabs.general', fallbackLabel: 'General' },
+  { id: 'ai', labelKey: 'profileSettings.tabs.ai', fallbackLabel: 'AI' },
   { id: 'security', labelKey: 'profileSettings.tabs.security', fallbackLabel: 'Security' },
   { id: 'notifications', labelKey: 'profileSettings.tabs.notifications', fallbackLabel: 'Notifications' },
   { id: 'display', labelKey: 'profileSettings.tabs.display', fallbackLabel: 'Display' },
