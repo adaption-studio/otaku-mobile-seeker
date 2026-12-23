@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,13 +19,16 @@ import {
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppListSkeleton } from '@/design/components/AppListSkeleton';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
+import { TabContentFade } from '@/design/components/TabContentFade';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { ToggleSwitch } from '@/features/profile/components/ToggleSwitch';
 import { setConnectedPluginsSnapshot } from '@/services/plugins/connectedPluginsStore';
+import { useNotification } from '@/shared/providers/NotificationProvider';
 import {
   connectPluginWithCredential,
   disconnectConnectedPlugin,
@@ -52,11 +57,13 @@ const CATEGORY_ORDER: readonly { key: PluginCategory; label: string }[] = [
 export function PluginsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { showError, showSuccess, showWarning } = useNotification();
   const [activeTab, setActiveTab] = useState<TabKey>('discover');
   const [catalog, setCatalog] = useState<readonly PluginCatalogItem[]>([]);
   const [connected, setConnected] = useState<readonly ConnectedPlugin[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busySlug, setBusySlug] = useState<string | null>(null);
 
   // Connect modal state
@@ -75,6 +82,8 @@ export function PluginsScreen() {
       setLoading(true);
     }
 
+    setLoadError(null);
+
     try {
       const [catalogItems, connectedItems] = await Promise.all([
         fetchPluginCatalog(),
@@ -85,13 +94,15 @@ export function PluginsScreen() {
       setConnected(connectedItems);
       setConnectedPluginsSnapshot(connectedItems);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Unable to load plugins.';
-      Alert.alert('Connectors', msg);
+      const msg = error instanceof Error ? error.message : 'Unable to load connectors.';
+
+      setLoadError(msg);
+      showError('Connectors', msg);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [showError]);
 
   useEffect(() => {
     void loadData(false);
@@ -173,23 +184,26 @@ export function PluginsScreen() {
             setSelectedPlugin(null);
             await loadData(true);
             setActiveTab('connected');
-            Alert.alert('Connected', `${item.displayName} is now connected to Otaku AI.`);
+            showSuccess('Connected', `${item.displayName} is now connected to Otaku AI.`);
           } else {
-            Alert.alert(
+            showError(
               'Sign-in failed',
-              reason ? `Could not connect ${item.displayName} (${reason}).` : `Could not connect ${item.displayName}.`,
+              reason
+                ? `Could not connect ${item.displayName} (${reason}).`
+                : `Could not connect ${item.displayName}.`,
             );
           }
         }
       } catch (error) {
         const msg = error instanceof Error ? error.message : 'Unable to start OAuth sign-in.';
-        Alert.alert('Sign-in unavailable', msg);
+
+        showError('Sign-in unavailable', msg);
       } finally {
         setSubmitting(false);
         setBusySlug(null);
       }
     },
-    [loadData],
+    [loadData, showError, showSuccess],
   );
 
   const handleApiKeyConnect = useCallback(async () => {
@@ -205,13 +219,13 @@ export function PluginsScreen() {
     const trimmedCredential = credential.trim();
 
     if (!slug || !displayName || !mcpUrl.startsWith('https://')) {
-      Alert.alert('Invalid details', 'Please provide a valid name, slug, and https:// MCP URL.');
+      showWarning('Invalid details', 'Please provide a valid name, slug, and https:// MCP URL.');
 
       return;
     }
 
     if (authMode !== 'none' && trimmedCredential.length === 0) {
-      Alert.alert('Credential required', 'Paste your API key or token to connect.');
+      showWarning('Credential required', 'Paste your API key or token to connect.');
 
       return;
     }
@@ -233,9 +247,11 @@ export function PluginsScreen() {
       setCredential('');
       await loadData(true);
       setActiveTab('connected');
+      showSuccess('Connected', `${displayName} is now connected to Otaku AI.`);
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Could not connect plugin.';
-      Alert.alert('Connection failed', msg);
+
+      showError('Connection failed', msg);
     } finally {
       setSubmitting(false);
       setBusySlug(null);
@@ -248,6 +264,9 @@ export function PluginsScreen() {
     customAuthMode,
     credential,
     loadData,
+    showError,
+    showSuccess,
+    showWarning,
   ]);
 
   const handleToggleEnabled = useCallback(
@@ -262,12 +281,13 @@ export function PluginsScreen() {
         await loadData(true);
       } catch (error) {
         const msg = error instanceof Error ? error.message : 'Could not update plugin.';
-        Alert.alert('Update failed', msg);
+
+        showError('Update failed', msg);
       } finally {
         setBusySlug(null);
       }
     },
-    [loadData],
+    [loadData, showError],
   );
 
   const handleSync = useCallback(
@@ -276,28 +296,33 @@ export function PluginsScreen() {
 
       try {
         const res = await syncConnectedPlugin(plugin.id);
+
         await loadData(true);
-        Alert.alert(
-          res.driftDetected ? 'Schema change detected' : 'Synced',
-          res.driftDetected
-            ? `${plugin.displayName} updated its tools and was paused for safety. Toggle it on to approve.`
-            : `${plugin.displayName} synced ${res.plugin.tools.length} tools.`,
-        );
+
+        if (res.driftDetected) {
+          showWarning(
+            'Schema change detected',
+            `${plugin.displayName} updated its tools and was paused for safety. Toggle it on to approve.`,
+          );
+        } else {
+          showSuccess('Synced', `${plugin.displayName} synced ${res.plugin.tools.length} tools.`);
+        }
       } catch (error) {
         const msg = error instanceof Error ? error.message : 'Sync failed.';
-        Alert.alert('Sync failed', msg);
+
+        showError('Sync failed', msg);
       } finally {
         setBusySlug(null);
       }
     },
-    [loadData],
+    [loadData, showError, showSuccess, showWarning],
   );
 
   const handleDisconnect = useCallback(
     (plugin: ConnectedPlugin) => {
       Alert.alert(
         `Disconnect ${plugin.displayName}?`,
-        'This revokes its sealed Terminal 3 TEE credential and removes its tools from Otaku AI.',
+        'This revokes its encrypted credential and removes its tools from Otaku AI.',
         [
           { text: 'Cancel', style: 'cancel' },
           {
@@ -310,9 +335,11 @@ export function PluginsScreen() {
                 try {
                   await disconnectConnectedPlugin(plugin.id);
                   await loadData(true);
+                  showSuccess('Disconnected', `${plugin.displayName} was removed from Otaku AI.`);
                 } catch (error) {
                   const msg = error instanceof Error ? error.message : 'Disconnect failed.';
-                  Alert.alert('Error', msg);
+
+                  showError('Disconnect failed', msg);
                 } finally {
                   setBusySlug(null);
                 }
@@ -322,7 +349,7 @@ export function PluginsScreen() {
         ],
       );
     },
-    [loadData],
+    [loadData, showError, showSuccess],
   );
 
   return (
@@ -387,6 +414,7 @@ export function PluginsScreen() {
       </View>
 
       <ScrollView
+        key={`plugins-scroll:${activeTab}`}
         contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl
@@ -400,90 +428,146 @@ export function PluginsScreen() {
       >
         {/* Hero Header */}
         <View style={styles.hero}>
-          <AppText style={styles.heroTitle}>Customize your chats</AppText>
+          <AppText style={styles.heroTitle}>Connectors</AppText>
           <AppText style={styles.heroSubtitle}>
-            Connect Notion, PayBox, Google Sheets & more — credentials stay sealed in Terminal 3 TEE.
+            Connect Notion, PayBox, Google Sheets & more — credentials stay encrypted and private.
           </AppText>
         </View>
 
         {loading ? (
-          <View style={styles.centered}>
-            <ActivityIndicator color="#FFFFFF" />
-          </View>
+          <AppListSkeleton rows={5} rowHeight={72} borderRadius={18} />
         ) : activeTab === 'discover' ? (
-          groupedCatalog.map((section) => (
-            <View key={section.key} style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <AppText style={styles.sectionTitle}>{section.label}</AppText>
-                <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.45)" />
-              </View>
+          <TabContentFade key="plugins-tab:discover">
+          {groupedCatalog.length === 0 ? (
+            <AppSquircle
+              borderRadius={22}
+              borderSmoothing={1}
+              backgroundColor="#202020"
+              borderWidth={1}
+              borderColor="rgba(255,255,255,0.06)"
+              style={styles.emptyCard}
+            >
+              <Ionicons
+                name={loadError ? 'cloud-offline-outline' : 'extension-puzzle-outline'}
+                size={30}
+                color="rgba(255,255,255,0.45)"
+              />
+              <AppText style={styles.emptyTitle}>
+                {loadError ? 'Unable to load connectors' : 'No connectors available'}
+              </AppText>
+              <AppText style={styles.emptySubtitle}>
+                {loadError ?? 'Pull down to refresh and check for available connectors.'}
+              </AppText>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading connectors"
+                onPress={() => {
+                  void loadData(false);
+                }}
+                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+              >
+                <AppText style={styles.primaryButtonText}>Try Again</AppText>
+              </Pressable>
+            </AppSquircle>
+          ) : (
+            groupedCatalog.map((section, sectionIndex) => (
+              <Animated.View
+                key={section.key}
+                entering={FadeInDown.delay(Math.min(sectionIndex, 4) * 55).duration(170)}
+                style={styles.section}
+              >
+                <View style={styles.sectionHeader}>
+                  <AppText style={styles.sectionTitle}>{section.label}</AppText>
+                </View>
 
-              {section.items.map((item) => {
-                const isConnected = connectedBySlug.has(item.slug);
-                const isBusy = busySlug === item.slug;
+                <AppSquircle
+                  borderRadius={22}
+                  borderSmoothing={1}
+                  backgroundColor="#202020"
+                  borderWidth={1}
+                  borderColor="rgba(255,255,255,0.06)"
+                  style={styles.sectionCard}
+                >
+                  {section.items.map((item, itemIndex) => {
+                    const isConnected = connectedBySlug.has(item.slug);
+                    const isBusy = busySlug === item.slug;
+                    const isLast = itemIndex === section.items.length - 1;
 
-                return (
-                  <Pressable
-                    key={item.slug}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${isConnected ? 'Manage' : 'Connect'} ${item.displayName}`}
-                    onPress={() => {
-                      if (isConnected) {
-                        setActiveTab('connected');
-                      } else {
-                        openConnectModal(item);
-                      }
-                    }}
-                    style={({ pressed }) => [styles.pluginRow, pressed && styles.rowPressed]}
-                  >
-                    <View style={styles.iconBox}>
-                      <Image
-                        source={{ uri: item.iconDarkUrl }}
-                        style={styles.pluginIcon}
-                        contentFit="contain"
-                      />
-                    </View>
-
-                    <View style={styles.pluginMeta}>
-                      <AppText numberOfLines={1} style={styles.pluginName}>
-                        {item.displayName}
-                      </AppText>
-                      <AppText numberOfLines={1} style={styles.pluginDescription}>
-                        {item.description}
-                      </AppText>
-                    </View>
-
-                    <View style={styles.actionSlot}>
-                      {isBusy ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
-                      ) : isConnected ? (
-                        <View style={styles.connectedBadge}>
-                          <Ionicons name="checkmark" size={16} color="#3DD68C" />
+                    return (
+                      <Pressable
+                        key={item.slug}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${isConnected ? 'Manage' : 'Connect'} ${item.displayName}`}
+                        onPress={() => {
+                          if (isConnected) {
+                            setActiveTab('connected');
+                          } else {
+                            openConnectModal(item);
+                          }
+                        }}
+                        style={({ pressed }) => [
+                          styles.pluginRow,
+                          !isLast && styles.pluginRowDivider,
+                          pressed && styles.rowPressed,
+                        ]}
+                      >
+                        <View style={styles.iconBox}>
+                          <Image
+                            source={{ uri: item.iconDarkUrl }}
+                            style={styles.pluginIcon}
+                            contentFit="contain"
+                          />
                         </View>
-                      ) : (
-                        <Ionicons name="add" size={24} color="#FFFFFF" />
-                      )}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))
-        ) : connected.length === 0 ? (
+
+                        <View style={styles.pluginMeta}>
+                          <AppText numberOfLines={1} style={styles.pluginName}>
+                            {item.displayName}
+                          </AppText>
+                          <AppText numberOfLines={1} style={styles.pluginDescription}>
+                            {item.description}
+                          </AppText>
+                        </View>
+
+                        <View style={styles.actionSlot}>
+                          {isBusy ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : isConnected ? (
+                            <View style={styles.connectedBadge}>
+                              <Ionicons name="checkmark" size={16} color="#3DD68C" />
+                            </View>
+                          ) : (
+                            <View style={styles.addBadge}>
+                              <Ionicons name="add" size={20} color="#FFFFFF" />
+                            </View>
+                          )}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </AppSquircle>
+              </Animated.View>
+            ))
+          )}
+          </TabContentFade>
+        ) : (
+          <TabContentFade key="plugins-tab:connected">
+          {connected.length === 0 ? (
           <AppSquircle
-            borderRadius={24}
+            borderRadius={22}
             borderSmoothing={1}
-            backgroundColor="#232326"
-            borderWidth={StyleSheet.hairlineWidth}
-            borderColor="rgba(255,255,255,0.08)"
+            backgroundColor="#202020"
+            borderWidth={1}
+            borderColor="rgba(255,255,255,0.06)"
             style={styles.emptyCard}
           >
-            <Ionicons name="extension-puzzle-outline" size={34} color="rgba(255,255,255,0.4)" />
+            <Ionicons name="extension-puzzle-outline" size={32} color="rgba(255,255,255,0.4)" />
             <AppText style={styles.emptyTitle}>No connectors yet</AppText>
             <AppText style={styles.emptySubtitle}>
               Tap Discover to connect Notion, PayBox, Google Sheets, Birdeye, or your own MCP server.
             </AppText>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Browse Connectors"
               onPress={() => setActiveTab('discover')}
               style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
             >
@@ -502,11 +586,11 @@ export function PluginsScreen() {
                   entering={FadeInDown.delay(Math.min(index, 6) * 45).duration(170)}
                 >
                   <AppSquircle
-                    borderRadius={24}
+                    borderRadius={22}
                     borderSmoothing={1}
-                    backgroundColor="#232326"
-                    borderWidth={StyleSheet.hairlineWidth}
-                    borderColor="rgba(255,255,255,0.09)"
+                    backgroundColor="#202020"
+                    borderWidth={1}
+                    borderColor="rgba(255,255,255,0.06)"
                     style={styles.connectedCard}
                   >
                     <View style={styles.connectedTopRow}>
@@ -526,7 +610,7 @@ export function PluginsScreen() {
                         <AppText style={styles.pluginName}>{plugin.displayName}</AppText>
                         <AppText style={styles.pluginDescription}>
                           {plugin.tools.length} tools ·{' '}
-                          {plugin.gatewayMode === 't3n' ? 'Terminal 3 TEE' : 'Direct HTTPS'}
+                          {plugin.gatewayMode === 't3n' ? 'Encrypted' : 'Direct HTTPS'}
                         </AppText>
                       </View>
 
@@ -582,18 +666,30 @@ export function PluginsScreen() {
               );
             })}
           </View>
+          )}
+          </TabContentFade>
         )}
       </ScrollView>
 
-      {/* Connect Modal */}
+      {/* Connect Bottom Sheet */}
       <Modal
         visible={selectedPlugin !== null}
         transparent
         animationType="slide"
         onRequestClose={closeConnectModal}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss connect sheet"
+            onPress={closeConnectModal}
+            style={styles.modalBackdropDismiss}
+          />
+          <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom + 20, 32) }]}>
+            <View style={styles.sheetHandle} />
             {selectedPlugin ? (
               <>
                 <View style={styles.modalHeader}>
@@ -605,12 +701,12 @@ export function PluginsScreen() {
                         contentFit="contain"
                       />
                     </View>
-                    <View>
-                      <AppText style={styles.modalTitle}>
+                    <View style={styles.modalTitleCopy}>
+                      <AppText numberOfLines={1} style={styles.modalTitle}>
                         Connect {selectedPlugin.displayName}
                       </AppText>
                       <AppText style={styles.modalProvider}>
-                        Sealed in Terminal 3 hardware TEE
+                        Credentials stay encrypted & private
                       </AppText>
                     </View>
                   </View>
@@ -723,7 +819,7 @@ export function PluginsScreen() {
               </>
             ) : null}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </AppScreen>
   );
@@ -742,15 +838,15 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#252525',
     alignItems: 'center',
     justifyContent: 'center',
   },
   topBarSpacer: {
-    width: 40,
+    width: 44,
   },
   tabRow: {
     flexDirection: 'row',
@@ -759,10 +855,12 @@ const styles = StyleSheet.create({
   },
   tabPill: {
     paddingHorizontal: 16,
-    paddingVertical: 9,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabLabel: {
-    color: 'rgba(255,255,255,0.40)',
+    color: 'rgba(255,255,255,0.45)',
     fontFamily: Fonts.displayMedium,
     fontSize: 14,
     lineHeight: 18,
@@ -771,67 +869,80 @@ const styles = StyleSheet.create({
     color: '#1A1A1A',
   },
   scrollContent: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingBottom: 40,
   },
   hero: {
-    marginTop: 14,
-    marginBottom: 24,
+    marginTop: 8,
+    marginBottom: 20,
+    paddingHorizontal: 2,
   },
   heroTitle: {
     color: '#FFFFFF',
-    fontFamily: Fonts.semibold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontFamily: Fonts.displaySemibold,
+    fontSize: 26,
+    lineHeight: 32,
   },
   heroSubtitle: {
-    color: 'rgba(255,255,255,0.6)',
-    fontFamily: Fonts.regular,
+    color: 'rgba(255,255,255,0.52)',
+    fontFamily: Fonts.displayRegular,
     fontSize: 14,
     lineHeight: 20,
-    marginTop: 6,
+    marginTop: 5,
   },
   centered: {
     paddingVertical: 48,
     alignItems: 'center',
   },
   section: {
-    marginBottom: 26,
+    marginBottom: 20,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginBottom: 10,
+    paddingHorizontal: 4,
+    marginBottom: 8,
   },
   sectionTitle: {
-    color: 'rgba(255,255,255,0.68)',
-    fontFamily: Fonts.medium,
-    fontSize: 14,
+    color: 'rgba(255,255,255,0.55)',
+    fontFamily: Fonts.displayMedium,
+    fontSize: 13,
+    letterSpacing: 0.2,
+  },
+  sectionCard: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   pluginRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    gap: 14,
+    minHeight: 64,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    gap: 12,
+  },
+  pluginRowDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255,255,255,0.07)',
   },
   rowPressed: {
-    opacity: 0.84,
+    opacity: 0.86,
     transform: [{ scale: 0.96 }],
   },
+  // Concentric geometry: outer card 22 = inner iconBox 12 + inset 10; pure-white 1px image outline
   iconBox: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: 'rgba(255,255,255,0.10)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   pluginIcon: {
-    width: 28,
-    height: 28,
+    width: 26,
+    height: 26,
   },
   pluginMeta: {
     flex: 1,
@@ -839,65 +950,60 @@ const styles = StyleSheet.create({
   },
   pluginName: {
     color: '#FFFFFF',
-    fontFamily: Fonts.medium,
-    fontSize: 16,
-    lineHeight: 21,
+    fontFamily: Fonts.displayMedium,
+    fontSize: 15.5,
+    lineHeight: 20,
   },
   pluginDescription: {
-    color: 'rgba(255,255,255,0.55)',
-    fontFamily: Fonts.regular,
+    color: 'rgba(255,255,255,0.48)',
+    fontFamily: Fonts.displayRegular,
     fontSize: 13,
     lineHeight: 18,
   },
   actionSlot: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   connectedBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     backgroundColor: 'rgba(61, 214, 140, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   emptyCard: {
-    padding: 28,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    padding: 24,
     alignItems: 'center',
     gap: 10,
   },
   emptyTitle: {
     color: '#FFFFFF',
-    fontFamily: Fonts.semibold,
-    fontSize: 17,
+    fontFamily: Fonts.displaySemibold,
+    fontSize: 16,
   },
   emptySubtitle: {
-    color: 'rgba(255,255,255,0.55)',
-    fontFamily: Fonts.regular,
+    color: 'rgba(255,255,255,0.5)',
+    fontFamily: Fonts.displayRegular,
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 19,
   },
   connectedList: {
-    gap: 12,
+    gap: 10,
   },
   connectedCard: {
     padding: 14,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.09)',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.28,
-    shadowRadius: 16,
-    elevation: 6,
     gap: 12,
   },
   connectedTopRow: {
@@ -910,14 +1016,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingVertical: 10,
+    borderRadius: 12,
     backgroundColor: 'rgba(245, 158, 11, 0.14)',
   },
   driftText: {
     color: '#FBBF24',
-    fontFamily: Fonts.regular,
-    fontSize: 12,
+    fontFamily: Fonts.displayRegular,
+    fontSize: 12.5,
     flex: 1,
   },
   connectedActions: {
@@ -927,131 +1033,150 @@ const styles = StyleSheet.create({
   secondaryChip: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
   secondaryChipText: {
     color: '#FFFFFF',
-    fontFamily: Fonts.medium,
-    fontSize: 13,
+    fontFamily: Fonts.displayMedium,
+    fontSize: 13.5,
   },
   dangerChip: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
     backgroundColor: 'rgba(255, 107, 110, 0.12)',
   },
   dangerChipText: {
     color: '#FF6B6E',
-    fontFamily: Fonts.medium,
-    fontSize: 13,
+    fontFamily: Fonts.displayMedium,
+    fontSize: 13.5,
   },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.68)',
     justifyContent: 'flex-end',
   },
+  modalBackdropDismiss: {
+    flex: 1,
+  },
   modalSheet: {
-    backgroundColor: '#14151A',
+    backgroundColor: '#202020',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    padding: 16,
-    paddingBottom: 34,
+    paddingHorizontal: 16,
+    paddingTop: 10,
     gap: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderTopWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -10 },
     shadowOpacity: 0.45,
     shadowRadius: 24,
     elevation: 18,
   },
+  sheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    alignSelf: 'center',
+    marginBottom: 4,
+  },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
   },
   modalTitleGroup: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
+  modalTitleCopy: {
+    flex: 1,
+    gap: 2,
+  },
   modalTitle: {
     color: '#FFFFFF',
-    fontFamily: Fonts.semibold,
-    fontSize: 18,
+    fontFamily: Fonts.displaySemibold,
+    fontSize: 17.5,
   },
   modalProvider: {
-    color: 'rgba(255,255,255,0.5)',
-    fontFamily: Fonts.regular,
-    fontSize: 12,
+    color: 'rgba(255,255,255,0.48)',
+    fontFamily: Fonts.displayRegular,
+    fontSize: 12.5,
   },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#2A2A2A',
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalDescription: {
-    color: 'rgba(255,255,255,0.7)',
-    fontFamily: Fonts.regular,
-    fontSize: 13,
-    lineHeight: 19,
+    color: 'rgba(255,255,255,0.68)',
+    fontFamily: Fonts.displayRegular,
+    fontSize: 13.5,
+    lineHeight: 20,
   },
   formBlock: {
     gap: 10,
   },
   orDivider: {
     color: 'rgba(255,255,255,0.45)',
-    fontFamily: Fonts.regular,
+    fontFamily: Fonts.displayRegular,
     fontSize: 12,
     textAlign: 'center',
     marginVertical: 2,
   },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#171717',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 12,
+    borderColor: 'rgba(255,255,255,0.09)',
+    borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    minHeight: 48,
     color: '#FFFFFF',
-    fontFamily: Fonts.regular,
-    fontSize: 14,
+    fontFamily: Fonts.displayRegular,
+    fontSize: 14.5,
   },
   primaryButton: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
+    borderRadius: 14,
+    minHeight: 48,
+    paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryButtonText: {
-    color: '#0A0A0C',
-    fontFamily: Fonts.semibold,
+    color: '#111111',
+    fontFamily: Fonts.displaySemibold,
     fontSize: 15,
   },
   secondaryButton: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 18,
+    backgroundColor: 'rgba(255,255,255,0.09)',
+    borderRadius: 14,
+    minHeight: 48,
+    paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   secondaryButtonText: {
     color: '#FFFFFF',
-    fontFamily: Fonts.medium,
-    fontSize: 14,
+    fontFamily: Fonts.displayMedium,
+    fontSize: 14.5,
   },
   pressed: {
     opacity: 0.86,

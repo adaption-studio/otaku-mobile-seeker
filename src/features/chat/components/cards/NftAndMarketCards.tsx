@@ -451,7 +451,7 @@ export const PerpMarketChatCard = memo(function PerpMarketChatCard({
   return (
     <ChatCardSurface>
       <WebCardHeader
-        title="Phoenix Perpetuals"
+        title="Perpetuals"
         pills={[{ label: card.maxLeverage !== null ? `${card.maxLeverage}x Max` : card.marketSymbol }]}
       />
 

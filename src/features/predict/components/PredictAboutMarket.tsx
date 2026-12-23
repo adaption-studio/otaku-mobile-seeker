@@ -19,7 +19,7 @@ export const PredictAboutMarket = memo(function PredictAboutMarket({
   description,
   volume24hUsd,
   resolutionDateStr,
-  providerLabel = 'Polymarket',
+  providerLabel = 'Otaku Markets',
   disclaimer,
 }: PredictAboutMarketProps) {
   return (

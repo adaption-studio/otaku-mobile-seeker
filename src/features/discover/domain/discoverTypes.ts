@@ -43,12 +43,16 @@ export type DappSite = {
 
 export type PredictCategory =
   | 'All'
-  | 'Politics'
-  | 'Crypto'
   | 'Sports'
-  | 'Culture'
+  | 'Crypto'
+  | 'Politics'
   | 'Esports'
-  | 'Economics';
+  | 'Culture'
+  | 'Economics'
+  | 'Tech'
+  | 'Finance'
+  | 'Weather'
+  | 'Mentions';
 
 export type PredictOutcome = {
   id: string;

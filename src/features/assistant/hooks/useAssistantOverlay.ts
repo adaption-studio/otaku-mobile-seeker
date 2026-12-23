@@ -270,7 +270,7 @@ function formatToolLabel(name: string): string {
     case 'prepareClaimPredictionWinnings':
       return 'Preparing prediction winnings claim…';
     case 'getMyPerpPositions':
-      return 'Loading your Phoenix perp positions…';
+      return 'Loading your perp positions…';
     case 'prepareClosePerpPosition':
       return 'Preparing perp close order…';
     case 'getStudioCreatorFees':

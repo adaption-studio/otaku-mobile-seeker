@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
+import { TabContentFade } from '@/design/components/TabContentFade';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { refreshAiMemory, useAiMemory } from '@/services/ai/aiMemoryStore';
@@ -562,16 +563,19 @@ export const ProfileScreen = memo(function ProfileScreen() {
       <ProfileTabs activeTab={activeTab} onSelectTab={setActiveTab} />
 
       <ScrollView
+        key={`profile-tab:${activeTab}`}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {activeTab === 'general' && renderGeneralTab()}
-        {activeTab === 'ai' && renderAiTab()}
-        {activeTab === 'security' && renderSecurityTab()}
-        {activeTab === 'notifications' && renderNotificationsTab()}
-        {activeTab === 'display' && renderDisplayTab()}
+        <TabContentFade key={`profile-fade:${activeTab}`}>
+          {activeTab === 'general' && renderGeneralTab()}
+          {activeTab === 'ai' && renderAiTab()}
+          {activeTab === 'security' && renderSecurityTab()}
+          {activeTab === 'notifications' && renderNotificationsTab()}
+          {activeTab === 'display' && renderDisplayTab()}
+        </TabContentFade>
       </ScrollView>
 
       <PreferencePickerModal

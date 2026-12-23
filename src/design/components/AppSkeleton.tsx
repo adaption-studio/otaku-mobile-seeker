@@ -24,20 +24,18 @@ export interface AppSkeletonProps {
   duration?: number;
 }
 
-/** Design-system skeleton using a smooth UI-thread Reanimated sine pulse. */
-export const AppSkeleton = memo(function AppSkeleton({
-  isLoading,
+const SkeletonBones = memo(function SkeletonBones({
   layout,
   containerStyle,
-  children,
-  boneColor = SKELETON_BONE_COLOR,
-  duration = 1_550,
-}: AppSkeletonProps) {
+  boneColor,
+  duration,
+}: {
+  layout?: SkeletonLayoutItem[];
+  containerStyle?: StyleProp<ViewStyle>;
+  boneColor: string;
+  duration: number;
+}) {
   const pulseStyle = useSkeletonPulse(duration);
-
-  if (!isLoading) {
-    return <>{children}</>;
-  }
 
   if (!layout?.length) {
     return (
@@ -74,5 +72,31 @@ export const AppSkeleton = memo(function AppSkeleton({
         />
       ))}
     </Animated.View>
+  );
+});
+
+/**
+ * Design-system skeleton using a smooth UI-thread Reanimated sine pulse.
+ * Only mounts the Reanimated pulse clock while `isLoading` is true.
+ */
+export const AppSkeleton = memo(function AppSkeleton({
+  isLoading,
+  layout,
+  containerStyle,
+  children,
+  boneColor = SKELETON_BONE_COLOR,
+  duration = 1_550,
+}: AppSkeletonProps) {
+  if (!isLoading) {
+    return <>{children}</>;
+  }
+
+  return (
+    <SkeletonBones
+      layout={layout}
+      containerStyle={containerStyle}
+      boneColor={boneColor}
+      duration={duration}
+    />
   );
 });

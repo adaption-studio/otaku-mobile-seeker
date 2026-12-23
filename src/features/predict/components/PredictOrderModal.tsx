@@ -316,7 +316,7 @@ export const PredictOrderModal = memo(function PredictOrderModal({
           </Pressable>
 
           <AppText style={styles.footerDisclaimer}>
-            Trades sign on-device and execute via Jupiter Prediction Markets.
+            Trades sign on-device and execute on-chain.
           </AppText>
         </View>
       </KeyboardAvoidingView>

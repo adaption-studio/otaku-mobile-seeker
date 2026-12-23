@@ -41,6 +41,8 @@ const PERP_CACHE_TTL_MS = 30_000;
 
 const DAPP_CACHE_TTL_MS = 300_000;
 
+const PREDICT_CACHE_TTL_MS = 45_000;
+
 const SOLANA_MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
 
 type CacheEntry<T> = {
@@ -55,6 +57,8 @@ const tokenTabCache = new Map<DiscoverTab, CacheEntry<DiscoverToken[]>>();
 const tokenSearchCache = new Map<string, CacheEntry<DiscoverToken[]>>();
 
 const dappCategoryCache = new Map<DappCategory, CacheEntry<DappSite[]>>();
+
+const predictFeedCache = new Map<PredictCategory, CacheEntry<PredictFeedResult>>();
 
 function readFreshCache<K, T>(cache: Map<K, CacheEntry<T>>, key: K): T | undefined {
   const entry = cache.get(key);
@@ -126,6 +130,14 @@ export const discoverRepository = {
 
   getCachedExploreDapps(category: DappCategory = 'All'): DappSite[] | undefined {
     return readAnyCache(dappCategoryCache, category);
+  },
+
+  getCachedPerpMarkets(): DiscoverPerpMarket[] | undefined {
+    return perpMarketsCache?.data;
+  },
+
+  getCachedPredictionFeed(category: PredictCategory = 'All'): PredictFeedResult | undefined {
+    return readAnyCache(predictFeedCache, category);
   },
 
   /** Fetches the Discover token list for a tab from the market API (with 60s client cache). */
@@ -280,7 +292,18 @@ export const discoverRepository = {
     return enriched.map(mapPantaDtoToPredict);
   },
 
-  async fetchPredictionFeed(category: PredictCategory = 'All'): Promise<PredictFeedResult> {
+  async fetchPredictionFeed(
+    category: PredictCategory = 'All',
+    options?: { forceRefresh?: boolean },
+  ): Promise<PredictFeedResult> {
+    if (!options?.forceRefresh) {
+      const fresh = readFreshCache(predictFeedCache, category);
+
+      if (fresh !== undefined) {
+        return fresh;
+      }
+    }
+
     const buildFeedQuery = (filter: 'live' | 'trending'): Record<string, string> =>
       category === 'All'
         ? { filter, includeMarkets: 'true' }
@@ -333,10 +356,17 @@ export const discoverRepository = {
     const resolvedLive =
       liveItems.length > 0 ? liveItems : trendingItems.filter((item) => Boolean(item.isLive));
 
-    return {
+    const result: PredictFeedResult = {
       live: resolvedLive,
       trending: trendingItems,
     };
+
+    predictFeedCache.set(category, {
+      data: result,
+      expiresAtMs: Date.now() + PREDICT_CACHE_TTL_MS,
+    });
+
+    return result;
   },
 
   async fetchPerpMarkets(options?: { forceRefresh?: boolean }): Promise<DiscoverPerpMarket[]> {

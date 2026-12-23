@@ -339,7 +339,7 @@ export async function fetchPerpMarketDetail(
     name: meta?.metadata?.name ?? symbol,
     description:
       meta?.metadata?.description ??
-      `${symbol}-PERP perpetual futures market powered by Phoenix Trade on Solana.`,
+      `${symbol}-PERP perpetual futures market on Solana.`,
     assetClass: meta?.metadata?.assetClass ?? 'crypto',
     logoUri: meta?.metadata?.logoUri ?? undefined,
     markPrice,
@@ -427,7 +427,7 @@ export async function prepareClosePerpPositionOrder(input: {
   const txBase64 = envelope.data?.transaction ?? envelope.data?.serializedTransaction;
 
   if (!txBase64) {
-    throw new Error('Phoenix Trade did not return a close transaction.');
+    throw new Error('No close transaction was returned.');
   }
 
   return { transactionBase64: txBase64 };

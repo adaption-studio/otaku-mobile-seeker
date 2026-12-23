@@ -249,6 +249,27 @@ export function useTokenDetails(tokenId: string) {
     void loadToken(resolvedMint, activeTimeframe, true);
   }, [loadToken, resolvedMint, activeTimeframe]);
 
+  const selectTimeframe = useCallback(
+    (nextTf: TimeframeOption) => {
+      if (nextTf === activeTimeframe) {
+        return;
+      }
+
+      const cached = tokenRepository.getCachedTokenDetails(resolvedMint, nextTf);
+
+      setActiveTimeframe(nextTf);
+      setScrubbedPrice(null);
+
+      if (cached !== undefined) {
+        setToken(cached);
+        setIsChartLoading(false);
+      } else {
+        setIsChartLoading(true);
+      }
+    },
+    [activeTimeframe, resolvedMint],
+  );
+
   return {
     token,
     isBookmarked,
@@ -257,7 +278,7 @@ export function useTokenDetails(tokenId: string) {
     error,
     retry,
     activeTimeframe,
-    setActiveTimeframe,
+    setActiveTimeframe: selectTimeframe,
     chartMode,
     setChartMode,
     activeHistory,

@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
@@ -8,12 +8,16 @@ import type { PredictCategory } from '../domain/discoverTypes';
 
 const PREDICT_CATEGORIES: readonly { id: PredictCategory; labelKey: string }[] = [
   { id: 'All', labelKey: 'discoverUi.predictCategories.all' },
-  { id: 'Politics', labelKey: 'discoverUi.predictCategories.politics' },
-  { id: 'Crypto', labelKey: 'discoverUi.predictCategories.crypto' },
   { id: 'Sports', labelKey: 'discoverUi.predictCategories.sports' },
-  { id: 'Culture', labelKey: 'discoverUi.predictCategories.culture' },
+  { id: 'Crypto', labelKey: 'discoverUi.predictCategories.crypto' },
+  { id: 'Politics', labelKey: 'discoverUi.predictCategories.politics' },
   { id: 'Esports', labelKey: 'discoverUi.predictCategories.esports' },
+  { id: 'Culture', labelKey: 'discoverUi.predictCategories.culture' },
   { id: 'Economics', labelKey: 'discoverUi.predictCategories.economics' },
+  { id: 'Tech', labelKey: 'discoverUi.predictCategories.tech' },
+  { id: 'Finance', labelKey: 'discoverUi.predictCategories.finance' },
+  { id: 'Weather', labelKey: 'discoverUi.predictCategories.weather' },
+  { id: 'Mentions', labelKey: 'discoverUi.predictCategories.mentions' },
 ];
 
 type PredictCategoryTabsProps = {
@@ -21,7 +25,7 @@ type PredictCategoryTabsProps = {
   onSelectCategory: (category: PredictCategory) => void;
 };
 
-/** Text-only prediction-market sub-category tabs matching DappCategoryTabs. */
+/** Scrollable prediction-market category tabs matching Jupiter's full category set. */
 export const PredictCategoryTabs = memo(function PredictCategoryTabs({
   activeCategory,
   onSelectCategory,
@@ -45,7 +49,7 @@ export const PredictCategoryTabs = memo(function PredictCategoryTabs({
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={label}
-            hitSlop={8}
+            hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
             onPress={() => onSelectCategory(category.id)}
             style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}
           >
@@ -57,6 +61,12 @@ export const PredictCategoryTabs = memo(function PredictCategoryTabs({
             >
               {label}
             </AppText>
+            <View
+              style={[
+                styles.activeIndicator,
+                isActive && styles.activeIndicatorVisible,
+              ]}
+            />
           </Pressable>
         );
       })}
@@ -72,24 +82,40 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 18,
     paddingHorizontal: 24,
   },
   tabItem: {
-    paddingVertical: 4,
+    minHeight: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 4,
+    paddingBottom: 6,
   },
   tabText: {
-    fontFamily: Fonts.displayRegular,
+    fontFamily: Fonts.displayMedium,
     fontSize: 15,
     lineHeight: 18,
   },
   activeText: {
     color: '#FFFFFF',
+    fontFamily: Fonts.displaySemibold,
   },
   inactiveText: {
-    color: 'rgba(255, 255, 255, 0.40)',
+    color: 'rgba(255, 255, 255, 0.44)',
+  },
+  activeIndicator: {
+    marginTop: 5,
+    height: 2,
+    width: '100%',
+    borderRadius: 1,
+    backgroundColor: 'transparent',
+  },
+  activeIndicatorVisible: {
+    backgroundColor: '#FFFFFF',
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.78,
+    transform: [{ scale: 0.96 }],
   },
 });

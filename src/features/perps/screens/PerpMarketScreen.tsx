@@ -3,8 +3,10 @@ import { memo, useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppListSkeleton } from '@/design/components/AppListSkeleton';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
+import { TabContentFade } from '@/design/components/TabContentFade';
 import { Fonts } from '@/design/foundations/fonts';
 import { TokenDescriptionCard } from '@/features/token-details/components/TokenDescriptionCard';
 import { TokenDetailsHeader } from '@/features/token-details/components/TokenDetailsHeader';
@@ -94,7 +96,10 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
       <PerpDetailTabs activeTab={activeTab} onSelectTab={setActiveTab} />
 
       {activeTab === 'chart' ? (
-        <View style={[styles.fullChartBody, { paddingBottom: bottomBarClearance }]}>
+        <TabContentFade
+          key="perp-tab:chart"
+          style={[styles.fullChartBody, { paddingBottom: bottomBarClearance }]}
+        >
           <PerpTradingChart
             symbol={symbol}
             marketName={market?.name ?? `${symbol} Perpetual`}
@@ -113,32 +118,39 @@ export const PerpMarketScreen = memo(function PerpMarketScreen({
             onScrub={setScrubbedPrice}
             onScrubEnd={handleScrubEnd}
           />
-        </View>
+        </TabContentFade>
       ) : (
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomBarClearance + 20 }]}
-          showsVerticalScrollIndicator={false}
-        >
-          {activeTab === 'orderbook' ? (
-            <PerpOrderbookCard
-              orderbook={orderbook}
-              symbol={symbol}
-              isLive={isRealtimeConnected}
-            />
-          ) : activeTab === 'transactions' ? (
-            <PerpTransactionsList
-              symbol={symbol}
-              trades={trades}
-              isLive={isRealtimeConnected}
-            />
-          ) : market ? (
-            <>
-              <TokenDescriptionCard description={market.description} />
-              <PerpMarketStatsCard market={market} />
-            </>
-          ) : null}
-        </ScrollView>
+        <TabContentFade key={`perp-tab:${activeTab}`} style={styles.scrollView}>
+          <ScrollView
+            key={`perp-scroll:${activeTab}`}
+            style={styles.scrollView}
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomBarClearance + 20 }]}
+            showsVerticalScrollIndicator={false}
+          >
+            {activeTab === 'orderbook' ? (
+              <PerpOrderbookCard
+                orderbook={orderbook}
+                symbol={symbol}
+                isLive={isRealtimeConnected}
+              />
+            ) : activeTab === 'transactions' ? (
+              <PerpTransactionsList
+                symbol={symbol}
+                trades={trades}
+                isLive={isRealtimeConnected}
+              />
+            ) : market ? (
+              <>
+                <TokenDescriptionCard description={market.description} />
+                <PerpMarketStatsCard market={market} />
+              </>
+            ) : (
+              <View style={styles.infoSkeletonWrap}>
+                <AppListSkeleton rows={3} rowHeight={68} borderRadius={16} />
+              </View>
+            )}
+          </ScrollView>
+        </TabContentFade>
       )}
 
       {/* Bottom Sticky Long / Short Action Bar */}
@@ -188,6 +200,10 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingTop: 2,
+  },
+  infoSkeletonWrap: {
+    paddingHorizontal: 19,
+    paddingTop: 8,
   },
   bottomBar: {
     position: 'absolute',

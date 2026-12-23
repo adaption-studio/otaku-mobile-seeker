@@ -4,6 +4,8 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
+import { TabContentFade } from '@/design/components/TabContentFade';
+import { TokenListSkeleton } from '@/design/components/TokenListSkeleton';
 import { useSafeRouter } from '@/shared/hooks/useSafeRouter';
 import { AgentActionButtons } from '../components/AgentActionButtons';
 import { AgentActivityRow } from '../components/AgentActivityRow';
@@ -33,6 +35,7 @@ export const AgentDetailsScreen = memo(function AgentDetailsScreen({
     agent,
     activeTab,
     setActiveTab,
+    isLoading,
     fundAgent,
     withdrawAgent,
     isDeleteModalVisible,
@@ -128,39 +131,41 @@ export const AgentDetailsScreen = memo(function AgentDetailsScreen({
 
       {/* High-performance List Container */}
       <View style={styles.listContainer}>
-        {activeTab === 'assets' && (
+        {activeTab === 'assets' ? (
           <LegendList
+            key="agent-detail:assets"
             data={agent.holdings}
             keyExtractor={assetKeyExtractor}
             renderItem={renderAssetItem}
             recycleItems={true}
             estimatedItemSize={64}
             ListHeaderComponent={renderHeader}
+            ListEmptyComponent={isLoading ? <TokenListSkeleton rows={4} /> : null}
             contentContainerStyle={[
               styles.listContent,
               { paddingBottom: Math.max(insets.bottom, 24) },
             ]}
             showsVerticalScrollIndicator={false}
           />
+        ) : (
+          <TabContentFade key="agent-detail:activity" style={styles.listContainer}>
+            <LegendList
+              key="agent-detail-list:activity"
+              data={agent.activities}
+              keyExtractor={activityKeyExtractor}
+              renderItem={renderActivityItem}
+              recycleItems={true}
+              estimatedItemSize={64}
+              ListHeaderComponent={renderHeader}
+              ListEmptyComponent={isLoading ? <TokenListSkeleton rows={4} /> : null}
+              contentContainerStyle={[
+                styles.listContent,
+                { paddingBottom: Math.max(insets.bottom, 24) },
+              ]}
+              showsVerticalScrollIndicator={false}
+            />
+          </TabContentFade>
         )}
-
-        {activeTab === 'activity' && (
-          <LegendList
-            data={agent.activities}
-            keyExtractor={activityKeyExtractor}
-            renderItem={renderActivityItem}
-            recycleItems={true}
-            estimatedItemSize={64}
-            ListHeaderComponent={renderHeader}
-            contentContainerStyle={[
-              styles.listContent,
-              { paddingBottom: Math.max(insets.bottom, 24) },
-            ]}
-            showsVerticalScrollIndicator={false}
-          />
-        )}
-
-
       </View>
 
       {/* Delete Agent Modal */}

@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { PredictSide } from '@/services/prediction/predictionApi';
+import {
+  fetchPredictMarketHistory,
+  type PredictSide,
+} from '@/services/prediction/predictionApi';
+import { buildLiveChartDataFromHistory } from '../data/predictMarketMapper';
 import { predictRepository } from '../data/predictRepository';
 import type {
   ExtendedPredictMarketDetail,
@@ -33,6 +37,12 @@ export type UsePredictMarketDetailReturn = {
 export function usePredictMarketDetail(marketId: string): UsePredictMarketDetailReturn {
   const [market, setMarket] = useState<ExtendedPredictMarketDetail | null>(null);
   const [selectedTimeframe, setSelectedTimeframe] = useState<PredictTimeframe>('ALL');
+
+  const [liveChartsByTf, setLiveChartsByTf] = useState<
+    Partial<Record<PredictTimeframe, PredictTimeframeChartData>>
+  >({});
+
+  const fetchedHistoryKeysRef = useRef<Set<string>>(new Set());
   const [isFavorite, setIsFavorite] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -55,6 +65,9 @@ export function usePredictMarketDetail(marketId: string): UsePredictMarketDetail
 
     try {
       const data = await predictRepository.getMarket(marketId);
+
+      fetchedHistoryKeysRef.current.clear();
+      setLiveChartsByTf({});
       setMarket(data);
       setSelectedTimeframe(data.defaultTimeframe);
       setIsFavorite(predictRepository.isFavorite(data.id));
@@ -69,15 +82,64 @@ export function usePredictMarketDetail(marketId: string): UsePredictMarketDetail
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (!market || market.outcomes.length === 0) {
+      return;
+    }
+
+    const tf: '1D' | '1W' | '1M' | 'ALL' =
+      selectedTimeframe === '1D' ||
+      selectedTimeframe === '1W' ||
+      selectedTimeframe === '1M' ||
+      selectedTimeframe === 'ALL'
+        ? selectedTimeframe
+        : 'ALL';
+
+    const cacheKey = `${market.id}:${tf}`;
+
+    if (fetchedHistoryKeysRef.current.has(cacheKey)) {
+      return;
+    }
+
+    fetchedHistoryKeysRef.current.add(cacheKey);
+    let cancelled = false;
+
+    void fetchPredictMarketHistory(market.id, tf)
+      .then((history) => {
+        if (cancelled) {
+          return;
+        }
+
+        const chartData = buildLiveChartDataFromHistory(history, market.outcomes);
+
+        if (chartData !== null) {
+          setLiveChartsByTf((prev) => ({ ...prev, [tf]: chartData }));
+        }
+      })
+      .catch(() => {
+        // Keep baseline chart silently if history endpoint is temporarily unavailable.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [market, selectedTimeframe]);
+
   const activeChartData = useMemo<PredictTimeframeChartData | null>(() => {
     if (!market) {
       return null;
     }
 
+    const liveChart = liveChartsByTf[selectedTimeframe];
+
+    if (liveChart !== undefined) {
+      return liveChart;
+    }
+
     const found = market.charts.find((c) => c.timeframe === selectedTimeframe);
 
     return found ?? market.charts[0] ?? null;
-  }, [market, selectedTimeframe]);
+  }, [market, selectedTimeframe, liveChartsByTf]);
 
   const toggleExpand = useCallback(() => {
     setIsExpanded((prev) => !prev);

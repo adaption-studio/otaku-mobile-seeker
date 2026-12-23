@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppScreen } from "@/design/components/AppScreen";
 import { AppText } from "@/design/components/AppText";
+import { TabContentFade } from "@/design/components/TabContentFade";
+import { TokenListSkeleton } from "@/design/components/TokenListSkeleton";
 import { palette } from "@/design/foundations/colors";
 import { Fonts } from "@/design/foundations/fonts";
 import { CollectibleGridItem } from "@/features/portfolio/components/CollectibleGridItem";
@@ -52,6 +54,7 @@ export function PortfolioScreen() {
     promoBanner,
     dismissPromoBanner,
     copyWalletAddress,
+    isInitialLoading,
   } = usePortfolio();
 
   const handleReceive = useCallback(() => {
@@ -245,34 +248,41 @@ export function PortfolioScreen() {
   );
 
   const keyExtractor = useCallback(
-    (item: TokenItem | CollectibleRow | PerpPositionHoldingItem | PredictionHoldingItem) => item.id,
-    [],
+    (item: TokenItem | CollectibleRow | PerpPositionHoldingItem | PredictionHoldingItem) =>
+      `${activeTab}:${item.id}`,
+    [activeTab],
   );
 
   const renderEmpty = useCallback(
-    () => (
-      <View style={styles.emptyState}>
-        <AppText style={styles.emptyTitle}>
-          {activeTab === "collectibles"
-            ? t('portfolioUi.noCollectiblesTitle')
-            : activeTab === "perps"
-              ? "No open perp positions"
-              : activeTab === "predictions"
-                ? t('portfolioUi.noPredictionsTitle')
-                : t('portfolioUi.noTokensTitle')}
-        </AppText>
-        <AppText style={styles.emptySubtitle}>
-          {activeTab === "collectibles"
-            ? t('portfolioUi.noCollectiblesSubtitle')
-            : activeTab === "perps"
-              ? "Your open Phoenix perpetual positions will appear here."
-              : activeTab === "predictions"
-                ? t('portfolioUi.noPredictionsSubtitle')
-                : t('portfolioUi.noTokensSubtitle')}
-        </AppText>
-      </View>
-    ),
-    [activeTab, t],
+    () => {
+      if (isInitialLoading) {
+        return <TokenListSkeleton rows={6} />;
+      }
+
+      return (
+        <TabContentFade key={`portfolio-empty:${activeTab}`} style={styles.emptyState}>
+          <AppText style={styles.emptyTitle}>
+            {activeTab === "collectibles"
+              ? t('portfolioUi.noCollectiblesTitle')
+              : activeTab === "perps"
+                ? "No open perp positions"
+                : activeTab === "predictions"
+                  ? t('portfolioUi.noPredictionsTitle')
+                  : t('portfolioUi.noTokensTitle')}
+          </AppText>
+          <AppText style={styles.emptySubtitle}>
+            {activeTab === "collectibles"
+              ? t('portfolioUi.noCollectiblesSubtitle')
+              : activeTab === "perps"
+                ? 'Your open perpetual positions will appear here.'
+                : activeTab === "predictions"
+                  ? t('portfolioUi.noPredictionsSubtitle')
+                  : t('portfolioUi.noTokensSubtitle')}
+          </AppText>
+        </TabContentFade>
+      );
+    },
+    [activeTab, isInitialLoading, t],
   );
 
   return (
@@ -281,6 +291,7 @@ export function PortfolioScreen() {
         <LegendList
           style={styles.list}
           data={listData}
+          extraData={activeTab}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
           estimatedItemSize={activeTab === "tokens" ? 64 : cardSize + 12}

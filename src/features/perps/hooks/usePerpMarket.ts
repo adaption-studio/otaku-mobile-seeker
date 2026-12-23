@@ -437,6 +437,27 @@ export function usePerpMarket(rawSymbol: string) {
     setOrderSheetSide(null);
   }, []);
 
+  const selectTimeframe = useCallback(
+    (nextTf: PerpTimeframe) => {
+      if (nextTf === timeframe) {
+        return;
+      }
+
+      const cached = getCachedPerpMarketDetail(symbol, nextTf);
+
+      setTimeframe(nextTf);
+      setScrubbedPrice(null);
+
+      if (cached !== undefined) {
+        setMarket(cached.detail);
+        setIsChartLoading(false);
+      } else {
+        setIsChartLoading(true);
+      }
+    },
+    [symbol, timeframe],
+  );
+
   return {
     symbol,
     market,
@@ -446,7 +467,7 @@ export function usePerpMarket(rawSymbol: string) {
     liveCandles,
     liveCandleTimestamps,
     timeframe,
-    setTimeframe,
+    setTimeframe: selectTimeframe,
     chartMode,
     setChartMode,
     isChartLoading,

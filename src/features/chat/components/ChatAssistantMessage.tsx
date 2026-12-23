@@ -169,7 +169,7 @@ function getToolProgressLabel(tools?: ToolCallItem[]): string {
     case 'searchPredictionMarkets':
       return 'Checking live prediction odds…';
     case 'getPerpMarkets':
-      return 'Reading Phoenix perp markets…';
+      return 'Reading perp markets…';
     case 'getTransactionDetails':
       return 'Inspecting transaction receipt…';
     case 'searchConversationHistory':
@@ -212,7 +212,7 @@ function getToolProgressLabel(tools?: ToolCallItem[]): string {
     case 'prepareClaimPredictionWinnings':
       return 'Preparing prediction winnings claim…';
     case 'getMyPerpPositions':
-      return 'Loading your Phoenix perp positions…';
+      return 'Loading your perp positions…';
     case 'prepareClosePerpPosition':
       return 'Preparing perp close transaction…';
     case 'getStudioCreatorFees':

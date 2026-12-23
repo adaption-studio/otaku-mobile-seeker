@@ -23,10 +23,12 @@ import {
   useAiMemory,
 } from '@/services/ai/aiMemoryStore';
 import type { AiMemoryEntry } from '@/services/ai/memoryApi';
+import { useNotification } from '@/shared/providers/NotificationProvider';
 
 export const AiMemoryScreen = memo(function AiMemoryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { showError, showSuccess } = useNotification();
 
   const { entries, isLoading, hasLoaded, errorMessage: storeError } = useAiMemory();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -73,17 +75,19 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
             void (async () => {
               try {
                 await removeAiMemoryEntry(entry.key);
+                showSuccess('Memory deleted', `Removed "${entry.key}".`);
               } catch (err) {
-                setActionError(
-                  err instanceof Error ? err.message : 'Could not delete memory.',
-                );
+                const msg = err instanceof Error ? err.message : 'Could not delete memory.';
+
+                setActionError(msg);
+                showError('Delete failed', msg);
               }
             })();
           },
         },
       ],
     );
-  }, []);
+  }, [showError, showSuccess]);
 
   const handleClearAll = useCallback(() => {
     if (entries.length === 0) return;
@@ -100,17 +104,19 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
             void (async () => {
               try {
                 await removeAiMemoryEntry();
+                showSuccess('Memory cleared', 'All saved Otaku AI memories were removed.');
               } catch (err) {
-                setActionError(
-                  err instanceof Error ? err.message : 'Could not clear memory.',
-                );
+                const msg = err instanceof Error ? err.message : 'Could not clear memory.';
+
+                setActionError(msg);
+                showError('Clear failed', msg);
               }
             })();
           },
         },
       ],
     );
-  }, [entries.length]);
+  }, [entries.length, showError, showSuccess]);
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 10 }]}>
@@ -166,8 +172,24 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
           <View style={styles.errorBanner}>
             <Ionicons name="alert-circle-outline" size={16} color="#FF6B6E" />
             <AppText style={styles.errorText}>{errorMessage}</AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading memory"
+              onPress={() => {
+                void loadMemory(true);
+              }}
+              style={({ pressed }) => [styles.retryPill, pressed && styles.pressed]}
+            >
+              <AppText style={styles.retryPillText}>Retry</AppText>
+            </Pressable>
           </View>
         ) : null}
+
+        <View style={styles.hero}>
+          <AppText style={styles.heroSubtitle}>
+            Rules, trading preferences, and notes Otaku AI remembers across your chats.
+          </AppText>
+        </View>
 
         <View style={styles.listHeader}>
           <AppText style={styles.listTitle}>
@@ -183,9 +205,9 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
           <AppSquircle
             borderRadius={22}
             borderSmoothing={1}
-            backgroundColor="#232326"
-            borderWidth={StyleSheet.hairlineWidth}
-            borderColor="rgba(255, 255, 255, 0.08)"
+            backgroundColor="#202020"
+            borderWidth={1}
+            borderColor="rgba(255, 255, 255, 0.06)"
             style={styles.emptyCard}
           >
             <Ionicons
@@ -208,9 +230,9 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
                 <AppSquircle
                   borderRadius={22}
                   borderSmoothing={1}
-                  backgroundColor="#232326"
-                  borderWidth={StyleSheet.hairlineWidth}
-                  borderColor="rgba(255, 255, 255, 0.08)"
+                  backgroundColor="#202020"
+                  borderWidth={1}
+                  borderColor="rgba(255, 255, 255, 0.06)"
                   style={styles.entryCard}
                 >
                   <View style={styles.entryCopy}>
@@ -254,9 +276,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#252525',
     alignItems: 'center',
     justifyContent: 'center',
@@ -271,25 +293,37 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   clearButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 12,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 14,
     backgroundColor: 'rgba(255, 66, 69, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   clearButtonText: {
     fontFamily: Fonts.displayMedium,
-    fontSize: 13,
+    fontSize: 13.5,
     color: '#FF6B6E',
   },
   headerSpacer: {
-    width: 40,
+    width: 44,
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    gap: 14,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  hero: {
+    paddingHorizontal: 4,
+    marginTop: 2,
+  },
+  heroSubtitle: {
+    fontFamily: Fonts.displayRegular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: 'rgba(255, 255, 255, 0.52)',
   },
   errorBanner: {
     flexDirection: 'row',
@@ -297,7 +331,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: 'rgba(255, 66, 69, 0.12)',
   },
   errorText: {
@@ -306,8 +340,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#FF6B6E',
   },
+  retryPill: {
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryPillText: {
+    fontFamily: Fonts.displayMedium,
+    fontSize: 12.5,
+    color: '#FFFFFF',
+  },
   listHeader: {
     marginTop: 4,
+    paddingHorizontal: 4,
   },
   listTitle: {
     fontFamily: Fonts.displayMedium,
@@ -339,14 +387,17 @@ const styles = StyleSheet.create({
   entriesList: {
     gap: 10,
   },
+  // Concentric geometry: outer card 22 = inner deleteIconBtn 12 + padding 10
   entryCard: {
-    padding: 12,
+    padding: 10,
+    paddingLeft: 14,
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 12,
   },
   entryCopy: {
     flex: 1,
+    paddingVertical: 4,
     gap: 4,
   },
   entryKey: {
@@ -361,10 +412,10 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.9)',
   },
   deleteIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 66, 69, 0.1)',
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 66, 69, 0.10)',
     alignItems: 'center',
     justifyContent: 'center',
   },

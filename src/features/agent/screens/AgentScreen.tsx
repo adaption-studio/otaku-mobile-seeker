@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
+import { TabContentFade } from '@/design/components/TabContentFade';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { useSafeRouter } from '@/shared/hooks/useSafeRouter';
@@ -95,39 +96,27 @@ export function AgentScreen() {
   );
 
   const renderAgentsEmpty = useCallback(
-    () => {
-      if (isLoading) {
-        return <AgentListSkeleton rows={4} />;
-      }
-
-      return (
-        <View style={styles.emptyState}>
-          <AppText style={styles.emptyTitle}>
-            {error !== null ? t('agentUi.couldNotLoad') : t('agentUi.noAgentsYet')}
-          </AppText>
-          <AppText style={styles.emptySubtitle}>
-            {error ?? t('agentUi.tapToCreate')}
-          </AppText>
-        </View>
-      );
-    },
-    [isLoading, error, t],
+    () => (
+      <View style={styles.emptyState}>
+        <AppText style={styles.emptyTitle}>
+          {error !== null ? t('agentUi.couldNotLoad') : t('agentUi.noAgentsYet')}
+        </AppText>
+        <AppText style={styles.emptySubtitle}>
+          {error ?? t('agentUi.tapToCreate')}
+        </AppText>
+      </View>
+    ),
+    [error, t],
   );
 
   const renderChatsEmpty = useCallback(
-    () => {
-      if (isLoading) {
-        return <ChatListSkeleton rows={6} />;
-      }
-
-      return (
-        <View style={styles.emptyState}>
-          <AppText style={styles.emptyTitle}>{t('agentUi.noChatsYet')}</AppText>
-          <AppText style={styles.emptySubtitle}>{t('agentUi.startNewChat')}</AppText>
-        </View>
-      );
-    },
-    [isLoading, t],
+    () => (
+      <View style={styles.emptyState}>
+        <AppText style={styles.emptyTitle}>{t('agentUi.noChatsYet')}</AppText>
+        <AppText style={styles.emptySubtitle}>{t('agentUi.startNewChat')}</AppText>
+      </View>
+    ),
+    [t],
   );
 
   return (
@@ -146,24 +135,36 @@ export function AgentScreen() {
 
       {/* Agents List (Figma node 442:1832) */}
       {activeTab === 'agents' ? (
-        <View style={styles.listWrapper}>
-          <LegendList
-            style={styles.list}
-            data={agents}
-            renderItem={renderAgentItem}
-            keyExtractor={agentKeyExtractor}
-            estimatedItemSize={153}
-            recycleItems={true}
-            ItemSeparatorComponent={renderAgentSeparator}
-            ListEmptyComponent={renderAgentsEmpty}
-            contentContainerStyle={styles.agentsListContent}
-            showsVerticalScrollIndicator={false}
-          />
+        isLoading ? (
+          <View style={[styles.listWrapper, styles.agentsListContent]}>
+            <AgentListSkeleton rows={4} />
+          </View>
+        ) : (
+          <TabContentFade key="agent-tab:agents" style={styles.listWrapper}>
+            <LegendList
+              key="agent-list:agents"
+              style={styles.list}
+              data={agents}
+              renderItem={renderAgentItem}
+              keyExtractor={agentKeyExtractor}
+              estimatedItemSize={153}
+              recycleItems={true}
+              ItemSeparatorComponent={renderAgentSeparator}
+              ListEmptyComponent={renderAgentsEmpty}
+              contentContainerStyle={styles.agentsListContent}
+              showsVerticalScrollIndicator={false}
+            />
+          </TabContentFade>
+        )
+      ) : isLoading ? (
+        <View style={[styles.listWrapper, styles.chatsListContent]}>
+          <ChatListSkeleton rows={6} />
         </View>
       ) : (
         /* Chats List (Figma node 442:1064) */
-        <View style={styles.listWrapper}>
+        <TabContentFade key="agent-tab:chats" style={styles.listWrapper}>
           <LegendList
+            key="agent-list:chats"
             style={styles.list}
             data={chats}
             renderItem={renderChatItem}
@@ -175,7 +176,7 @@ export function AgentScreen() {
             contentContainerStyle={styles.chatsListContent}
             showsVerticalScrollIndicator={false}
           />
-        </View>
+        </TabContentFade>
       )}
 
       {/* Floating Action Buttons (New Chat & Create Agent) */}

@@ -15,6 +15,7 @@ import { AppListSkeleton } from '@/design/components/AppListSkeleton';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppSkeleton } from '@/design/components/AppSkeleton';
 import { AppText } from '@/design/components/AppText';
+import { TabContentFade } from '@/design/components/TabContentFade';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { useTranslation } from '@/shared/hooks/useTranslation';
@@ -137,13 +138,14 @@ export const PredictMarketScreen = memo(function PredictMarketScreen({
 
   return (
     <AppScreen edges={['top']} style={styles.screen}>
-      <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 96 }]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={isLoading} onRefresh={refresh} tintColor="#FFFFFF" />
-        }
-      >
+      <TabContentFade key={`predict-detail:${market.id}`} style={styles.screen}>
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 96 }]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={isLoading} onRefresh={refresh} tintColor="#FFFFFF" />
+          }
+        >
         {/* Header: Drag handle, back, badge, title, subtitle / price, heart & share */}
         <PredictDetailHeader
           market={market}
@@ -172,22 +174,25 @@ export const PredictMarketScreen = memo(function PredictMarketScreen({
         ) : null}
 
         {/* Probability or price chart with right-edge percentage tags */}
-        {activeChartData ? (
-          <PredictMultiLineChart
-            chartData={activeChartData}
-            outcomes={market.outcomes}
-            isPriceMarket={market.isPriceMarket}
-            priceTarget={market.priceTarget}
-          />
-        ) : null}
+        {activeChartData && market.outcomes.length > 0 ? (
+          <>
+            <PredictMultiLineChart
+              chartData={activeChartData}
+              outcomes={market.outcomes}
+              isPriceMarket={market.isPriceMarket}
+              priceTarget={market.priceTarget}
+            />
 
-        {/* Timeframe pill selector (1H, 6H, 1D, 1W, 1M, MAX) */}
-        <PredictTimeframeSelector
-          timeframes={market.timeframes}
-          selected={selectedTimeframe}
-          onSelect={selectTimeframe}
-          showIndicators={market.isPriceMarket}
-        />
+            {/* Timeframe bar matching Jupiter Prediction (volume left + 1D 1W 1M ALL right) */}
+            <PredictTimeframeSelector
+              timeframes={market.timeframes}
+              selected={selectedTimeframe}
+              onSelect={selectTimeframe}
+              volumeLabel={market.volume24hUsd}
+              showIndicators={market.isPriceMarket}
+            />
+          </>
+        ) : null}
 
         {/* Outcomes | About segmented tabs */}
         <View style={styles.tabBar}>
@@ -215,10 +220,34 @@ export const PredictMarketScreen = memo(function PredictMarketScreen({
         </View>
 
         {detailTab === 'outcomes' ? (
-          <View style={styles.outcomesList}>
-            {displayedOutcomes.map((outcome) => (
-              <PredictOutcomeRow key={outcome.id} outcome={outcome} onSelect={openOrderModal} />
-            ))}
+          <TabContentFade key="predict-tab:outcomes" style={styles.outcomesList}>
+            {displayedOutcomes.length === 0 ? (
+              <View style={styles.emptyOutcomesCard}>
+                <Ionicons name="analytics-outline" size={28} color="rgba(255, 255, 255, 0.45)" />
+                <AppText style={styles.emptyOutcomesTitle}>
+                  No active outcomes available
+                </AppText>
+                <AppText style={styles.emptyOutcomesSubtitle}>
+                  This market has no tradable outcomes right now or has already closed.
+                </AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('networkActions.retry')}
+                  onPress={refresh}
+                  style={({ pressed }) => [
+                    styles.emptyRefreshButton,
+                    pressed && styles.emptyRefreshButtonPressed,
+                  ]}
+                >
+                  <Ionicons name="refresh-outline" size={16} color="#111111" />
+                  <AppText style={styles.emptyRefreshText}>Refresh</AppText>
+                </Pressable>
+              </View>
+            ) : (
+              displayedOutcomes.map((outcome) => (
+                <PredictOutcomeRow key={outcome.id} outcome={outcome} onSelect={openOrderModal} />
+              ))
+            )}
 
             {hasMoreOutcomes && (
               <Pressable
@@ -241,17 +270,20 @@ export const PredictMarketScreen = memo(function PredictMarketScreen({
                 />
               </Pressable>
             )}
-          </View>
+          </TabContentFade>
         ) : (
-          <PredictAboutMarket
-            description={market.description}
-            volume24hUsd={market.volume24hUsd}
-            resolutionDateStr={market.resolutionDateStr}
-            providerLabel={market.providerLabel}
-            disclaimer={market.disclaimer}
-          />
+          <TabContentFade key="predict-tab:about">
+            <PredictAboutMarket
+              description={market.description}
+              volume24hUsd={market.volume24hUsd}
+              resolutionDateStr={market.resolutionDateStr}
+              providerLabel={market.providerLabel}
+              disclaimer={market.disclaimer}
+            />
+          </TabContentFade>
         )}
-      </ScrollView>
+        </ScrollView>
+      </TabContentFade>
 
       {/* Floating Sticky Bottom Bar with dual prediction pills */}
       <PredictStickyBottomBar outcomes={market.outcomes} onSelectOutcome={openOrderModal} />
@@ -311,6 +343,50 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: 'rgba(255, 255, 255, 0.65)',
     textAlign: 'center',
+  },
+  emptyOutcomesCard: {
+    marginTop: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 28,
+    borderRadius: 20,
+    backgroundColor: '#232326',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    gap: 10,
+  },
+  emptyOutcomesTitle: {
+    fontFamily: Fonts.semibold,
+    fontSize: 16,
+    color: '#FFFFFF',
+    textAlign: 'center',
+  },
+  emptyOutcomesSubtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: 'rgba(255, 255, 255, 0.6)',
+    textAlign: 'center',
+  },
+  emptyRefreshButton: {
+    marginTop: 6,
+    minHeight: 44,
+    paddingHorizontal: 20,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  emptyRefreshButtonPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.96 }],
+  },
+  emptyRefreshText: {
+    fontFamily: Fonts.semibold,
+    fontSize: 14,
+    color: '#111111',
   },
   retryButton: {
     marginTop: 8,

@@ -145,7 +145,7 @@ export const PerpOrderModal = memo(function PerpOrderModal({
 
     showSuccess(
       `${sideLabel} ${market.symbol}`,
-      `${orderType === 'market' ? 'Market' : 'Limit'} ${sideLabel.toLowerCase()} $${amountNum.toFixed(2)} at ${leverage}x ($${notionalUsd.toFixed(2)} size) prepared for Phoenix Trade.`,
+      `${orderType === 'market' ? 'Market' : 'Limit'} ${sideLabel.toLowerCase()} $${amountNum.toFixed(2)} at ${leverage}x ($${notionalUsd.toFixed(2)} size) prepared for signing.`,
     );
     onClose();
   }, [
@@ -327,7 +327,7 @@ export const PerpOrderModal = memo(function PerpOrderModal({
           </Pressable>
 
           <AppText style={styles.feeNote}>
-            {market.takerFeePct.toFixed(3)}% taker fee • Executed on Phoenix Trade
+            {market.takerFeePct.toFixed(3)}% taker fee • Executed on-chain
           </AppText>
         </View>
 

@@ -55,6 +55,10 @@ export type AppUiLocaleStrings = {
       culture: string;
       esports: string;
       economics: string;
+      tech: string;
+      finance: string;
+      weather: string;
+      mentions: string;
     };
   };
   agentUi: {
@@ -110,7 +114,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       noCollectiblesTitle: 'No collectibles found',
       noCollectiblesSubtitle: 'NFTs and collectibles you own will appear here.',
       noPredictionsTitle: 'No prediction positions',
-      noPredictionsSubtitle: 'Your active Jupiter Prediction Market positions will appear here.',
+      noPredictionsSubtitle: 'Your active prediction market positions will appear here.',
       noTokensTitle: 'No tokens found',
       noTokensSubtitle: 'Tokens you own will appear here.',
     },
@@ -126,7 +130,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'Tokens', predict: 'Prediction Markets', perps: 'Perps', dapps: 'dApps' },
       tokenTabs: { trending: 'Trending', bookmarked: 'Bookmarked', volume: 'Volume', stocks: 'Stocks', marketCap: 'Market Cap', new: 'New' },
       dappCategories: { all: 'All', defi: 'DeFi', tools: 'Tools', marketplace: 'Marketplace', trading: 'Trading' },
-      predictCategories: { all: 'All', politics: 'Politics', crypto: 'Crypto', sports: 'Sports', culture: 'Culture', esports: 'Esports', economics: 'Economics' },
+      predictCategories: { all: 'All', politics: 'Politics', crypto: 'Crypto', sports: 'Sports', culture: 'Culture', esports: 'Esports', economics: 'Economics', tech: 'Tech', finance: 'Finance', weather: 'Weather', mentions: 'Mentions' },
     },
     agentUi: {
       assets: 'Assets',
@@ -195,7 +199,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'الرموز', predict: 'أسواق التوقعات', perps: 'العقود الدائمة', dapps: 'التطبيقات' },
       tokenTabs: { trending: 'رائج', bookmarked: 'المحفوظات', volume: 'الحجم', stocks: 'الأسهم', marketCap: 'القيمة السوقية', new: 'جديد' },
       dappCategories: { all: 'الكل', defi: 'التمويل اللامركزي', tools: 'الأدوات', marketplace: 'السوق', trading: 'التداول' },
-      predictCategories: { all: 'الكل', politics: 'السياسة', crypto: 'العملات الرقمية', sports: 'الرياضة', culture: 'الثقافة', esports: 'الرياضات الإلكترونية', economics: 'الاقتصاد' },
+      predictCategories: { all: 'الكل', politics: 'السياسة', crypto: 'العملات الرقمية', sports: 'الرياضة', culture: 'الثقافة', esports: 'الرياضات الإلكترونية', economics: 'الاقتصاد', tech: 'التقنية', finance: 'المالية', weather: 'الطقس', mentions: 'الإشارات' },
     },
     agentUi: {
       assets: 'الأصول',
@@ -264,7 +268,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'Tokens', predict: 'Prognosemärkte', perps: 'Perps', dapps: 'dApps' },
       tokenTabs: { trending: 'Beliebt', bookmarked: 'Gespeichert', volume: 'Volumen', stocks: 'Aktien', marketCap: 'Marktkap.', new: 'Neu' },
       dappCategories: { all: 'Alle', defi: 'DeFi', tools: 'Tools', marketplace: 'Marktplatz', trading: 'Trading' },
-      predictCategories: { all: 'Alle', politics: 'Politik', crypto: 'Krypto', sports: 'Sport', culture: 'Kultur', esports: 'Esports', economics: 'Wirtschaft' },
+      predictCategories: { all: 'Alle', politics: 'Politik', crypto: 'Krypto', sports: 'Sport', culture: 'Kultur', esports: 'Esports', economics: 'Wirtschaft', tech: 'Technik', finance: 'Finanzen', weather: 'Wetter', mentions: 'Erwähnungen' },
     },
     agentUi: {
       assets: 'Vermögen',
@@ -333,7 +337,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'Tokens', predict: 'Mercados de Predicción', perps: 'Perps', dapps: 'dApps' },
       tokenTabs: { trending: 'Tendencias', bookmarked: 'Guardados', volume: 'Volumen', stocks: 'Acciones', marketCap: 'Cap. Mercado', new: 'Nuevo' },
       dappCategories: { all: 'Todo', defi: 'DeFi', tools: 'Herramientas', marketplace: 'Mercado', trading: 'Trading' },
-      predictCategories: { all: 'Todo', politics: 'Política', crypto: 'Cripto', sports: 'Deportes', culture: 'Cultura', esports: 'Esports', economics: 'Economía' },
+      predictCategories: { all: 'Todo', politics: 'Política', crypto: 'Cripto', sports: 'Deportes', culture: 'Cultura', esports: 'Esports', economics: 'Economía', tech: 'Tecnología', finance: 'Finanzas', weather: 'Clima', mentions: 'Menciones' },
     },
     agentUi: {
       assets: 'Activos',
@@ -402,7 +406,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'Jetons', predict: 'Marchés de Prédiction', perps: 'Perps', dapps: 'dApps' },
       tokenTabs: { trending: 'Tendances', bookmarked: 'Favoris', volume: 'Volume', stocks: 'Actions', marketCap: 'Cap. Boursière', new: 'Nouveau' },
       dappCategories: { all: 'Tout', defi: 'DeFi', tools: 'Outils', marketplace: 'Marché', trading: 'Trading' },
-      predictCategories: { all: 'Tout', politics: 'Politique', crypto: 'Crypto', sports: 'Sports', culture: 'Culture', esports: 'Esports', economics: 'Économie' },
+      predictCategories: { all: 'Tout', politics: 'Politique', crypto: 'Crypto', sports: 'Sports', culture: 'Culture', esports: 'Esports', economics: 'Économie', tech: 'Tech', finance: 'Finance', weather: 'Météo', mentions: 'Mentions' },
     },
     agentUi: {
       assets: 'Actifs',
@@ -471,7 +475,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'टोकन', predict: 'भविष्यवाणी बाज़ार', perps: 'पर्प्स', dapps: 'dApps' },
       tokenTabs: { trending: 'ट्रेंडिंग', bookmarked: 'बुकमार्क', volume: 'वॉल्यूम', stocks: 'स्टॉक्स', marketCap: 'मार्केट कैप', new: 'नया' },
       dappCategories: { all: 'सभी', defi: 'DeFi', tools: 'टूल्स', marketplace: 'मार्केटप्लेस', trading: 'ट्रेडिंग' },
-      predictCategories: { all: 'सभी', politics: 'राजनीति', crypto: 'क्रिप्टो', sports: 'खेल', culture: 'संस्कृति', esports: 'ई-स्पोर्ट्स', economics: 'अर्थशास्त्र' },
+      predictCategories: { all: 'सभी', politics: 'राजनीति', crypto: 'क्रिप्टो', sports: 'खेल', culture: 'संस्कृति', esports: 'ई-स्पोर्ट्स', economics: 'अर्थशास्त्र', tech: 'टेक', finance: 'वित्त', weather: 'मौसम', mentions: 'उल्लेख' },
     },
     agentUi: {
       assets: 'संपत्ति',
@@ -540,7 +544,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: '토큰', predict: '예측 시장', perps: '선물', dapps: 'dApps' },
       tokenTabs: { trending: '인기', bookmarked: '북마크', volume: '거래량', stocks: '주식', marketCap: '시가총액', new: '신규' },
       dappCategories: { all: '전체', defi: 'DeFi', tools: '도구', marketplace: '마켓플레이스', trading: '거래' },
-      predictCategories: { all: '전체', politics: '정치', crypto: '크립토', sports: '스포츠', culture: '문화', esports: '이스포츠', economics: '경제' },
+      predictCategories: { all: '전체', politics: '정치', crypto: '크립토', sports: '스포츠', culture: '문화', esports: '이스포츠', economics: '경제', tech: '테크', finance: '금융', weather: '날씨', mentions: '언급' },
     },
     agentUi: {
       assets: '자산',
@@ -609,7 +613,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'Tokens', predict: 'Mercados de Previsão', perps: 'Perps', dapps: 'dApps' },
       tokenTabs: { trending: 'Em alta', bookmarked: 'Salvos', volume: 'Volume', stocks: 'Ações', marketCap: 'Cap. Mercado', new: 'Novo' },
       dappCategories: { all: 'Tudo', defi: 'DeFi', tools: 'Ferramentas', marketplace: 'Mercado', trading: 'Trading' },
-      predictCategories: { all: 'Tudo', politics: 'Política', crypto: 'Cripto', sports: 'Esportes', culture: 'Cultura', esports: 'Esports', economics: 'Economia' },
+      predictCategories: { all: 'Tudo', politics: 'Política', crypto: 'Cripto', sports: 'Esportes', culture: 'Cultura', esports: 'Esports', economics: 'Economia', tech: 'Tech', finance: 'Finanças', weather: 'Clima', mentions: 'Menções' },
     },
     agentUi: {
       assets: 'Ativos',
@@ -678,7 +682,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'Токены', predict: 'Рынки прогнозов', perps: 'Перпы', dapps: 'dApps' },
       tokenTabs: { trending: 'В тренде', bookmarked: 'Избранное', volume: 'Объём', stocks: 'Акции', marketCap: 'Капитализация', new: 'Новые' },
       dappCategories: { all: 'Все', defi: 'DeFi', tools: 'Инструменты', marketplace: 'Маркет', trading: 'Трейдинг' },
-      predictCategories: { all: 'Все', politics: 'Политика', crypto: 'Крипто', sports: 'Спорт', culture: 'Культура', esports: 'Киберспорт', economics: 'Экономика' },
+      predictCategories: { all: 'Все', politics: 'Политика', crypto: 'Крипто', sports: 'Спорт', culture: 'Культура', esports: 'Киберспорт', economics: 'Экономика', tech: 'Технологии', finance: 'Финансы', weather: 'Погода', mentions: 'Упоминания' },
     },
     agentUi: {
       assets: 'Активы',
@@ -747,7 +751,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'Tokenlar', predict: 'Tahmin Piyasaları', perps: 'Perps', dapps: 'dApps' },
       tokenTabs: { trending: 'Trend', bookmarked: 'Kayıtlı', volume: 'Hacim', stocks: 'Hisseler', marketCap: 'Piyasa Değeri', new: 'Yeni' },
       dappCategories: { all: 'Tümü', defi: 'DeFi', tools: 'Araçlar', marketplace: 'Pazar', trading: 'Alım Satım' },
-      predictCategories: { all: 'Tümü', politics: 'Siyaset', crypto: 'Kripto', sports: 'Spor', culture: 'Kültür', esports: 'Espor', economics: 'Ekonomi' },
+      predictCategories: { all: 'Tümü', politics: 'Siyaset', crypto: 'Kripto', sports: 'Spor', culture: 'Kültür', esports: 'Espor', economics: 'Ekonomi', tech: 'Teknoloji', finance: 'Finans', weather: 'Hava Durumu', mentions: 'Bahsetmeler' },
     },
     agentUi: {
       assets: 'Varlıklar',
@@ -816,7 +820,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'ٹوکنز', predict: 'پیش گوئی مارکیٹس', perps: 'پرپس', dapps: 'dApps' },
       tokenTabs: { trending: 'ٹرینڈنگ', bookmarked: 'محفوظ شدہ', volume: 'حجم', stocks: 'اسٹاکس', marketCap: 'مارکیٹ کیپ', new: 'نیا' },
       dappCategories: { all: 'سب', defi: 'DeFi', tools: 'ٹولز', marketplace: 'مارکیٹ پلیس', trading: 'ٹریڈنگ' },
-      predictCategories: { all: 'سب', politics: 'سیاست', crypto: 'کرپٹو', sports: 'کھیل', culture: 'ثقافت', esports: 'ای اسپورٹس', economics: 'معیشت' },
+      predictCategories: { all: 'سب', politics: 'سیاست', crypto: 'کرپٹو', sports: 'کھیل', culture: 'ثقافت', esports: 'ای اسپورٹس', economics: 'معیشت', tech: 'ٹیک', finance: 'مالیات', weather: 'موسم', mentions: 'تذکرے' },
     },
     agentUi: {
       assets: 'اثاثے',
@@ -885,7 +889,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: 'Token', predict: 'Thị trường dự đoán', perps: 'Perps', dapps: 'dApps' },
       tokenTabs: { trending: 'Thịnh hành', bookmarked: 'Đã lưu', volume: 'Khối lượng', stocks: 'Cổ phiếu', marketCap: 'Vốn hóa', new: 'Mới' },
       dappCategories: { all: 'Tất cả', defi: 'DeFi', tools: 'Công cụ', marketplace: 'Chợ', trading: 'Giao dịch' },
-      predictCategories: { all: 'Tất cả', politics: 'Chính trị', crypto: 'Crypto', sports: 'Thể thao', culture: 'Văn hóa', esports: 'Esports', economics: 'Kinh tế' },
+      predictCategories: { all: 'Tất cả', politics: 'Chính trị', crypto: 'Crypto', sports: 'Thể thao', culture: 'Văn hóa', esports: 'Esports', economics: 'Kinh tế', tech: 'Công nghệ', finance: 'Tài chính', weather: 'Thời tiết', mentions: 'Đề cập' },
     },
     agentUi: {
       assets: 'Tài sản',
@@ -954,7 +958,7 @@ export const APP_UI_TRANSLATIONS: Record<SupportedLanguage, AppUiLocaleStrings> 
       sections: { tokens: '代币', predict: '预测市场', perps: '永续合约', dapps: 'dApps' },
       tokenTabs: { trending: '热门', bookmarked: '收藏', volume: '交易量', stocks: '股票', marketCap: '市值', new: '最新' },
       dappCategories: { all: '全部', defi: 'DeFi', tools: '工具', marketplace: '市场', trading: '交易' },
-      predictCategories: { all: '全部', politics: '政治', crypto: '加密', sports: '体育', culture: '文化', esports: '电竞', economics: '经济' },
+      predictCategories: { all: '全部', politics: '政治', crypto: '加密', sports: '体育', culture: '文化', esports: '电竞', economics: '经济', tech: '科技', finance: '金融', weather: '天气', mentions: '提及' },
     },
     agentUi: {
       assets: '资产',

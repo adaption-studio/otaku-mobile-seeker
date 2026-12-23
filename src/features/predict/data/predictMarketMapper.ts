@@ -3,6 +3,7 @@ import type {
   JupiterPredictEventDto,
   PredictMarketApiPayload,
   PredictMarketDetail,
+  PredictMarketHistoryResponse,
 } from '@/services/prediction/predictionApi';
 import type {
   ExtendedPredictMarketDetail,
@@ -13,9 +14,9 @@ import type {
   PredictTimeframeChartData,
 } from '../domain/predictTypes';
 
-const EVENT_TIMEFRAMES: PredictTimeframe[] = ['1H', '6H', '1D', '1W', '1M', 'MAX'];
+const EVENT_TIMEFRAMES: PredictTimeframe[] = ['1D', '1W', '1M', 'ALL'];
 
-const OUTCOME_COLORS = ['#3B82F6', '#EF4444', '#22C55E', '#A855F7', '#F59E0B', '#06B6D4'];
+const OUTCOME_COLORS = ['#A3E635', '#38BDF8', '#FB7185', '#C084FC', '#FBBF24', '#2DD4BF'];
 
 function formatCompactUsd(amountUsd: number): string {
   if (!Number.isFinite(amountUsd) || amountUsd <= 0) {
@@ -109,37 +110,133 @@ function isJupiterChildMarket(
   return 'pricing' in payload && 'marketId' in payload && !('yesPrice' in payload);
 }
 
-function buildMultiOutcomeCharts(outcomes: PredictOutcomeItem[]): PredictTimeframeChartData[] {
+function buildFlatBaselineCharts(outcomes: PredictOutcomeItem[]): PredictTimeframeChartData[] {
   const topOutcomes = outcomes.slice(0, 3);
 
-  const buildSeries = (steps: number, spread: number): PredictChartSeriesPoint[] => {
-    const points: PredictChartSeriesPoint[] = [];
+  const buildFlat = (): PredictChartSeriesPoint[] => {
+    const startPt: PredictChartSeriesPoint = { x: 0 };
+    const endPt: PredictChartSeriesPoint = { x: 1 };
 
-    for (let i = 0; i < steps; i += 1) {
-      const progress = steps <= 1 ? 1 : i / (steps - 1);
-      const point: PredictChartSeriesPoint = { x: i };
-
-      for (let idx = 0; idx < topOutcomes.length; idx += 1) {
-        const outcome = topOutcomes[idx];
-        const target = outcome.probabilityPercent;
-        const wave = Math.sin((progress * Math.PI * 2) + idx * 1.4) * spread * (1 - progress);
-        point[outcome.id] = Math.max(0, Math.min(100, Number((target + wave).toFixed(1))));
-      }
-
-      points.push(point);
+    for (const outcome of topOutcomes) {
+      startPt[outcome.id] = outcome.probabilityPercent;
+      endPt[outcome.id] = outcome.probabilityPercent;
     }
 
-    return points;
+    return [startPt, endPt];
   };
 
-  return [
-    { timeframe: '1H', points: buildSeries(12, 1.5) },
-    { timeframe: '6H', points: buildSeries(14, 2.5) },
-    { timeframe: '1D', points: buildSeries(16, 3.5) },
-    { timeframe: '1W', points: buildSeries(18, 5.0) },
-    { timeframe: '1M', points: buildSeries(20, 6.5) },
-    { timeframe: 'MAX', points: buildSeries(22, 8.0) },
-  ];
+  return EVENT_TIMEFRAMES.map((timeframe) => ({
+    timeframe,
+    points: buildFlat(),
+  }));
+}
+
+/**
+ * Aligns real Polymarket Data API v2 historical probability series onto a unified
+ * timestamp axis for the top-3 outcomes rendered in `PredictMultiLineChart`.
+ */
+export function buildLiveChartDataFromHistory(
+  history: PredictMarketHistoryResponse,
+  outcomes: readonly PredictOutcomeItem[],
+): PredictTimeframeChartData | null {
+  if (history.series.length === 0 || outcomes.length === 0) {
+    return null;
+  }
+
+  const outcomeById = new Map<string, PredictOutcomeItem>();
+  const outcomeByName = new Map<string, PredictOutcomeItem>();
+
+  for (const outcome of outcomes) {
+    outcomeById.set(outcome.id, outcome);
+
+    if (outcome.marketId) {
+      outcomeById.set(outcome.marketId, outcome);
+    }
+
+    outcomeByName.set(outcome.name.trim().toLowerCase(), outcome);
+  }
+
+  const matchedSeries: {
+    readonly outcomeId: string;
+    readonly currentPct: number;
+    readonly points: readonly { readonly t: number; readonly p: number }[];
+  }[] = [];
+
+  for (const series of history.series) {
+    const matched =
+      outcomeById.get(series.marketId) ??
+      outcomeByName.get(series.name.trim().toLowerCase());
+
+    if (matched !== undefined && series.points.length >= 2) {
+      matchedSeries.push({
+        outcomeId: matched.id,
+        currentPct: matched.probabilityPercent,
+        points: series.points,
+      });
+    }
+  }
+
+  if (matchedSeries.length === 0) {
+    return null;
+  }
+
+  // Collect all unique timestamps in ascending order and forward-fill each series.
+  const timestampSet = new Set<number>();
+
+  for (const item of matchedSeries) {
+    for (const pt of item.points) {
+      timestampSet.add(pt.t);
+    }
+  }
+
+  const timestamps = Array.from(timestampSet).sort((a, b) => a - b);
+
+  if (timestamps.length < 2) {
+    return null;
+  }
+
+  const cursors = matchedSeries.map(() => 0);
+  const lastValues = matchedSeries.map((item) => item.points[0]?.p ?? item.currentPct);
+  const points: PredictChartSeriesPoint[] = [];
+
+  for (let i = 0; i < timestamps.length; i += 1) {
+    const ts = timestamps[i];
+    const point: PredictChartSeriesPoint = { x: ts };
+
+    for (let sIdx = 0; sIdx < matchedSeries.length; sIdx += 1) {
+      const s = matchedSeries[sIdx];
+      let c = cursors[sIdx];
+
+      while (c + 1 < s.points.length && s.points[c + 1].t <= ts) {
+        c += 1;
+      }
+
+      cursors[sIdx] = c;
+
+      if (s.points[c].t <= ts) {
+        lastValues[sIdx] = s.points[c].p;
+      }
+
+      point[s.outcomeId] = lastValues[sIdx];
+    }
+
+    points.push(point);
+  }
+
+  // Append final live anchor so each line connects smoothly to its glowing right-edge label.
+  const lastTs = timestamps[timestamps.length - 1];
+  const anchorPoint: PredictChartSeriesPoint = { x: lastTs + 1 };
+
+  for (const s of matchedSeries) {
+    anchorPoint[s.outcomeId] = s.currentPct;
+  }
+
+  points.push(anchorPoint);
+
+  return {
+    timeframe: history.timeframe,
+    points,
+  };
 }
 
 function pickImageUrl(...candidates: Array<string | null | undefined>): string | undefined {
@@ -161,12 +258,32 @@ function mapJupiterChildToOutcome(
   index: number,
   fallbackImageUrl?: string,
 ): PredictOutcomeItem {
-  const buyYesUsd = parseMicroUsd(child.pricing?.buyYesPriceUsd);
-  const buyNoUsd = parseMicroUsd(child.pricing?.buyNoPriceUsd);
-  const yesPrice = buyYesUsd > 0 && buyYesUsd <= 1 ? buyYesUsd : 0.5;
-  const noPrice = buyNoUsd > 0 && buyNoUsd <= 1 ? buyNoUsd : Math.max(0.001, 1 - yesPrice);
+  const rawBuyYes = child.pricing?.buyYesPriceUsd;
+  const rawBuyNo = child.pricing?.buyNoPriceUsd;
 
-  const probPct = Number((yesPrice * 100).toFixed(1));
+  let yesPrice: number;
+
+  if (child.result === 'yes') {
+    yesPrice = 1;
+  } else if (child.result === 'no') {
+    yesPrice = 0;
+  } else if (rawBuyYes !== null && rawBuyYes !== undefined && Number.isFinite(Number(rawBuyYes))) {
+    const parsed = Number(rawBuyYes) / 1_000_000;
+
+    yesPrice = Math.max(0, Math.min(1, parsed));
+  } else {
+    yesPrice = 0.5;
+  }
+
+  let noPrice: number;
+
+  if (rawBuyNo !== null && rawBuyNo !== undefined && Number.isFinite(Number(rawBuyNo))) {
+    noPrice = Math.max(0, Math.min(1, Number(rawBuyNo) / 1_000_000));
+  } else {
+    noPrice = Math.max(0, Math.min(1, 1 - yesPrice));
+  }
+
+  const probPct = Number((yesPrice * 100).toFixed(2));
   const roundedProb = probPct < 1 && probPct > 0 ? 0.5 : Math.round(probPct);
   const yesCents = Number((yesPrice * 100).toFixed(1));
   const noCents = Number((noPrice * 100).toFixed(1));
@@ -176,7 +293,7 @@ function mapJupiterChildToOutcome(
     id: child.marketId,
     marketId: child.marketId,
     name: child.title,
-    multiplier: `${(1 / Math.max(0.01, yesPrice)).toFixed(1)}x`,
+    multiplier: yesPrice > 0 ? `${(1 / Math.max(0.01, yesPrice)).toFixed(1)}x` : '—',
     probabilityPercent: roundedProb,
     yesPriceCents: yesCents,
     noPriceCents: noCents,
@@ -188,7 +305,7 @@ function mapJupiterChildToOutcome(
       child.icon,
       fallbackImageUrl,
     ),
-    color: OUTCOME_COLORS[index % OUTCOME_COLORS.length] ?? '#3B82F6',
+    color: OUTCOME_COLORS[index % OUTCOME_COLORS.length] ?? '#A3E635',
     avatarLetter: child.title.slice(0, 1).toUpperCase(),
   };
 }
@@ -253,9 +370,9 @@ function mapJupiterEventToExtendedDetail(
     resolutionDateStr: formatResolutionDate(event.metadata?.closeTime ?? firstMarket?.closeTime),
     volume24hUsd: displayVolume,
     outcomes: mappedOutcomes,
-    charts: buildMultiOutcomeCharts(mappedOutcomes),
+    charts: buildFlatBaselineCharts(mappedOutcomes),
     timeframes: EVENT_TIMEFRAMES,
-    defaultTimeframe: '1M',
+    defaultTimeframe: 'ALL',
   };
 }
 
@@ -288,9 +405,9 @@ function mapJupiterSingleMarketToExtendedDetail(
     resolutionDateStr: formatResolutionDate(market.closeTime),
     volume24hUsd: outcome.volumeUsdFormatted ?? '$0',
     outcomes: [outcome],
-    charts: buildMultiOutcomeCharts([outcome]),
+    charts: buildFlatBaselineCharts([outcome]),
     timeframes: EVENT_TIMEFRAMES,
-    defaultTimeframe: '1M',
+    defaultTimeframe: 'ALL',
   };
 }
 
@@ -400,7 +517,7 @@ export function mapPantaMarketToExtendedDetail(
       market.description.length > 0 ? market.description : `Prediction market for ${market.title}`,
     disclaimer: market.disclaimer,
     imageUrl: market.images[0],
-    providerLabel: 'Jupiter Prediction',
+    providerLabel: 'Otaku Markets',
     isMultiOutcome: false,
     phase: market.phase,
     resolved: market.resolved,

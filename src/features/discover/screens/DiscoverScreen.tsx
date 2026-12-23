@@ -2,11 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { LegendList } from '@legendapp/list/react-native';
 import { useRouter } from 'expo-router';
 import { memo, useCallback, useState } from 'react';
-import { RefreshControl, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
+import { TabContentFade } from '@/design/components/TabContentFade';
 import { TokenListSkeleton } from '@/design/components/TokenListSkeleton';
 import { Fonts } from '@/design/foundations/fonts';
 import { useTranslation } from '@/shared/hooks/useTranslation';
@@ -144,7 +145,7 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
   const displayedPredictMarkets = showingAllLive ? livePredictMarkets : predictMarkets;
 
   const renderPredictHeader = useCallback(() => {
-    if (isLoading && livePredictMarkets.length === 0 && predictMarkets.length === 0) {
+    if (livePredictMarkets.length === 0 && predictMarkets.length === 0) {
       return null;
     }
 
@@ -166,7 +167,6 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
       </View>
     );
   }, [
-    isLoading,
     livePredictMarkets,
     predictMarkets.length,
     showingAllLive,
@@ -181,27 +181,21 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
   const predictKeyExtractor = useCallback((item: PredictMarket) => item.id, []);
 
   const renderRankedEmpty = useCallback(
-    (emptyLabel: string) => {
-      if (isLoading) {
-        return <TokenListSkeleton rows={10} showRank />;
-      }
-
-      return (
-        <View style={styles.emptyContainer}>
-          <AppText style={styles.emptyTitle}>{emptyLabel}</AppText>
-          <AppText style={styles.emptySubtitle}>
-            {searchQuery
-              ? t('discoverUi.noResultsMatching', { query: searchQuery })
-              : t('discoverUi.nothingToShow')}
-          </AppText>
-        </View>
-      );
-    },
-    [isLoading, searchQuery, t],
+    (emptyLabel: string) => (
+      <View style={styles.emptyContainer}>
+        <AppText style={styles.emptyTitle}>{emptyLabel}</AppText>
+        <AppText style={styles.emptySubtitle}>
+          {searchQuery
+            ? t('discoverUi.noResultsMatching', { query: searchQuery })
+            : t('discoverUi.nothingToShow')}
+        </AppText>
+      </View>
+    ),
+    [searchQuery, t],
   );
 
   const renderTokensEmpty = useCallback(() => {
-    if (tokenTab === 'bookmarked' && !searchQuery && !isLoading) {
+    if (tokenTab === 'bookmarked' && !searchQuery) {
       return (
         <View style={styles.emptyContainer}>
           <AppText style={styles.emptyTitle}>No bookmarked tokens yet</AppText>
@@ -213,37 +207,24 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
     }
 
     return renderRankedEmpty(t('discoverUi.noTokensFound'));
-  }, [isLoading, renderRankedEmpty, searchQuery, t, tokenTab]);
+  }, [renderRankedEmpty, searchQuery, t, tokenTab]);
 
   const renderPerpsEmpty = useCallback(
     () => renderRankedEmpty(t('discoverUi.noPerpsFound')),
     [renderRankedEmpty, t],
   );
 
-  const renderEmpty = useCallback(() => {
-    if (isLoading) {
-      return activeSection === 'predict' ? (
-        <PredictListSkeleton cards={3} />
-      ) : (
-        <DappListSkeleton rows={8} />
-      );
-    }
+  const renderDappsEmpty = useCallback(
+    () => renderRankedEmpty(t('discoverUi.noDappsFound')),
+    [renderRankedEmpty, t],
+  );
 
-    return (
-      <View style={styles.emptyContainer}>
-        <AppText style={styles.emptyTitle}>
-          {activeSection === 'predict'
-            ? t('discoverUi.noPredictionsFound')
-            : t('discoverUi.noDappsFound')}
-        </AppText>
-        <AppText style={styles.emptySubtitle}>
-          {searchQuery
-            ? t('discoverUi.noResultsMatching', { query: searchQuery })
-            : t('discoverUi.nothingToShow')}
-        </AppText>
-      </View>
-    );
-  }, [activeSection, searchQuery, isLoading, t]);
+  const renderPredictEmpty = useCallback(
+    () => renderRankedEmpty(t('discoverUi.noPredictionsFound')),
+    [renderRankedEmpty, t],
+  );
+
+  const bottomPadding = insets.bottom + 110;
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 12 }]}>
@@ -255,12 +236,23 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
         <DiscoverSectionTabs activeSection={activeSection} onSelectSection={setActiveSection} />
       </View>
 
-      {activeSection === 'tokens' || activeSection === 'perps' ? (
+      {activeSection === 'tokens' ? (
         <View style={styles.listWrapper}>
-          {activeSection === 'tokens' ? (
-            <>
-              <TokenCategoryTabs activeTab={tokenTab} onSelectTab={setTokenTab} />
+          <TokenCategoryTabs activeTab={tokenTab} onSelectTab={setTokenTab} />
+
+          {isLoading ? (
+            <ScrollView
+              style={styles.list}
+              contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
+              showsVerticalScrollIndicator={false}
+              scrollEnabled={false}
+            >
+              <TokenListSkeleton rows={10} showRank />
+            </ScrollView>
+          ) : (
+            <TabContentFade key={`tokens:${tokenTab}`} style={styles.listWrapper}>
               <LegendList
+                key={`tokens-list:${tokenTab}`}
                 style={styles.list}
                 data={tokens}
                 renderItem={renderTokenItem}
@@ -268,7 +260,7 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
                 getFixedItemSize={() => 66}
                 estimatedItemSize={66}
                 recycleItems={true}
-                contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 110 }]}
+                contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
                 showsVerticalScrollIndicator={false}
                 ListEmptyComponent={renderTokensEmpty}
                 refreshControl={
@@ -283,75 +275,34 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
               />
-            </>
-          ) : (
-            <LegendList
-              style={styles.list}
-              data={perpMarkets}
-              renderItem={renderPerpItem}
-              keyExtractor={perpKeyExtractor}
-              getFixedItemSize={() => 66}
-              estimatedItemSize={66}
-              recycleItems={true}
-              contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 110 }]}
-              showsVerticalScrollIndicator={false}
-              ListEmptyComponent={renderPerpsEmpty}
-              refreshControl={
-                <RefreshControl
-                  refreshing={isRefreshing}
-                  onRefresh={() => {
-                    void refresh();
-                  }}
-                  tintColor="#FFFFFF"
-                />
-              }
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-            />
+            </TabContentFade>
           )}
         </View>
-      ) : (
-        <>
-          {activeSection === 'dapps' ? (
-            <DappCategoryTabs activeCategory={dappCategory} onSelectCategory={setDappCategory} />
+      ) : activeSection === 'perps' ? (
+        <View style={styles.listWrapper}>
+          {isLoading ? (
+            <ScrollView
+              style={styles.list}
+              contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
+              showsVerticalScrollIndicator={false}
+              scrollEnabled={false}
+            >
+              <TokenListSkeleton rows={10} showRank />
+            </ScrollView>
           ) : (
-            <PredictCategoryTabs
-              activeCategory={predictCategory}
-              onSelectCategory={handleSelectPredictCategory}
-            />
-          )}
-
-          <View style={styles.listWrapper}>
-            {activeSection === 'dapps' ? (
+            <TabContentFade key="perps:ready" style={styles.listWrapper}>
               <LegendList
+                key="perps-list"
                 style={styles.list}
-                data={dapps}
-                renderItem={renderDappItem}
-                keyExtractor={dappKeyExtractor}
-                getFixedItemSize={() => 68}
-                estimatedItemSize={68}
+                data={perpMarkets}
+                renderItem={renderPerpItem}
+                keyExtractor={perpKeyExtractor}
+                getFixedItemSize={() => 66}
+                estimatedItemSize={66}
                 recycleItems={true}
-                contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 110 }]}
+                contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
                 showsVerticalScrollIndicator={false}
-                ListEmptyComponent={renderEmpty}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
-              />
-            ) : (
-              <LegendList
-                style={styles.list}
-                data={displayedPredictMarkets}
-                renderItem={renderPredictItem}
-                keyExtractor={predictKeyExtractor}
-                estimatedItemSize={196}
-                recycleItems={true}
-                ListHeaderComponent={renderPredictHeader}
-                contentContainerStyle={[
-                  styles.predictListContent,
-                  { paddingBottom: insets.bottom + 110 },
-                ]}
-                showsVerticalScrollIndicator={false}
-                ListEmptyComponent={renderEmpty}
+                ListEmptyComponent={renderPerpsEmpty}
                 refreshControl={
                   <RefreshControl
                     refreshing={isRefreshing}
@@ -364,6 +315,100 @@ export const DiscoverScreen = memo(function DiscoverScreen() {
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
               />
+            </TabContentFade>
+          )}
+        </View>
+      ) : activeSection === 'dapps' ? (
+        <>
+          <DappCategoryTabs activeCategory={dappCategory} onSelectCategory={setDappCategory} />
+
+          <View style={styles.listWrapper}>
+            {isLoading ? (
+              <ScrollView
+                style={styles.list}
+                contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
+                showsVerticalScrollIndicator={false}
+                scrollEnabled={false}
+              >
+                <DappListSkeleton rows={8} />
+              </ScrollView>
+            ) : (
+              <TabContentFade key={`dapps:${dappCategory}`} style={styles.listWrapper}>
+                <LegendList
+                  key={`dapps-list:${dappCategory}`}
+                  style={styles.list}
+                  data={dapps}
+                  renderItem={renderDappItem}
+                  keyExtractor={dappKeyExtractor}
+                  getFixedItemSize={() => 68}
+                  estimatedItemSize={68}
+                  recycleItems={true}
+                  contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
+                  showsVerticalScrollIndicator={false}
+                  ListEmptyComponent={renderDappsEmpty}
+                  refreshControl={
+                    <RefreshControl
+                      refreshing={isRefreshing}
+                      onRefresh={() => {
+                        void refresh();
+                      }}
+                      tintColor="#FFFFFF"
+                    />
+                  }
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
+                />
+              </TabContentFade>
+            )}
+          </View>
+        </>
+      ) : (
+        <>
+          <PredictCategoryTabs
+            activeCategory={predictCategory}
+            onSelectCategory={handleSelectPredictCategory}
+          />
+
+          <View style={styles.listWrapper}>
+            {isLoading ? (
+              <ScrollView
+                style={styles.list}
+                contentContainerStyle={[styles.predictListContent, { paddingBottom: bottomPadding }]}
+                showsVerticalScrollIndicator={false}
+                scrollEnabled={false}
+              >
+                <PredictListSkeleton cards={3} />
+              </ScrollView>
+            ) : (
+              <TabContentFade key={`predict:${predictCategory}`} style={styles.listWrapper}>
+                <LegendList
+                  key={`predict-list:${predictCategory}`}
+                  style={styles.list}
+                  data={displayedPredictMarkets}
+                  renderItem={renderPredictItem}
+                  keyExtractor={predictKeyExtractor}
+                  estimatedItemSize={196}
+                  recycleItems={true}
+                  ListHeaderComponent={renderPredictHeader}
+                  contentContainerStyle={[
+                    styles.predictListContent,
+                    { paddingBottom: bottomPadding },
+                  ]}
+                  showsVerticalScrollIndicator={false}
+                  ListEmptyComponent={renderPredictEmpty}
+                  refreshControl={
+                    <RefreshControl
+                      refreshing={isRefreshing}
+                      onRefresh={() => {
+                        void refresh();
+                      }}
+                      tintColor="#FFFFFF"
+                    />
+                  }
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
+                />
+              </TabContentFade>
             )}
           </View>
         </>
@@ -419,19 +464,18 @@ const styles = StyleSheet.create({
   emptyContainer: {
     paddingTop: 60,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+    paddingHorizontal: 32,
   },
   emptyTitle: {
-    color: '#FFFFFF',
-    fontFamily: Fonts.medium,
+    fontFamily: Fonts.displaySemibold,
     fontSize: 16,
+    color: '#FFFFFF',
+    marginBottom: 6,
   },
   emptySubtitle: {
-    color: 'rgba(255, 255, 255, 0.40)',
-    fontFamily: Fonts.regular,
-    fontSize: 14,
+    fontFamily: Fonts.displayRegular,
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.45)',
     textAlign: 'center',
-    paddingHorizontal: 32,
   },
 });

@@ -1,4 +1,4 @@
-import { Canvas, Circle, Line, Path } from '@shopify/react-native-skia';
+import { Canvas, Circle, DashPathEffect, Line, Path } from '@shopify/react-native-skia';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 
@@ -24,40 +24,37 @@ type ComputedPredictSeries = {
   currentValue: string;
 };
 
-const CHART_HEIGHT = 176;
+const CHART_HEIGHT = 224;
 
-const LEFT_INSET = 3;
+const LEFT_INSET = 2;
 
-const RIGHT_LABEL_GUTTER = 58;
+const RIGHT_LABEL_GUTTER = 76;
 
-const VERTICAL_PADDING = 16;
+const VERTICAL_PADDING = 18;
 
-const MIN_LABEL_GAP = 18;
+const MIN_LABEL_GAP = 36;
+
+const GRIDLINE_COUNT = 5;
+
+const GRID_DASH_INTERVALS = [3, 4];
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function createBezierPath(points: Point[], minY: number, maxY: number): string {
+/**
+ * Sharp, authentic trading polyline (matching Jupiter Prediction's live market chart)
+ * instead of artificial smooth waves.
+ */
+function createLinearPath(points: Point[]): string {
   if (points.length < 2) {
     return '';
   }
 
   let d = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
 
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[Math.max(0, i - 1)];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[Math.min(points.length - 1, i + 2)];
-
-    const tension = 0.25;
-    const cp1x = p1.x + ((p2.x - p0.x) / 6) * tension * 6;
-    const cp1y = clamp(p1.y + ((p2.y - p0.y) / 6) * tension * 6, minY, maxY);
-    const cp2x = p2.x - ((p3.x - p1.x) / 6) * tension * 6;
-    const cp2y = clamp(p2.y - ((p3.y - p1.y) / 6) * tension * 6, minY, maxY);
-
-    d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+  for (let i = 1; i < points.length; i += 1) {
+    d += ` L ${points[i].x.toFixed(2)} ${points[i].y.toFixed(2)}`;
   }
 
   return d;
@@ -75,7 +72,7 @@ function resolveLabelTops(rawTops: number[], maxTop: number): number[] {
 
   indexed.sort((a, b) => a.top - b.top);
 
-  for (let i = 1; i < indexed.length; i++) {
+  for (let i = 1; i < indexed.length; i += 1) {
     const prev = indexed[i - 1];
     const curr = indexed[i];
 
@@ -90,7 +87,7 @@ function resolveLabelTops(rawTops: number[], maxTop: number): number[] {
     const overflow = last.top - maxTop;
     last.top = maxTop;
 
-    for (let i = indexed.length - 2; i >= 0; i--) {
+    for (let i = indexed.length - 2; i >= 0; i -= 1) {
       const next = indexed[i + 1];
       const curr = indexed[i];
 
@@ -118,7 +115,7 @@ export const PredictMultiLineChart = memo(function PredictMultiLineChart({
   priceTarget,
 }: PredictMultiLineChartProps) {
   const { width: windowWidth } = useWindowDimensions();
-  const initialWidth = Math.max(240, windowWidth - 40);
+  const initialWidth = Math.max(240, windowWidth - 36);
   const [dimensions, setDimensions] = useState({ width: initialWidth, height: CHART_HEIGHT });
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
@@ -136,14 +133,24 @@ export const PredictMultiLineChart = memo(function PredictMultiLineChart({
   }, []);
 
   const usableWidth = Math.max(24, dimensions.width - LEFT_INSET - RIGHT_LABEL_GUTTER);
+  const tipRightX = LEFT_INSET + usableWidth;
 
-  // Compute paths and endpoint positions within the measured inner viewport
+  const gridYs = useMemo(() => {
+    const usableHeight = Math.max(24, dimensions.height - VERTICAL_PADDING * 2);
+    const ys: number[] = [];
+
+    for (let i = 0; i < GRIDLINE_COUNT; i += 1) {
+      const ratio = i / (GRIDLINE_COUNT - 1);
+
+      ys.push(VERTICAL_PADDING + ratio * usableHeight);
+    }
+
+    return ys;
+  }, [dimensions.height]);
+
   const computedSeries = useMemo<ComputedPredictSeries[]>(() => {
     const { height } = dimensions;
     const usableHeight = Math.max(24, height - VERTICAL_PADDING * 2);
-    const minControlY = 6;
-    const maxControlY = height - 6;
-
     const points = chartData.points;
 
     if (points.length < 2) {
@@ -171,7 +178,12 @@ export const PredictMultiLineChart = memo(function PredictMultiLineChart({
       maxVal = 100;
     }
 
-    const range = maxVal - minVal || 1;
+    // Add breathing room above/below so lines never hug the top/bottom edge tightly.
+    const rawSpan = maxVal - minVal;
+    const pad = Math.max(3, rawSpan * 0.14);
+    const domainMin = Math.max(0, minVal - pad);
+    const domainMax = Math.min(100, maxVal + pad);
+    const range = Math.max(4, domainMax - domainMin);
 
     const draftSeries: Omit<ComputedPredictSeries, 'labelTop'>[] = [];
 
@@ -184,12 +196,12 @@ export const PredictMultiLineChart = memo(function PredictMultiLineChart({
 
       const seriesPoints: Point[] = [];
 
-      for (let idx = 0; idx < points.length; idx++) {
+      for (let idx = 0; idx < points.length; idx += 1) {
         const rawVal = points[idx][key];
 
         if (Number.isFinite(rawVal)) {
           const x = LEFT_INSET + (idx / (points.length - 1)) * usableWidth;
-          const y = height - VERTICAL_PADDING - ((rawVal - minVal) / range) * usableHeight;
+          const y = height - VERTICAL_PADDING - ((rawVal - domainMin) / range) * usableHeight;
 
           seriesPoints.push({ x, y });
         }
@@ -199,7 +211,7 @@ export const PredictMultiLineChart = memo(function PredictMultiLineChart({
         continue;
       }
 
-      const path = createBezierPath(seriesPoints, minControlY, maxControlY);
+      const path = createLinearPath(seriesPoints);
       const lastPoint = seriesPoints[seriesPoints.length - 1];
       const pct = outcome.probabilityPercent;
       const currentValue = pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`;
@@ -214,58 +226,78 @@ export const PredictMultiLineChart = memo(function PredictMultiLineChart({
     }
 
     const resolvedTops = resolveLabelTops(
-      draftSeries.map((item) => item.lastPoint.y - 9),
-      Math.max(0, height - 20),
+      draftSeries.map((item) => item.lastPoint.y - 16),
+      Math.max(0, height - 34),
     );
 
     return draftSeries.map((item, idx) => ({
       ...item,
-      labelTop: resolvedTops[idx] ?? clamp(item.lastPoint.y - 9, 0, Math.max(0, height - 20)),
+      labelTop: resolvedTops[idx] ?? clamp(item.lastPoint.y - 16, 0, Math.max(0, height - 34)),
     }));
   }, [dimensions, usableWidth, chartData.points, outcomes]);
 
-  const targetY = useMemo(() => {
-    return dimensions.height * 0.78;
-  }, [dimensions.height]);
-
-  const tipRightX = LEFT_INSET + usableWidth;
+  const targetY = useMemo(() => dimensions.height * 0.78, [dimensions.height]);
 
   return (
     <View style={styles.container}>
       <View style={styles.canvasWrapper} onLayout={handleLayout}>
         <Canvas style={StyleSheet.absoluteFill}>
+          {/* Subtle dashed horizontal reference gridlines */}
+          {gridYs.map((y, idx) => (
+            <Line
+              key={`grid-${idx}`}
+              p1={{ x: LEFT_INSET, y }}
+              p2={{ x: tipRightX, y }}
+              color="rgba(255, 255, 255, 0.08)"
+              strokeWidth={1}
+            >
+              <DashPathEffect intervals={GRID_DASH_INTERVALS} />
+            </Line>
+          ))}
+
           {/* Target reference line for crypto price markets */}
           {isPriceMarket ? (
             <Line
               p1={{ x: LEFT_INSET, y: targetY }}
               p2={{ x: tipRightX, y: targetY }}
-              color="rgba(255, 255, 255, 0.2)"
+              color="rgba(255, 255, 255, 0.22)"
               strokeWidth={1}
             />
           ) : null}
 
-          {/* Render series lines */}
+          {/* Crisp market probability series lines */}
           {computedSeries.map((series) => (
             <Path
               key={series.outcome.id}
               path={series.path}
               style="stroke"
-              strokeWidth={2.6}
+              strokeWidth={2.1}
               color={series.color}
               strokeCap="round"
               strokeJoin="round"
             />
           ))}
 
-          {/* Endpoint tip dot on every series so every outcome tip is clearly visible */}
-          {computedSeries.map((series, idx) => (
+          {/* Dual-ring glowing live endpoint markers */}
+          {computedSeries.map((series) => (
             <Circle
-              key={`halo-${series.outcome.id}`}
+              key={`outer-halo-${series.outcome.id}`}
               cx={series.lastPoint.x}
               cy={series.lastPoint.y}
-              r={idx === 0 ? 7.5 : 6}
+              r={10}
               color={series.color}
-              opacity={idx === 0 ? 0.26 : 0.16}
+              opacity={0.18}
+            />
+          ))}
+
+          {computedSeries.map((series) => (
+            <Circle
+              key={`inner-halo-${series.outcome.id}`}
+              cx={series.lastPoint.x}
+              cy={series.lastPoint.y}
+              r={6.2}
+              color={series.color}
+              opacity={0.32}
             />
           ))}
 
@@ -274,13 +306,13 @@ export const PredictMultiLineChart = memo(function PredictMultiLineChart({
               key={`tip-${series.outcome.id}`}
               cx={series.lastPoint.x}
               cy={series.lastPoint.y}
-              r={3.8}
+              r={3.5}
               color={series.color}
             />
           ))}
         </Canvas>
 
-        {/* Right-edge percentage tags positioned cleanly to the right of the tip dots */}
+        {/* Stacked right-edge outcome name + bold percentage tags */}
         <View style={styles.labelsOverlay}>
           {isPriceMarket && priceTarget ? (
             <View style={[styles.targetBadge, { top: targetY - 12 }]}>
@@ -294,10 +326,16 @@ export const PredictMultiLineChart = memo(function PredictMultiLineChart({
                   styles.percentageLabel,
                   {
                     top: series.labelTop,
-                    left: tipRightX + 10,
+                    left: tipRightX + 12,
                   },
                 ]}
               >
+                <AppText
+                  style={[styles.outcomeTagName, { color: series.color }]}
+                  numberOfLines={1}
+                >
+                  {series.outcome.name}
+                </AppText>
                 <AppText
                   style={[styles.percentageText, { color: series.color }]}
                   numberOfLines={1}
@@ -316,9 +354,9 @@ export const PredictMultiLineChart = memo(function PredictMultiLineChart({
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    paddingHorizontal: 20,
-    marginTop: 6,
-    marginBottom: 10,
+    paddingHorizontal: 18,
+    marginTop: 4,
+    marginBottom: 8,
   },
   canvasWrapper: {
     width: '100%',
@@ -338,10 +376,17 @@ const styles = StyleSheet.create({
     right: 0,
     justifyContent: 'center',
   },
+  outcomeTagName: {
+    fontFamily: Fonts.displayMedium,
+    fontSize: 10.5,
+    lineHeight: 13,
+    opacity: 0.85,
+  },
   percentageText: {
     fontFamily: Fonts.displayBold,
-    fontSize: 13.5,
-    lineHeight: 18,
+    fontSize: 16.5,
+    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
   },
   targetBadge: {
     position: 'absolute',

@@ -8,8 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
+import { TabContentFade } from '@/design/components/TabContentFade';
+import { TokenListSkeleton } from '@/design/components/TokenListSkeleton';
 import { Fonts } from '@/design/foundations/fonts';
 import { DappListItem } from '../components/DappListItem';
+import { DappListSkeleton } from '../components/DappListSkeleton';
 import { DiscoverTokenListItem } from '../components/DiscoverTokenListItem';
 import { discoverRepository } from '../data/discoverRepository';
 import type { DappSite, DiscoverTab, DiscoverToken } from '../domain/discoverTypes';
@@ -41,9 +44,20 @@ export const DiscoverMoreScreen = memo(function DiscoverMoreScreen() {
   const tab = toDiscoverTab(params.tab);
   const title = params.title ?? (kind === 'dapps' ? 'Websites' : 'Tokens');
 
-  const [tokens, setTokens] = useState<DiscoverToken[]>([]);
-  const [dapps, setDapps] = useState<DappSite[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [tokens, setTokens] = useState<DiscoverToken[]>(
+    () => (kind === 'tokens' ? (discoverRepository.getCachedDiscoverTokens(tab) ?? []) : []),
+  );
+
+  const [dapps, setDapps] = useState<DappSite[]>(
+    () => (kind === 'dapps' ? (discoverRepository.getCachedExploreDapps('All') ?? []) : []),
+  );
+
+  const [isLoading, setIsLoading] = useState(() =>
+    kind === 'dapps'
+      ? discoverRepository.getCachedExploreDapps('All') === undefined
+      : discoverRepository.getCachedDiscoverTokens(tab) === undefined,
+  );
+
   const [query, setQuery] = useState('');
 
   const close = useCallback(() => {
@@ -56,7 +70,15 @@ export const DiscoverMoreScreen = memo(function DiscoverMoreScreen() {
 
   useEffect(() => {
     let isActive = true;
-    setIsLoading(true);
+
+    const hasCached =
+      kind === 'dapps'
+        ? discoverRepository.getCachedExploreDapps('All') !== undefined
+        : discoverRepository.getCachedDiscoverTokens(tab) !== undefined;
+
+    if (!hasCached) {
+      setIsLoading(true);
+    }
 
     const done = () => {
       if (isActive) {
@@ -180,36 +202,47 @@ export const DiscoverMoreScreen = memo(function DiscoverMoreScreen() {
 
   return (
     <AppScreen edges={[]} style={[styles.screen, { paddingTop: insets.top + 8 }]}>
-      {kind === 'dapps' ? (
-        <LegendList
-          style={styles.list}
-          data={visibleDapps}
-          renderItem={renderDappItem}
-          keyExtractor={dappKeyExtractor}
-          getFixedItemSize={() => 68}
-          estimatedItemSize={68}
-          recycleItems={true}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={listHeader}
-          contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
-          ListEmptyComponent={showEmpty ? <EmptyState /> : null}
-        />
+      {isLoading ? (
+        <View style={styles.list}>
+          {listHeader}
+          <View style={styles.listContent}>
+            {kind === 'dapps' ? <DappListSkeleton rows={8} /> : <TokenListSkeleton rows={10} />}
+          </View>
+        </View>
+      ) : kind === 'dapps' ? (
+        <TabContentFade key="more:dapps" style={styles.list}>
+          <LegendList
+            style={styles.list}
+            data={visibleDapps}
+            renderItem={renderDappItem}
+            keyExtractor={dappKeyExtractor}
+            getFixedItemSize={() => 68}
+            estimatedItemSize={68}
+            recycleItems={true}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={listHeader}
+            contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
+            ListEmptyComponent={showEmpty ? <EmptyState /> : null}
+          />
+        </TabContentFade>
       ) : (
-        <LegendList
-          style={styles.list}
-          data={visibleTokens}
-          renderItem={renderTokenItem}
-          keyExtractor={tokenKeyExtractor}
-          getFixedItemSize={() => 64}
-          estimatedItemSize={64}
-          recycleItems={true}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={listHeader}
-          contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
-          ListEmptyComponent={showEmpty ? <EmptyState /> : null}
-        />
+        <TabContentFade key={`more:tokens:${tab}`} style={styles.list}>
+          <LegendList
+            style={styles.list}
+            data={visibleTokens}
+            renderItem={renderTokenItem}
+            keyExtractor={tokenKeyExtractor}
+            getFixedItemSize={() => 64}
+            estimatedItemSize={64}
+            recycleItems={true}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={listHeader}
+            contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
+            ListEmptyComponent={showEmpty ? <EmptyState /> : null}
+          />
+        </TabContentFade>
       )}
     </AppScreen>
   );

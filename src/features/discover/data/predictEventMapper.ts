@@ -134,8 +134,20 @@ export function normalizePredictCategory(
     case 'economics':
     case 'economy':
     case 'macro':
-    case 'finance':
       return 'Economics';
+    case 'tech':
+    case 'technology':
+    case 'ai':
+      return 'Tech';
+    case 'finance':
+    case 'markets':
+    case 'stocks':
+      return 'Finance';
+    case 'weather':
+    case 'climate':
+      return 'Weather';
+    case 'mentions':
+      return 'Mentions';
     default:
       return 'Crypto';
   }
@@ -496,17 +508,23 @@ export function mapPantaMarketToPredict(item: PantaMarketDto): PredictMarket {
   };
 }
 
+function hasTradableJupiterMarkets(event: JupiterEventDto): boolean {
+  // Jupiter Prediction occasionally includes Polymarket "-more-markets" sports wrapper events
+  // with `markets: []` whose child markets are not indexed on Jupiter (404 market_not_found).
+  return !Array.isArray(event.markets) || event.markets.length > 0;
+}
+
 export function parsePredictionMarketsEnvelope(
   envelope: PredictionEnvelope,
 ): PredictMarket[] {
   const dataField = envelope.data;
 
   if (Array.isArray(dataField)) {
-    return dataField.map(mapJupiterEventToPredict);
+    return dataField.filter(hasTradableJupiterMarkets).map(mapJupiterEventToPredict);
   }
 
   if (dataField && Array.isArray(dataField.data)) {
-    return dataField.data.map(mapJupiterEventToPredict);
+    return dataField.data.filter(hasTradableJupiterMarkets).map(mapJupiterEventToPredict);
   }
 
   const legacyItems = dataField?.items ?? envelope.items;

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppListSkeleton } from '@/design/components/AppListSkeleton';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
+import { TabContentFade } from '@/design/components/TabContentFade';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { useTranslation } from '@/shared/hooks/useTranslation';
@@ -155,24 +156,26 @@ export const HistoryScreen = memo(function HistoryScreen() {
           <AppText style={styles.emptyText}>{t('historyUi.empty')}</AppText>
         </View>
       ) : (
-        <LegendList
-          style={styles.list}
-          data={transactions}
-          renderItem={renderItem}
-          keyExtractor={keyExtractor}
-          estimatedItemSize={68}
-          recycleItems
-          onEndReached={handleEndReached}
-          ListFooterComponent={
-            isLoadingMore ? (
-              <View style={styles.footer}>
-                <ActivityIndicator color={palette.sand} />
-              </View>
-            ) : null
-          }
-          contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 24) }]}
-          showsVerticalScrollIndicator={false}
-        />
+        <TabContentFade key="history:ready" style={styles.list}>
+          <LegendList
+            style={styles.list}
+            data={transactions}
+            renderItem={renderItem}
+            keyExtractor={keyExtractor}
+            estimatedItemSize={68}
+            recycleItems
+            onEndReached={handleEndReached}
+            ListFooterComponent={
+              isLoadingMore ? (
+                <View style={styles.footer}>
+                  <ActivityIndicator color={palette.sand} />
+                </View>
+              ) : null
+            }
+            contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 24) }]}
+            showsVerticalScrollIndicator={false}
+          />
+        </TabContentFade>
       )}
     </AppScreen>
   );

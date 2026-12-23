@@ -142,6 +142,29 @@ export interface PredictPosition {
   outcome: PredictSide | null;
 }
 
+export interface PredictHistoryPoint {
+  readonly t: number;
+  readonly p: number;
+}
+
+export interface PredictHistorySeries {
+  readonly marketId: string;
+  readonly name: string;
+  readonly currentPct: number;
+  readonly points: readonly PredictHistoryPoint[];
+}
+
+export interface PredictMarketHistoryResponse {
+  readonly eventId: string;
+  readonly timeframe: '1D' | '1W' | '1M' | 'ALL';
+  readonly series: readonly PredictHistorySeries[];
+}
+
+interface MarketHistoryEnvelope {
+  success?: boolean;
+  data?: PredictMarketHistoryResponse;
+}
+
 interface MarketEnvelope {
   success?: boolean;
   data?: PredictMarketApiPayload;
@@ -249,6 +272,29 @@ export async function fetchPredictMarket(marketId: string): Promise<PredictMarke
 
   if (envelope.data === undefined) {
     throw new Error('The prediction market response did not include data.');
+  }
+
+  return envelope.data;
+}
+
+export async function fetchPredictMarketHistory(
+  marketId: string,
+  timeframe: '1D' | '1W' | '1M' | 'ALL',
+): Promise<PredictMarketHistoryResponse> {
+  const envelope = await apiClient.request<MarketHistoryEnvelope, undefined>({
+    method: 'GET',
+    path: `${Endpoints.prediction.markets}/${encodeURIComponent(marketId)}/history`,
+    query: { timeframe },
+    auth: true,
+    parse: parseJsonBody<MarketHistoryEnvelope>,
+  });
+
+  if (envelope.data === undefined) {
+    return {
+      eventId: marketId,
+      timeframe,
+      series: [],
+    };
   }
 
   return envelope.data;

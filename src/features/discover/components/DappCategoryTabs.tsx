@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
@@ -19,7 +19,7 @@ type DappCategoryTabsProps = {
   onSelectCategory: (category: DappCategory) => void;
 };
 
-/** dApp sub-categories, styled to match the Tokens sub-tabs. */
+/** dApp sub-categories, styled to match the Tokens and Prediction sub-tabs. */
 export const DappCategoryTabs = memo(function DappCategoryTabs({
   activeCategory,
   onSelectCategory,
@@ -44,12 +44,18 @@ export const DappCategoryTabs = memo(function DappCategoryTabs({
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={label}
             onPress={() => onSelectCategory(category.id)}
-            hitSlop={8}
+            hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
             style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}
           >
             <AppText style={[styles.tabText, isActive ? styles.activeText : styles.inactiveText]}>
               {label}
             </AppText>
+            <View
+              style={[
+                styles.activeIndicator,
+                isActive && styles.activeIndicatorVisible,
+              ]}
+            />
           </Pressable>
         );
       })}
@@ -59,30 +65,46 @@ export const DappCategoryTabs = memo(function DappCategoryTabs({
 
 const styles = StyleSheet.create({
   scroll: {
-    marginBottom: 16,
+    marginBottom: 8,
     flexGrow: 0,
   },
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    paddingHorizontal: 31,
+    gap: 18,
+    paddingHorizontal: 24,
   },
   tabItem: {
-    paddingVertical: 4,
+    minHeight: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 4,
+    paddingBottom: 6,
   },
   tabText: {
-    fontFamily: Fonts.displayRegular,
+    fontFamily: Fonts.displayMedium,
     fontSize: 15,
     lineHeight: 18,
   },
   activeText: {
     color: '#FFFFFF',
+    fontFamily: Fonts.displaySemibold,
   },
   inactiveText: {
-    color: 'rgba(255, 255, 255, 0.40)',
+    color: 'rgba(255, 255, 255, 0.44)',
+  },
+  activeIndicator: {
+    marginTop: 5,
+    height: 2,
+    width: '100%',
+    borderRadius: 1,
+    backgroundColor: 'transparent',
+  },
+  activeIndicatorVisible: {
+    backgroundColor: '#FFFFFF',
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.78,
+    transform: [{ scale: 0.96 }],
   },
 });

@@ -287,7 +287,7 @@ export const PerpPositionsChatCard = memo(function PerpPositionsChatCard({
       ) : (
         <View style={styles.emptyBox}>
           <AppText style={styles.emptyText}>
-            No open Phoenix perpetual futures positions for this wallet.
+            No open perpetual futures positions for this wallet.
           </AppText>
         </View>
       )}

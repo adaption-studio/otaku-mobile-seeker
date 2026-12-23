@@ -16,13 +16,17 @@ describe('predictEventMapper', () => {
     expect(priceToPercent(undefined, 50)).toBe(50);
   });
 
-  it('normalizes Politics, Crypto, Sports, Esports, Culture, and Economics categories', () => {
+  it('normalizes all Jupiter prediction categories including Tech, Finance, Weather, and Mentions', () => {
     expect(normalizePredictCategory('politics')).toBe('Politics');
     expect(normalizePredictCategory('CRYPTO')).toBe('Crypto');
     expect(normalizePredictCategory('sports')).toBe('Sports');
     expect(normalizePredictCategory('esports')).toBe('Esports');
     expect(normalizePredictCategory('culture')).toBe('Culture');
     expect(normalizePredictCategory('economics')).toBe('Economics');
+    expect(normalizePredictCategory('tech')).toBe('Tech');
+    expect(normalizePredictCategory('finance')).toBe('Finance');
+    expect(normalizePredictCategory('weather')).toBe('Weather');
+    expect(normalizePredictCategory('mentions')).toBe('Mentions');
   });
 
   it('formats compact USD volumes accurately', () => {

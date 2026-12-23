@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image, type ImageSource } from 'expo-image';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -19,7 +20,8 @@ const ESPORTS_ICON = require('@/assets/discover/predict-esports.svg');
 const ECONOMICS_ICON = require('@/assets/discover/predict-stock.svg');
 
 type CategoryTheme = {
-  icon: ImageSource;
+  icon?: ImageSource;
+  ionicon?: keyof typeof Ionicons.glyphMap;
   bgColor: string;
   tintColor: string;
 };
@@ -54,6 +56,26 @@ const CATEGORY_THEMES: Record<Exclude<PredictCategory, 'All'>, CategoryTheme> = 
     icon: ECONOMICS_ICON,
     bgColor: 'rgba(20, 184, 166, 0.16)',
     tintColor: '#2DD4BF',
+  },
+  Tech: {
+    ionicon: 'hardware-chip-outline',
+    bgColor: 'rgba(56, 189, 248, 0.16)',
+    tintColor: '#38BDF8',
+  },
+  Finance: {
+    ionicon: 'trending-up-outline',
+    bgColor: 'rgba(52, 211, 153, 0.16)',
+    tintColor: '#34D399',
+  },
+  Weather: {
+    ionicon: 'partly-sunny-outline',
+    bgColor: 'rgba(245, 158, 11, 0.16)',
+    tintColor: '#FBBF24',
+  },
+  Mentions: {
+    ionicon: 'chatbubble-ellipses-outline',
+    bgColor: 'rgba(236, 72, 153, 0.16)',
+    tintColor: '#F472B6',
   },
 };
 
@@ -100,6 +122,12 @@ export const PredictMarketAvatar = memo(function PredictMarketAvatar({
         <AppText style={[styles.initials, { fontSize: Math.round(size * 0.36) }]}>
           {fallbackText}
         </AppText>
+      ) : theme.ionicon ? (
+        <Ionicons
+          name={theme.ionicon}
+          size={Math.round(size * 0.5)}
+          color={theme.tintColor}
+        />
       ) : (
         <Image
           source={theme.icon}

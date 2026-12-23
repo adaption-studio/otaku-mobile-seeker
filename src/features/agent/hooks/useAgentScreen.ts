@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { agentRepository } from '../data/agentRepository';
 import type {
@@ -18,9 +18,15 @@ export function useAgentScreen() {
   const [isSearchActive, setIsSearchActive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
+  const requestRef = useRef(0);
 
   const refresh = useCallback(async () => {
-    setIsLoading(true);
+    const requestId = ++requestRef.current;
+
+    if (!hasLoadedRef.current) {
+      setIsLoading(true);
+    }
 
     try {
       const [nextAgents, nextChats] = await Promise.all([
@@ -28,13 +34,21 @@ export function useAgentScreen() {
         agentRepository.listChats(),
       ]);
 
-      setAgents(nextAgents);
-      setChats(nextChats);
-      setError(null);
+      if (requestRef.current === requestId) {
+        hasLoadedRef.current = true;
+        setAgents(nextAgents);
+        setChats(nextChats);
+        setError(null);
+      }
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : 'Failed to load your chats.');
+      if (requestRef.current === requestId) {
+        hasLoadedRef.current = true;
+        setError(cause instanceof Error ? cause.message : 'Failed to load your chats.');
+      }
     } finally {
-      setIsLoading(false);
+      if (requestRef.current === requestId) {
+        setIsLoading(false);
+      }
     }
   }, []);
 

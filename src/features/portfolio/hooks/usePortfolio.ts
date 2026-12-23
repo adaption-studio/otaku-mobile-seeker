@@ -44,6 +44,7 @@ export type UsePortfolioResult = {
   promoBanner: PromoBannerItem | null;
   dismissPromoBanner: () => void;
   copyWalletAddress: () => void;
+  isInitialLoading: boolean;
   isRefreshing: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -333,6 +334,9 @@ export function usePortfolio(): UsePortfolioResult {
     await load({ noCache: true });
   }, [load]);
 
+  const isInitialLoading =
+    activeAddress !== null && activeAddress.length > 0 && portfolio === null && error === null;
+
   return {
     summary,
     activeTab,
@@ -344,6 +348,7 @@ export function usePortfolio(): UsePortfolioResult {
     promoBanner,
     dismissPromoBanner,
     copyWalletAddress,
+    isInitialLoading,
     isRefreshing,
     error,
     refresh,
