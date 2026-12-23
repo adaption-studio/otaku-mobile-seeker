@@ -8,7 +8,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -17,12 +16,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
-import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import {
   refreshAiMemory,
   removeAiMemoryEntry,
-  saveAiMemoryEntry,
   useAiMemory,
 } from '@/services/ai/aiMemoryStore';
 import type { AiMemoryEntry } from '@/services/ai/memoryApi';
@@ -33,9 +30,6 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
 
   const { entries, isLoading, hasLoaded, errorMessage: storeError } = useAiMemory();
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [newKey, setNewKey] = useState('');
-  const [newValue, setNewValue] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
   const errorMessage = actionError ?? storeError;
@@ -65,32 +59,6 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
       router.replace('/(app)/(tabs)/profile');
     }
   }, [router]);
-
-  const handleSaveMemory = useCallback(async () => {
-    const trimmedKey = newKey.trim();
-    const trimmedValue = newValue.trim();
-
-    if (!trimmedKey || !trimmedValue) {
-      setActionError('Enter both a memory label and value.');
-
-      return;
-    }
-
-    setIsSaving(true);
-    setActionError(null);
-
-    try {
-      await saveAiMemoryEntry(trimmedKey, trimmedValue);
-      setNewKey('');
-      setNewValue('');
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Could not save memory.',
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  }, [newKey, newValue]);
 
   const handleDeleteEntry = useCallback((entry: AiMemoryEntry) => {
     Alert.alert(
@@ -159,9 +127,6 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
 
         <View style={styles.headerCenter}>
           <AppText style={styles.headerTitle}>AI Memory</AppText>
-          <AppText style={styles.headerSubtitle}>
-            Saved facts Otaku remembers across chats
-          </AppText>
         </View>
 
         {entries.length > 0 ? (
@@ -197,63 +162,6 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
           />
         }
       >
-        <AppSquircle
-          borderRadius={24}
-          borderSmoothing={1}
-          backgroundColor="#232326"
-          borderWidth={StyleSheet.hairlineWidth}
-          borderColor="rgba(255, 255, 255, 0.09)"
-          style={styles.composerCard}
-        >
-          <AppText style={styles.sectionTitle}>Add Memory</AppText>
-          <AppText style={styles.sectionHint}>
-            Tip: You can also type /memory in chat to save or recall notes anytime.
-          </AppText>
-
-          <TextInput
-            style={styles.input}
-            value={newKey}
-            onChangeText={setNewKey}
-            placeholder="Label (e.g. risk_profile, favorite_dex)"
-            placeholderTextColor="rgba(255, 255, 255, 0.35)"
-            autoCapitalize="none"
-            autoCorrect={false}
-            maxLength={64}
-            selectionColor={palette.brandRed}
-          />
-
-          <TextInput
-            style={[styles.input, styles.valueInput]}
-            value={newValue}
-            onChangeText={setNewValue}
-            placeholder="What should Otaku remember?"
-            placeholderTextColor="rgba(255, 255, 255, 0.35)"
-            multiline
-            maxLength={400}
-            selectionColor={palette.brandRed}
-          />
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Save memory"
-            disabled={isSaving || !newKey.trim() || !newValue.trim()}
-            onPress={() => {
-              void handleSaveMemory();
-            }}
-            style={({ pressed }) => [
-              styles.saveButton,
-              (!newKey.trim() || !newValue.trim() || isSaving) && styles.saveButtonDisabled,
-              pressed && styles.pressed,
-            ]}
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <AppText style={styles.saveButtonText}>Save to Memory</AppText>
-            )}
-          </Pressable>
-        </AppSquircle>
-
         {errorMessage ? (
           <View style={styles.errorBanner}>
             <Ionicons name="alert-circle-outline" size={16} color="#FF6B6E" />
@@ -273,11 +181,11 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
           </View>
         ) : entries.length === 0 ? (
           <AppSquircle
-            borderRadius={20}
+            borderRadius={22}
             borderSmoothing={1}
             backgroundColor="#232326"
-            borderWidth={1}
-            borderColor="rgba(255, 255, 255, 0.06)"
+            borderWidth={StyleSheet.hairlineWidth}
+            borderColor="rgba(255, 255, 255, 0.08)"
             style={styles.emptyCard}
           >
             <Ionicons
@@ -287,7 +195,7 @@ export const AiMemoryScreen = memo(function AiMemoryScreen() {
             />
             <AppText style={styles.emptyTitle}>No memories saved yet</AppText>
             <AppText style={styles.emptySubtitle}>
-              Add trading rules, risk preferences, or use /memory in chat so Otaku tailors every response to you.
+              Use /memory in chat to save trading rules and preferences for Otaku AI.
             </AppText>
           </AppSquircle>
         ) : (
@@ -362,13 +270,6 @@ const styles = StyleSheet.create({
     lineHeight: 23,
     color: '#FFFFFF',
   },
-  headerSubtitle: {
-    fontFamily: Fonts.displayRegular,
-    fontSize: 12,
-    lineHeight: 16,
-    color: 'rgba(255, 255, 255, 0.5)',
-    marginTop: 1,
-  },
   clearButton: {
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -389,57 +290,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 20,
     gap: 14,
-  },
-  composerCard: {
-    padding: 14,
-    gap: 10,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.28,
-    shadowRadius: 16,
-    elevation: 6,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.displaySemibold,
-    fontSize: 15,
-    color: '#FFFFFF',
-  },
-  sectionHint: {
-    fontFamily: Fonts.displayRegular,
-    fontSize: 12,
-    lineHeight: 17,
-    color: 'rgba(255, 255, 255, 0.48)',
-  },
-  input: {
-    backgroundColor: '#18181A',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: '#FFFFFF',
-    fontFamily: Fonts.displayRegular,
-    fontSize: 14,
-  },
-  valueInput: {
-    minHeight: 72,
-    textAlignVertical: 'top',
-  },
-  saveButton: {
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#FF4245',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  saveButtonDisabled: {
-    opacity: 0.45,
-  },
-  saveButtonText: {
-    fontFamily: Fonts.displaySemibold,
-    fontSize: 14,
-    color: '#FFFFFF',
   },
   errorBanner: {
     flexDirection: 'row',
