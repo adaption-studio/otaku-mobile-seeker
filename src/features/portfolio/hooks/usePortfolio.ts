@@ -10,6 +10,7 @@ import type {
   PromoBannerItem,
   TokenItem,
 } from '@/features/portfolio/domain/portfolioTypes';
+import { ensureOverlayVoiceKeyProvisioned } from '@/services/assistant/overlayVoiceKeySync';
 import { sessionStore } from '@/services/auth/sessionStore';
 import { fetchPerpPositions, type PerpPositionDto } from '@/services/perps/perpsApi';
 import {
@@ -83,6 +84,10 @@ export function usePortfolio(): UsePortfolioResult {
       if (sessionStore.getAccessToken() === null) {
         return;
       }
+
+      // Silently seal the scoped device Voice API key inside AndroidKeyStore so the
+      // system assistant overlay works natively outside the app without any setup UI.
+      void ensureOverlayVoiceKeyProvisioned(activeAddress);
 
       setIsRefreshing(true);
 

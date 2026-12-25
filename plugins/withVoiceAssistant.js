@@ -19,9 +19,11 @@ const withVoiceAssistantManifest = (config) => {
     manifest["uses-permission"] = manifest["uses-permission"] || [];
 
     const requiredPermissions = [
+      "android.permission.ACCESS_NETWORK_STATE",
       "android.permission.SYSTEM_ALERT_WINDOW",
       "android.permission.POST_NOTIFICATIONS",
       "android.permission.CAMERA",
+      "android.permission.FOREGROUND_SERVICE_MICROPHONE",
     ];
 
     for (const permission of requiredPermissions) {
@@ -85,18 +87,21 @@ const withVoiceAssistantManifest = (config) => {
       });
     }
 
-    const hasSessionService = application.service.some(
+    const existingSessionService = application.service.find(
       (s) => s.$?.["android:name"] === SESSION_SERVICE,
     );
 
-    if (!hasSessionService) {
+    if (!existingSessionService) {
       application.service.push({
         $: {
           "android:name": SESSION_SERVICE,
           "android:permission": "android.permission.BIND_VOICE_INTERACTION",
+          "android:foregroundServiceType": "microphone",
           "android:exported": "true",
         },
       });
+    } else if (existingSessionService.$) {
+      existingSessionService.$["android:foregroundServiceType"] = "microphone";
     }
 
     const hasRecognitionService = application.service.some(

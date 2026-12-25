@@ -29,6 +29,7 @@ class NativeAssistantModule : Module() {
     private const val EVENT_ATTACHMENT = "onAssistantAttachment"
     private const val EVENT_VOICE_AUDIO_CHUNK = "onVoiceAudioChunk"
     private const val EVENT_VOICE_VAD = "onVoiceVadEvent"
+    private const val EVENT_VOICE_METER = "onVoiceMeter"
 
     @Volatile
     private var instance: NativeAssistantModule? = null
@@ -131,16 +132,34 @@ class NativeAssistantModule : Module() {
     if (existing != null) return existing
     val created = OtakuPcmAudioEngine(
       context = appContext.reactContext,
-      onAudioChunk = { audioBase64, level ->
+      onAudioChunk = { audioBase64, metrics ->
         sendEvent(
           EVENT_VOICE_AUDIO_CHUNK,
-          mapOf("audioBase64" to audioBase64, "level" to level)
+          mapOf(
+            "audioBase64" to audioBase64,
+            "level" to metrics.energy,
+            "bass" to metrics.bass,
+            "mid" to metrics.mid,
+            "treble" to metrics.treble,
+          )
         )
       },
       onVadEvent = { eventType ->
         sendEvent(
           EVENT_VOICE_VAD,
           mapOf("type" to eventType)
+        )
+      },
+      onMeterUpdate = { metrics, isPlayback ->
+        sendEvent(
+          EVENT_VOICE_METER,
+          mapOf(
+            "level" to metrics.energy,
+            "bass" to metrics.bass,
+            "mid" to metrics.mid,
+            "treble" to metrics.treble,
+            "isPlayback" to isPlayback,
+          )
         )
       }
     )
@@ -248,7 +267,8 @@ class NativeAssistantModule : Module() {
       EVENT_CANCELLED,
       EVENT_ATTACHMENT,
       EVENT_VOICE_AUDIO_CHUNK,
-      EVENT_VOICE_VAD
+      EVENT_VOICE_VAD,
+      EVENT_VOICE_METER
     )
 
     OnCreate {
@@ -548,6 +568,35 @@ class NativeAssistantModule : Module() {
     AsyncFunction("setVoiceMuted") { muted: Boolean, promise: Promise ->
       getOrCreatePcmAudioEngine().setMuted(muted)
       promise.resolve(null)
+    }
+
+    /** Seals the scoped device Voice API key inside AndroidKeyStore for standalone overlay use. */
+    AsyncFunction("setOverlayVoiceCredential") { apiBaseUrl: String, apiKey: String, promise: Promise ->
+      val context = appContext.reactContext
+      if (context == null) {
+        promise.resolve(false)
+        return@AsyncFunction
+      }
+      promise.resolve(OtakuOverlayCredentialStore.saveCredential(context, apiBaseUrl, apiKey))
+    }
+
+    /** Clears the hardware-sealed overlay Voice API key (called on wallet logout/switch). */
+    AsyncFunction("clearOverlayVoiceCredential") { promise: Promise ->
+      val context = appContext.reactContext
+      if (context != null) {
+        OtakuOverlayCredentialStore.clearCredential(context)
+      }
+      promise.resolve(null)
+    }
+
+    /** Consumes a pending tx.proposal saved by standalone overlay voice when launching Otaku. */
+    AsyncFunction("consumePendingNativeTxProposal") { promise: Promise ->
+      val context = appContext.reactContext
+      if (context == null) {
+        promise.resolve(null)
+        return@AsyncFunction
+      }
+      promise.resolve(OtakuOverlayCredentialStore.consumePendingTxProposal(context))
     }
   }
 }

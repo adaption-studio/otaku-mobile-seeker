@@ -4,7 +4,7 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { AppState, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
@@ -17,12 +17,16 @@ import { InternetIssueWarning } from '@/features/network';
 import { AppLockGate } from '@/features/onboarding/components/AppLockGate';
 import { onboardingRepository } from '@/features/onboarding/data/onboardingRepository';
 import { useOnboardingCompleted } from '@/features/onboarding/hooks/useOnboardingCompleted';
+import { ensureOverlayVoiceKeyProvisioned } from '@/services/assistant/overlayVoiceKeySync';
 import { refreshSessionWithQueue } from '@/services/auth/sessionRefresh';
 import { sessionStore } from '@/services/auth/sessionStore';
 import { configureNotificationHandler } from '@/services/notifications/expoNotifications';
 import { startOfflineQueueRunner } from '@/services/queue/offlineQueueRunner';
 import { seekerConnectService } from '@/services/seeker';
-import { walletAccountService } from '@/services/wallet/walletAccountService';
+import {
+  useActiveWalletAddress,
+  walletAccountService,
+} from '@/services/wallet/walletAccountService';
 import { NotificationProvider } from '@/shared/providers/NotificationProvider';
 import { PreferencesProvider } from '@/shared/providers/PreferencesProvider';
 import { PushNotificationsProvider } from '@/shared/providers/PushNotificationsProvider';
@@ -35,6 +39,7 @@ configureNotificationHandler();
 
 export default function RootLayout() {
   const isOnboarded = useOnboardingCompleted();
+  const activeWalletAddress = useActiveWalletAddress();
   const { isAuthenticated, isReady } = useSession();
   const sessionAttemptedRef = useRef(false);
   const [appReady, setAppReady] = useState(false);
@@ -54,11 +59,22 @@ export default function RootLayout() {
 
     if (isAuthenticated) {
       // Returning user with a persisted session whose access token expired while
-      // the app was closed: proactively rotate via refresh token (or SIWS fallback).
+      // the app was closed: proactively rotate via refresh token (or SIWS fallback),
+      // then silently seal the scoped AndroidKeyStore overlay Voice API key.
+      const syncOverlayKey = () => {
+        if (activeWalletAddress) {
+          void ensureOverlayVoiceKeyProvisioned(activeWalletAddress);
+        }
+      };
+
       if (sessionStore.isAccessTokenExpired()) {
-        void refreshSessionWithQueue().catch((cause: unknown) => {
-          console.warn('[RootLayout] Proactive session refresh failed:', cause);
-        });
+        void refreshSessionWithQueue()
+          .then(syncOverlayKey)
+          .catch((cause: unknown) => {
+            console.warn('[RootLayout] Proactive session refresh failed:', cause);
+          });
+      } else {
+        syncOverlayKey();
       }
 
       return;
@@ -78,11 +94,35 @@ export default function RootLayout() {
       }
 
       await refreshSessionWithQueue();
+
+      const addr = walletAccountService.getActiveAddress();
+
+      if (addr) {
+        void ensureOverlayVoiceKeyProvisioned(addr);
+      }
     })().catch((cause) => {
       sessionAttemptedRef.current = false;
       console.warn('[RootLayout] Failed to establish wallet session:', cause);
     });
-  }, [isReady, isOnboarded, isUnlocked, isAuthenticated]);
+  }, [isReady, isOnboarded, isUnlocked, isAuthenticated, activeWalletAddress]);
+
+  useEffect(() => {
+    // Re-check overlay voice key whenever an already signed-in user returns to the app
+    // (handles key rotation within the 14-day buffer or recovery after OS Keystore reset).
+    if (!isReady || !isOnboarded || !isUnlocked || !isAuthenticated || !activeWalletAddress) {
+      return;
+    }
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void ensureOverlayVoiceKeyProvisioned(activeWalletAddress);
+      }
+    });
+
+    return () => {
+      sub.remove();
+    };
+  }, [isReady, isOnboarded, isUnlocked, isAuthenticated, activeWalletAddress]);
 
   useEffect(() => {
     // Safety fallback: ensure splash always dismisses within 1.5s max if onLayout didn't trigger

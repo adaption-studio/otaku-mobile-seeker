@@ -90,6 +90,13 @@ class SessionStore {
     } catch (error: unknown) {
       console.error('[SessionStore] Failed to clear persisted session:', error);
     }
+
+    try {
+      const { clearLocalOverlayVoiceKey } = await import('@/services/assistant/overlayVoiceKeySync');
+      await clearLocalOverlayVoiceKey();
+    } catch (error: unknown) {
+      console.warn('[SessionStore] Failed to clear overlay voice key on logout:', error);
+    }
   }
 
   /** Subscribe to session changes. Returns an unsubscribe function. */

@@ -23,6 +23,8 @@ export const Endpoints = {
     logout: '/api/v1/auth/logout',
     /** Permanently delete the account and all server-side data. */
     deleteAccount: '/api/v1/auth/delete-account',
+    /** Issue or revoke a hardware-sealed device Voice API key for the Android system overlay. */
+    voiceKey: '/api/v1/auth/voice-key',
   },
   push: {
     /** Register an Expo push token for the authenticated wallet. */

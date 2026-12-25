@@ -113,7 +113,9 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
   private var nativeVoiceAttachmentImage: ImageView? = null
   private var nativeSpeakerBtn: ImageView? = null
   private var isNativeVoiceActive: Boolean = false
+  private var isStandaloneVoiceRunning: Boolean = false
   private var isNativeSpeakerMuted: Boolean = false
+  private var standaloneVoiceClient: OtakuStandaloneVoiceClient? = null
   private var topCardView: LinearLayout? = null
   private var headerRowView: LinearLayout? = null
   private var idleLayout: LinearLayout? = null
@@ -310,13 +312,16 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     transcript: String,
     toolLabel: String?,
     error: String?,
-    cardJson: String? = null
+    cardJson: String? = null,
+    updateOrbEnergy: Boolean = true,
   ) {
     Handler(Looper.getMainLooper()).post {
       if (!isNativeVoiceActive && status != "idle") {
         enterNativeVoiceUi()
       }
-      nativeFluidOrbView?.setEnergy(energy)
+      if (updateOrbEnergy) {
+        nativeFluidOrbView?.setEnergy(energy)
+      }
 
       if (!cardJson.isNullOrBlank() && cardJson != lastVoiceCardJson) {
         lastVoiceCardJson = cardJson
@@ -390,6 +395,61 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     return sb
   }
 
+  private fun getOrCreateStandaloneVoiceClient(): OtakuStandaloneVoiceClient {
+    val existing = standaloneVoiceClient
+    if (existing != null) return existing
+    val created = OtakuStandaloneVoiceClient(
+      context = context,
+      callbacks = object : OtakuStandaloneVoiceClient.Callbacks {
+        override fun onVoiceUiUpdate(
+          status: String,
+          energy: Float,
+          bass: Float,
+          mid: Float,
+          treble: Float,
+          transcript: String,
+          toolLabel: String?,
+          error: String?,
+          cardJson: String?,
+        ) {
+          Handler(Looper.getMainLooper()).post {
+            nativeFluidOrbView?.setVoiceBands(energy, bass, mid, treble)
+          }
+          updateNativeVoiceState(
+            status = status,
+            energy = energy,
+            transcript = transcript,
+            toolLabel = toolLabel,
+            error = error,
+            cardJson = cardJson,
+            updateOrbEnergy = false,
+          )
+        }
+
+        override fun onVoiceBands(energy: Float, bass: Float, mid: Float, treble: Float) {
+          Handler(Looper.getMainLooper()).post {
+            nativeFluidOrbView?.setVoiceBands(energy, bass, mid, treble)
+          }
+        }
+
+        override fun onTextReplyUpdate(text: String, isFinal: Boolean, cardJson: String?) {
+          updateResponse(text, isFinal, cardJson)
+        }
+
+        override fun onTxProposal(title: String?, proposalJson: String) {
+          showTxProposal(title)
+        }
+
+        override fun onFatalDisconnected(message: String) {
+          isStandaloneVoiceRunning = false
+          updateNativeVoiceState("listening", 0.16f, "", null, message, null)
+        }
+      }
+    )
+    standaloneVoiceClient = created
+    return created
+  }
+
   private fun enterNativeVoiceUi() {
     isNativeVoiceActive = true
     sheetContainerView?.visibility = View.GONE
@@ -402,6 +462,9 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     restoreSheet: Boolean = true,
     focusInput: Boolean = false
   ) {
+    val wasStandalone = isStandaloneVoiceRunning
+    isStandaloneVoiceRunning = false
+    standaloneVoiceClient?.stop()
     isNativeVoiceActive = false
     lastVoiceCardJson = null
     nativeVoiceCardContainer?.removeAllViews()
@@ -424,7 +487,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
         }
       }
     }
-    if (notifyJs) {
+    if (notifyJs && !wasStandalone) {
       NativeAssistantModule.notifyTriggered("native_voice_stop", "")
     }
   }
@@ -521,6 +584,9 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
         if (decoded != null) {
           nativeVoiceAttachmentImage?.setImageBitmap(decoded)
           nativeVoiceAttachmentPill?.visibility = View.VISIBLE
+        }
+        if (isStandaloneVoiceRunning) {
+          standaloneVoiceClient?.sendAttachmentInVoice(attachment)
         }
         val label = (attachment["name"] as? String) ?: (attachment["kind"] as? String) ?: "attachment"
         Toast.makeText(context, "Shared $label with Otaku Voice", Toast.LENGTH_SHORT).show()
@@ -1456,14 +1522,23 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
       imm?.hideSoftInputFromWindow(inputField.windowToken, 0)
       enterNativeVoiceUi()
-      updateNativeVoiceState("listening", 0.24f, "", null, null)
+      updateNativeVoiceState("listening", 0.20f, "", null, null)
+
+      // Prefer 100% standalone native WebSocket + AndroidKeyStore voice key so overlay voice
+      // runs reliably over any app even when Otaku Wallet / React Native is closed.
+      val startedStandalone = getOrCreateStandaloneVoiceClient().startLiveVoice()
+      if (startedStandalone) {
+        isStandaloneVoiceRunning = true
+        return
+      }
+
       if (!NativeAssistantModule.notifyTriggered("native_voice_mode", "")) {
         updateNativeVoiceState(
           "listening",
-          0.2f,
+          0.18f,
           "",
           null,
-          "Open Otaku once to sign in and activate live voice."
+          "Open Otaku Wallet once to sign in and activate live voice."
         )
       }
     }
@@ -1511,11 +1586,17 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
       imm?.hideSoftInputFromWindow(inputField.windowToken, 0)
 
-      // Hand the query (and any attachments) to the in-process JS bridge so it
-      // streams real AI answers from /api/v1/chat and saves to chat history.
+      // Hand the query to the in-process JS bridge when Otaku Wallet is alive; otherwise
+      // run standalone natively over the hardware-sealed device Voice API key.
       if (!NativeAssistantModule.notifyQuery(effectiveQuery, attachments)) {
-        Log.w(TAG, "NativeAssistantModule JS bridge is not attached; cannot stream live AI reply.")
-        showDisconnectedBridgeError()
+        val sentStandalone = getOrCreateStandaloneVoiceClient().sendStandaloneTextQuery(
+          effectiveQuery,
+          attachments
+        )
+        if (!sentStandalone) {
+          Log.w(TAG, "No JS bridge or sealed overlay voice key available.")
+          showDisconnectedBridgeError()
+        }
       }
     }
 
@@ -1582,6 +1663,7 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       contentDescription = "Stop"
       setOnClickListener {
         cancelNativeDummyReply()
+        standaloneVoiceClient?.stop()
         NativeAssistantModule.notifyCancelled()
         restoreIdleState()
       }
@@ -1686,10 +1768,14 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
         isNativeSpeakerMuted = !isNativeSpeakerMuted
         setImageDrawable(if (isNativeSpeakerMuted) speakerOffDrawable else speakerOnDrawable)
         background = glossyDarkCircleBg(isNativeSpeakerMuted)
-        NativeAssistantModule.notifyTriggered(
-          if (isNativeSpeakerMuted) "native_voice_mute" else "native_voice_unmute",
-          ""
-        )
+        if (isStandaloneVoiceRunning) {
+          standaloneVoiceClient?.setMuted(isNativeSpeakerMuted)
+        } else {
+          NativeAssistantModule.notifyTriggered(
+            if (isNativeSpeakerMuted) "native_voice_mute" else "native_voice_unmute",
+            ""
+          )
+        }
       }
     }
     voiceOverlay.addView(speakerBtn)
@@ -2126,9 +2212,18 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     stopGlowAnimation()
     if (isNativeVoiceActive) {
       exitNativeVoiceUi(notifyJs = true, restoreSheet = false)
+    } else {
+      standaloneVoiceClient?.stop()
+      isStandaloneVoiceRunning = false
     }
     Log.i(TAG, "OtakuVoiceInteractionSession hidden.")
     NativeAssistantModule.clearActiveSession(this)
     NativeAssistantModule.notifyDismissed()
+  }
+
+  override fun onDestroy() {
+    standaloneVoiceClient?.destroy()
+    standaloneVoiceClient = null
+    super.onDestroy()
   }
 }

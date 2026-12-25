@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -57,6 +57,14 @@ const CATEGORY_ORDER: readonly { key: PluginCategory; label: string }[] = [
 export function PluginsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+
+  const oauthParams = useLocalSearchParams<{
+    oauthStatus?: string | string[];
+    oauthSlug?: string | string[];
+    oauthReason?: string | string[];
+  }>();
+
+  const handledOAuthKeyRef = useRef<string | null>(null);
   const { showError, showSuccess, showWarning } = useNotification();
   const [activeTab, setActiveTab] = useState<TabKey>('discover');
   const [catalog, setCatalog] = useState<readonly PluginCatalogItem[]>([]);
@@ -107,6 +115,65 @@ export function PluginsScreen() {
   useEffect(() => {
     void loadData(false);
   }, [loadData]);
+
+  useEffect(() => {
+    const rawStatus = Array.isArray(oauthParams.oauthStatus)
+      ? oauthParams.oauthStatus[0]
+      : oauthParams.oauthStatus;
+
+    const rawSlug = Array.isArray(oauthParams.oauthSlug)
+      ? oauthParams.oauthSlug[0]
+      : oauthParams.oauthSlug;
+
+    const rawReason = Array.isArray(oauthParams.oauthReason)
+      ? oauthParams.oauthReason[0]
+      : oauthParams.oauthReason;
+
+    if (!rawStatus) {
+      return;
+    }
+
+    const dedupeKey = `${rawStatus}:${rawSlug ?? ''}:${rawReason ?? ''}`;
+
+    if (handledOAuthKeyRef.current === dedupeKey) {
+      return;
+    }
+
+    handledOAuthKeyRef.current = dedupeKey;
+
+    const label = rawSlug
+      ? rawSlug
+          .split('-')
+          .map((part) => (part.length > 0 ? `${part[0]?.toUpperCase() ?? ''}${part.slice(1)}` : ''))
+          .join(' ')
+      : 'Connector';
+
+    if (rawStatus === 'connected') {
+      setSelectedPlugin(null);
+      setActiveTab('connected');
+      void loadData(true);
+      showSuccess('Connected', `${label} is now connected to Otaku AI.`);
+    } else {
+      showError(
+        'Sign-in failed',
+        rawReason ? `Could not connect ${label} (${rawReason}).` : `Could not connect ${label}.`,
+      );
+    }
+
+    router.setParams({
+      oauthStatus: undefined,
+      oauthSlug: undefined,
+      oauthReason: undefined,
+    });
+  }, [
+    loadData,
+    oauthParams.oauthReason,
+    oauthParams.oauthSlug,
+    oauthParams.oauthStatus,
+    router,
+    showError,
+    showSuccess,
+  ]);
 
   const connectedBySlug = useMemo(() => {
     const map = new Map<string, ConnectedPlugin>();
@@ -178,20 +245,26 @@ export function PluginsScreen() {
         if (result.type === 'success' && result.url) {
           const parsed = new URL(result.url);
           const status = parsed.searchParams.get('status');
+          const slug = parsed.searchParams.get('slug') ?? item.slug;
           const reason = parsed.searchParams.get('reason');
+          const dedupeKey = `${status ?? ''}:${slug}:${reason ?? ''}`;
 
-          if (status === 'connected') {
-            setSelectedPlugin(null);
-            await loadData(true);
-            setActiveTab('connected');
-            showSuccess('Connected', `${item.displayName} is now connected to Otaku AI.`);
-          } else {
-            showError(
-              'Sign-in failed',
-              reason
-                ? `Could not connect ${item.displayName} (${reason}).`
-                : `Could not connect ${item.displayName}.`,
-            );
+          if (handledOAuthKeyRef.current !== dedupeKey) {
+            handledOAuthKeyRef.current = dedupeKey;
+
+            if (status === 'connected') {
+              setSelectedPlugin(null);
+              await loadData(true);
+              setActiveTab('connected');
+              showSuccess('Connected', `${item.displayName} is now connected to Otaku AI.`);
+            } else {
+              showError(
+                'Sign-in failed',
+                reason
+                  ? `Could not connect ${item.displayName} (${reason}).`
+                  : `Could not connect ${item.displayName}.`,
+              );
+            }
           }
         }
       } catch (error) {

@@ -90,6 +90,8 @@ export type VoiceToolStructured = z.infer<typeof voiceToolStructuredSchema>;
 
 const voiceServerEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.ready'), chatId: z.string(), voice: z.string() }),
+  z.object({ type: z.literal('session.reconnecting'), attempt: z.number(), maxAttempts: z.number() }),
+  z.object({ type: z.literal('pong'), ts: z.number().optional() }),
   z.object({ type: z.literal('speech.started') }),
   z.object({ type: z.literal('speech.stopped') }),
   z.object({ type: z.literal('transcript.user'), text: z.string() }),
@@ -154,16 +156,28 @@ export type VoiceConnectionOptions = {
   readonly createSocket?: VoiceSocketFactory;
   readonly resolveAccessToken?: () => Promise<string | null>;
   readonly resolveWsUrl?: (chatId?: string) => string;
+  readonly reconnectBaseDelayMs?: number;
+  readonly maxReconnectAttempts?: number;
 };
 
 const CONNECT_TIMEOUT_MS = 10_000;
 
-const HEARTBEAT_INTERVAL_MS = 25_000;
+const HEARTBEAT_INTERVAL_MS = 20_000;
+
+const LIVENESS_TIMEOUT_MS = 45_000;
+
+const DEFAULT_MAX_RECONNECT_ATTEMPTS = 5;
+
+const DEFAULT_RECONNECT_BASE_DELAY_MS = 500;
+
+const RECONNECT_MAX_DELAY_MS = 8_000;
 
 // Holds ~3 seconds of 32 ms Silero pre-roll + opening speech frames while the cascade WS opens.
 const MAX_BUFFERED_COMMANDS = 96;
 
 const SOCKET_OPEN_READY_STATE = 1;
+
+const NON_RETRYABLE_CLOSE_CODES = new Set([1000, 1005, 4001, 4401, 4403]);
 
 const rawTextSchema = z.string();
 
@@ -263,9 +277,14 @@ export class VoiceAgentClient {
   #socket: VoiceTransportSocket | null = null;
   #connectingPromise: Promise<boolean> | null = null;
   #options: VoiceConnectionOptions | null = null;
+  #activeChatId: string | undefined;
   #pendingQueue: VoiceClientCommand[] = [];
   #heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   #connectTimeout: ReturnType<typeof setTimeout> | null = null;
+  #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  #reconnectAttempts = 0;
+  #connectionGen = 0;
+  #lastServerActivityMs = 0;
   #onEvent: VoiceEventListener | null = null;
   #isClosed = false;
 
@@ -277,6 +296,8 @@ export class VoiceAgentClient {
     this.disconnect();
     this.#isClosed = false;
     this.#options = options;
+    this.#activeChatId = options.chatId;
+    this.#reconnectAttempts = 0;
     this.#onEvent = options.onEvent;
   }
 
@@ -293,6 +314,7 @@ export class VoiceAgentClient {
       return await this.#connectingPromise;
     }
 
+    this.#clearReconnectTimer();
     const activeOptions = this.#options;
 
     const promise = this.#openSocket(activeOptions).finally(() => {
@@ -307,19 +329,23 @@ export class VoiceAgentClient {
   }
 
   async #openSocket(options: VoiceConnectionOptions): Promise<boolean> {
+    const gen = ++this.#connectionGen;
+
     const token = options.resolveAccessToken
       ? await options.resolveAccessToken()
       : await defaultResolveAccessToken(options.onEvent);
 
-    if (token === null || this.#isClosed) {
+    if (token === null || this.#isClosed || gen !== this.#connectionGen) {
       this.#pendingQueue = [];
 
       return false;
     }
 
+    const effectiveChatId = this.#activeChatId ?? options.chatId;
+
     const url = options.resolveWsUrl
-      ? options.resolveWsUrl(options.chatId)
-      : await defaultResolveVoiceWsUrl(options.chatId);
+      ? options.resolveWsUrl(effectiveChatId)
+      : await defaultResolveVoiceWsUrl(effectiveChatId);
 
     const factory = options.createSocket ?? defaultCreateSocket;
     const socket = factory(url, [`otaku.${token}`]);
@@ -338,29 +364,57 @@ export class VoiceAgentClient {
       };
 
       this.#connectTimeout = setTimeout(() => {
-        if (!settled) {
-          console.error('[VoiceAgentClient] Connection timed out after', CONNECT_TIMEOUT_MS, 'ms');
-          options.onEvent({
-            type: 'error',
-            message: 'Connection to Otaku voice timed out. Please try again.',
-            fatal: true,
-          });
-          this.disconnect();
+        if (!settled && gen === this.#connectionGen) {
+          console.warn('[VoiceAgentClient] Connection timed out after', CONNECT_TIMEOUT_MS, 'ms');
+
+          try {
+            socket.close(1001, 'Connect timeout');
+          } catch {
+            // Ignore close errors on stalled sockets.
+          }
+
+          this.#socket = null;
           finish(false);
+          this.#scheduleReconnect(options, 'Connection to Otaku voice timed out.');
         }
       }, CONNECT_TIMEOUT_MS);
 
       socket.onopen = () => {
-        if (this.#isClosed) {
+        if (this.#isClosed || gen !== this.#connectionGen) {
           socket.close(1000, 'Aborted');
           finish(false);
 
           return;
         }
 
+        this.#reconnectAttempts = 0;
+        this.#lastServerActivityMs = Date.now();
         this.#flushPendingQueue();
 
+        this.#clearHeartbeat();
         this.#heartbeatTimer = setInterval(() => {
+          if (gen !== this.#connectionGen || this.#isClosed) {
+            return;
+          }
+
+          const silentMs = Date.now() - this.#lastServerActivityMs;
+
+          if (this.#lastServerActivityMs > 0 && silentMs > LIVENESS_TIMEOUT_MS) {
+            console.warn('[VoiceAgentClient] Voice socket silent for', silentMs, 'ms; reconnecting.');
+            this.#clearHeartbeat();
+            this.#socket = null;
+
+            try {
+              socket.close(1001, 'Heartbeat timeout');
+            } catch {
+              // Ignore close errors.
+            }
+
+            this.#scheduleReconnect(options, 'Voice connection stalled.');
+
+            return;
+          }
+
           this.#sendImmediate({ type: 'ping' });
         }, HEARTBEAT_INTERVAL_MS);
 
@@ -368,6 +422,11 @@ export class VoiceAgentClient {
       };
 
       socket.onmessage = (event) => {
+        if (gen !== this.#connectionGen || this.#isClosed) {
+          return;
+        }
+
+        this.#lastServerActivityMs = Date.now();
         const rawText = rawTextSchema.safeParse(event.data);
 
         if (!rawText.success) {
@@ -380,6 +439,14 @@ export class VoiceAgentClient {
           const parsed = voiceServerEventSchema.safeParse(JSON.parse(rawText.data));
 
           if (parsed.success) {
+            if (parsed.data.type === 'pong') {
+              return;
+            }
+
+            if (parsed.data.type === 'session.ready' && parsed.data.chatId.length > 0) {
+              this.#activeChatId = parsed.data.chatId;
+            }
+
             options.onEvent(parsed.data);
           } else {
             console.warn(
@@ -398,37 +465,97 @@ export class VoiceAgentClient {
       };
 
       socket.onerror = (event) => {
-        console.error('[VoiceAgentClient] WebSocket transport error:', event.type);
-        options.onEvent({
-          type: 'error',
-          message: 'Could not connect to Otaku voice server.',
-          fatal: !settled,
-        });
+        if (gen !== this.#connectionGen || this.#isClosed) {
+          finish(false);
+
+          return;
+        }
+
+        console.warn('[VoiceAgentClient] WebSocket transport error:', event.type);
         finish(false);
       };
 
       socket.onclose = (event) => {
+        if (gen !== this.#connectionGen) {
+          finish(false);
+
+          return;
+        }
+
         this.#clearHeartbeat();
         this.#clearConnectTimeout();
         this.#socket = null;
+        finish(false);
 
-        if (!this.#isClosed && event.code !== 1000 && event.code !== 1005) {
-          console.warn(
-            '[VoiceAgentClient] Voice socket closed abnormally:',
-            event.code,
-            event.reason,
-          );
-          options.onEvent({
-            type: 'error',
-            message: event.reason || `Voice session disconnected (code ${event.code}).`,
-            fatal: true,
-          });
+        if (this.#isClosed) {
+          return;
         }
 
-        options.onClose?.();
-        finish(false);
+        if (NON_RETRYABLE_CLOSE_CODES.has(event.code)) {
+          if (event.code !== 1000 && event.code !== 1005) {
+            options.onEvent({
+              type: 'error',
+              message: event.reason || 'Your voice session expired. Please reconnect.',
+              fatal: true,
+            });
+          }
+
+          options.onClose?.();
+
+          return;
+        }
+
+        console.warn(
+          '[VoiceAgentClient] Voice socket dropped abnormally; scheduling auto-reconnect:',
+          event.code,
+          event.reason,
+        );
+        this.#scheduleReconnect(
+          options,
+          event.reason || `Voice session disconnected (code ${event.code}).`,
+        );
       };
     });
+  }
+
+  #scheduleReconnect(options: VoiceConnectionOptions, reason: string): void {
+    if (this.#isClosed || this.#options !== options) {
+      return;
+    }
+
+    const maxAttempts = options.maxReconnectAttempts ?? DEFAULT_MAX_RECONNECT_ATTEMPTS;
+
+    if (this.#reconnectAttempts >= maxAttempts) {
+      options.onEvent({
+        type: 'error',
+        message: reason,
+        fatal: true,
+      });
+      options.onClose?.();
+
+      return;
+    }
+
+    const baseDelay = options.reconnectBaseDelayMs ?? DEFAULT_RECONNECT_BASE_DELAY_MS;
+    const expDelay = Math.min(RECONNECT_MAX_DELAY_MS, baseDelay * 2 ** this.#reconnectAttempts);
+    const jitter = baseDelay > 0 ? Math.floor(Math.random() * Math.min(200, baseDelay)) : 0;
+
+    this.#reconnectAttempts += 1;
+
+    options.onEvent({
+      type: 'session.reconnecting',
+      attempt: this.#reconnectAttempts,
+      maxAttempts,
+    });
+
+    this.#clearReconnectTimer();
+    this.#reconnectTimer = setTimeout(() => {
+      this.#reconnectTimer = null;
+
+      if (!this.#isClosed && this.#options === options) {
+        void this.ensureConnected();
+      }
+    }, expDelay + jitter);
   }
 
   appendAudio(audioBase64: string): void {
@@ -473,12 +600,15 @@ export class VoiceAgentClient {
   }
 
   disconnect(): void {
+    this.#connectionGen += 1;
     this.#isClosed = true;
     this.#connectingPromise = null;
     this.#options = null;
     this.#pendingQueue = [];
+    this.#reconnectAttempts = 0;
     this.#clearHeartbeat();
     this.#clearConnectTimeout();
+    this.#clearReconnectTimer();
 
     if (this.#socket !== null) {
       try {
@@ -553,6 +683,13 @@ export class VoiceAgentClient {
     if (this.#connectTimeout !== null) {
       clearTimeout(this.#connectTimeout);
       this.#connectTimeout = null;
+    }
+  }
+
+  #clearReconnectTimer(): void {
+    if (this.#reconnectTimer !== null) {
+      clearTimeout(this.#reconnectTimer);
+      this.#reconnectTimer = null;
     }
   }
 }

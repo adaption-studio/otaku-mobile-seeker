@@ -89,6 +89,9 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     isMinimized,
     isVoiceMode,
     voiceEnergy,
+    voiceBass,
+    voiceMid,
+    voiceTreble,
     isSpeakerMuted,
     activeToolLabel,
     voiceError,
@@ -728,10 +731,13 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
 
                 <FluidOrb
                   active={isVoiceMode}
+                  bass={voiceBass}
                   borderRadius={27}
                   color="#FF4245"
                   energy={voiceEnergy}
                   height={54}
+                  mid={voiceMid}
+                  treble={voiceTreble}
                   width={142}
                 />
 

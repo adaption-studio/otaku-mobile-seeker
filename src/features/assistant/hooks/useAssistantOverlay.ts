@@ -69,9 +69,10 @@ import {
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
 import { signingEnclave, SigningEnclaveError } from '@/services/tx-enclave/signingEnclave';
-import type {
-  AssistantTxProposal,
-  DecodedTransactionSummary,
+import {
+  assistantTxProposalSchema,
+  type AssistantTxProposal,
+  type DecodedTransactionSummary,
 } from '@/services/tx-firewall/txFirewallTypes';
 import { walletAccountService } from '@/services/wallet/walletAccountService';
 
@@ -335,7 +336,10 @@ export function useAssistantOverlay() {
   const [isMinimized, setIsMinimized] = useState(false);
   const [isVoiceMode, setIsVoiceMode] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceModeStatus>('idle');
-  const voiceEnergy = useSharedValue(0.2);
+  const voiceEnergy = useSharedValue(0.16);
+  const voiceBass = useSharedValue(0.08);
+  const voiceMid = useSharedValue(0.08);
+  const voiceTreble = useSharedValue(0.05);
   const [isSpeakerMuted, setIsSpeakerMuted] = useState(false);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -403,10 +407,13 @@ export function useAssistantOverlay() {
     void VoiceAssistantService.stopVoicePlayback();
     setIsVoiceMode(false);
     setVoiceStatus('idle');
-    voiceEnergy.value = 0.2;
+    voiceEnergy.value = 0.16;
+    voiceBass.value = 0.08;
+    voiceMid.value = 0.08;
+    voiceTreble.value = 0.05;
     setActiveToolLabel(null);
     setVoiceError(null);
-  }, [voiceEnergy]);
+  }, [voiceBass, voiceEnergy, voiceMid, voiceTreble]);
 
   const addPendingAttachment = useCallback(
     (attachment: AssistantAttachment) => {
@@ -494,10 +501,21 @@ export function useAssistantOverlay() {
       case 'session.ready':
         chatIdRef.current = event.chatId;
         setVoiceStatus('listening');
+        setActiveToolLabel(null);
         setVoiceError(null);
         nativeVoiceStatusRef.current = 'listening';
+        nativeVoiceToolRef.current = null;
         nativeVoiceErrorRef.current = null;
         pushNativeVoiceState(0.24);
+
+        return;
+
+      case 'session.reconnecting':
+        setVoiceError(null);
+        setActiveToolLabel(`Reconnecting (${event.attempt}/${event.maxAttempts})…`);
+        nativeVoiceToolRef.current = 'Reconnecting…';
+        nativeVoiceErrorRef.current = null;
+        pushNativeVoiceState(0.16);
 
         return;
 
@@ -600,9 +618,7 @@ export function useAssistantOverlay() {
       case 'audio.delta':
         isSpeakingRef.current = true;
         setVoiceStatus('speaking');
-        voiceEnergy.value = 0.78;
         nativeVoiceStatusRef.current = 'speaking';
-        pushNativeVoiceState(0.78);
         void VoiceAssistantService.enqueueVoiceAudio(event.deltaBase64);
 
         return;
@@ -709,14 +725,43 @@ export function useAssistantOverlay() {
       client.appendAudio(chunk.audioBase64);
 
       if (!isSpeakingRef.current) {
-        const nextEnergy = Math.max(0.18, Math.min(1, chunk.level));
+        const nextEnergy = Math.max(0.08, Math.min(1, chunk.level));
 
         voiceEnergy.value = nextEnergy;
+
+        if (chunk.bass !== undefined) {
+          voiceBass.value = Math.max(0.02, Math.min(1, chunk.bass));
+        }
+
+        if (chunk.mid !== undefined) {
+          voiceMid.value = Math.max(0.02, Math.min(1, chunk.mid));
+        }
+
+        if (chunk.treble !== undefined) {
+          voiceTreble.value = Math.max(0.02, Math.min(1, chunk.treble));
+        }
 
         if (isNativeVoiceRef.current) {
           nativeVoiceStatusRef.current = 'listening';
           pushNativeVoiceState(nextEnergy);
         }
+      }
+    });
+
+    // Continuous 3-band voice pattern metering (~31 Hz, runs even during silence & AI TTS
+    // playback so FluidOrb smoothly tracks every syllable, vowel swell, and pause).
+    const unsubMeter = VoiceAssistantService.subscribeToVoiceMeter((meter) => {
+      if (voiceClientRef.current !== client) {
+        return;
+      }
+
+      if (meter.isPlayback || !isSpeakingRef.current) {
+        const nextEnergy = Math.max(0.06, Math.min(1, meter.level));
+
+        voiceEnergy.value = nextEnergy;
+        voiceBass.value = Math.max(0.02, Math.min(1, meter.bass));
+        voiceMid.value = Math.max(0.02, Math.min(1, meter.mid));
+        voiceTreble.value = Math.max(0.02, Math.min(1, meter.treble));
       }
     });
 
@@ -754,6 +799,7 @@ export function useAssistantOverlay() {
 
     voiceAudioSubRef.current = () => {
       unsubAudio();
+      unsubMeter();
       unsubVad();
     };
 
@@ -775,7 +821,16 @@ export function useAssistantOverlay() {
         dataUrl: att.dataUrl,
       });
     }
-  }, [handleVoiceServerEvent, isSpeakerMuted, pushNativeVoiceState, teardownVoiceSession, voiceEnergy]);
+  }, [
+    handleVoiceServerEvent,
+    isSpeakerMuted,
+    pushNativeVoiceState,
+    teardownVoiceSession,
+    voiceBass,
+    voiceEnergy,
+    voiceMid,
+    voiceTreble,
+  ]);
 
   const stopVoiceMode = useCallback(() => {
     teardownVoiceSession();
@@ -931,6 +986,30 @@ export function useAssistantOverlay() {
   );
 
   useEffect(() => {
+    // If the user tapped "Review & Approve" inside the standalone native overlay while
+    // MainActivity was closed, hydrate the sealed tx proposal right on cold start.
+    void VoiceAssistantService.consumePendingNativeTxProposal().then((rawJson) => {
+      if (!rawJson) {
+        return;
+      }
+
+      try {
+        const parsed = assistantTxProposalSchema.safeParse(JSON.parse(rawJson));
+
+        if (parsed.success) {
+          autoReviewTxRef.current = true;
+          setPendingTxProposal(parsed.data);
+          setApprovalError(null);
+          setIsOpen(true);
+          setIsMinimized(false);
+        }
+      } catch (cause) {
+        console.warn('[useAssistantOverlay] Ignored malformed cold-start native tx proposal:', cause);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = VoiceAssistantService.subscribe((event: AssistantEventPayload) => {
       if (event.triggerSource === 'native_voice_mode') {
         isNativeVoiceRef.current = true;
@@ -973,6 +1052,23 @@ export function useAssistantOverlay() {
         autoReviewTxRef.current = true;
         setIsOpen(true);
         setIsMinimized(false);
+
+        void VoiceAssistantService.consumePendingNativeTxProposal().then((rawJson) => {
+          if (!rawJson) {
+            return;
+          }
+
+          try {
+            const parsed = assistantTxProposalSchema.safeParse(JSON.parse(rawJson));
+
+            if (parsed.success) {
+              setPendingTxProposal(parsed.data);
+              setApprovalError(null);
+            }
+          } catch (cause) {
+            console.warn('[useAssistantOverlay] Ignored malformed native tx proposal:', cause);
+          }
+        });
 
         return;
       }
@@ -1886,6 +1982,9 @@ export function useAssistantOverlay() {
     isVoiceMode,
     voiceStatus,
     voiceEnergy,
+    voiceBass,
+    voiceMid,
+    voiceTreble,
     isSpeakerMuted,
     activeToolLabel,
     voiceError,

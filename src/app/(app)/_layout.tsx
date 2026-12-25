@@ -38,10 +38,17 @@ export default function AppLayout() {
         }}
       />
       <Stack.Screen
-        name="plugins"
+        name="plugins/index"
         options={{
           headerShown: false,
           animation: 'slide_from_right',
+        }}
+      />
+      <Stack.Screen
+        name="plugins/oauth-callback"
+        options={{
+          headerShown: false,
+          animation: 'fade',
         }}
       />
       <Stack.Screen

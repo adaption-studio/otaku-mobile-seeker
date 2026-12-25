@@ -48,6 +48,18 @@ export interface AssistantQueryPayload {
 export interface VoiceAudioChunkPayload {
   audioBase64: string;
   level: number;
+  bass?: number;
+  mid?: number;
+  treble?: number;
+}
+
+/** Continuous 3-band acoustic voice pattern metering (mic input & AI TTS playback). */
+export interface VoiceMeterPayload {
+  level: number;
+  bass: number;
+  mid: number;
+  treble: number;
+  isPlayback: boolean;
 }
 
 /** On-device Silero VAD transition emitted by the native audio engine. */
@@ -81,6 +93,9 @@ type NativeAssistantBridge = {
   enqueueVoiceAudio?(audioBase64: string): Promise<void>;
   stopVoicePlayback?(): Promise<number>;
   setVoiceMuted?(muted: boolean): Promise<void>;
+  setOverlayVoiceCredential?(apiBaseUrl: string, apiKey: string): Promise<boolean>;
+  clearOverlayVoiceCredential?(): Promise<void>;
+  consumePendingNativeTxProposal?(): Promise<string | null>;
   addListener<T = AssistantEventPayload>(
     eventName: string,
     listener: (event: T) => void
@@ -538,5 +553,61 @@ export const VoiceAssistantService = {
     return () => {
       sub.remove();
     };
+  },
+
+  /** Subscribes to continuous 3-band voice pattern metering (capture & AI playback). */
+  subscribeToVoiceMeter(onMeter: (payload: VoiceMeterPayload) => void): () => void {
+    if (!nativeModule?.addListener) {
+      return () => {};
+    }
+
+    const sub = nativeModule.addListener<VoiceMeterPayload>('onVoiceMeter', onMeter);
+
+    return () => {
+      sub.remove();
+    };
+  },
+
+  /** Seals the scoped device Voice API key inside AndroidKeyStore for standalone overlay use. */
+  async setOverlayVoiceCredential(apiBaseUrl: string, apiKey: string): Promise<boolean> {
+    if (!nativeModule?.setOverlayVoiceCredential) {
+      return false;
+    }
+
+    try {
+      return await nativeModule.setOverlayVoiceCredential(apiBaseUrl, apiKey);
+    } catch (cause) {
+      console.warn('[VoiceAssistant] Failed to seal overlay voice credential:', cause);
+
+      return false;
+    }
+  },
+
+  /** Clears the hardware-sealed overlay Voice API key on logout or wallet switch. */
+  async clearOverlayVoiceCredential(): Promise<void> {
+    if (!nativeModule?.clearOverlayVoiceCredential) {
+      return;
+    }
+
+    try {
+      await nativeModule.clearOverlayVoiceCredential();
+    } catch (cause) {
+      console.warn('[VoiceAssistant] Failed to clear overlay voice credential:', cause);
+    }
+  },
+
+  /** Consumes a pending transaction proposal saved by standalone overlay voice. */
+  async consumePendingNativeTxProposal(): Promise<string | null> {
+    if (!nativeModule?.consumePendingNativeTxProposal) {
+      return null;
+    }
+
+    try {
+      return (await nativeModule.consumePendingNativeTxProposal()) ?? null;
+    } catch (cause) {
+      console.warn('[VoiceAssistant] Failed to consume pending native tx proposal:', cause);
+
+      return null;
+    }
   },
 };

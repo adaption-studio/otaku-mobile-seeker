@@ -6,7 +6,7 @@ import { palette } from '@/design/foundations/colors';
 export default function TabsIndex() {
   return (
     <View style={styles.backdrop}>
-      <Redirect href="/portfolio" />
+      <Redirect href="/(app)/(tabs)/portfolio" />
     </View>
   );
 }

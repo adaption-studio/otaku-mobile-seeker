@@ -40,6 +40,7 @@ export const StorageKeys = {
   walletSignerMode: 'wallet.signerMode',
   predictFavorites: 'predict.favorites',
   assistantHasChatted: 'assistant.hasChatted',
+  overlayVoiceKeyMeta: 'assistant.overlayVoiceKeyMeta',
 } as const;
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];
