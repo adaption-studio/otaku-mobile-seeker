@@ -818,7 +818,9 @@ export function PluginsScreen() {
                   </Pressable>
                 ) : null}
 
-                {selectedPlugin.signInMethods.includes('api_key') ? (
+                {selectedPlugin.signInMethods.includes('api_key') &&
+                selectedPlugin.slug !== 'notion' &&
+                selectedPlugin.slug !== 'google-sheets' ? (
                   <View style={styles.formBlock}>
                     {selectedPlugin.signInMethods.includes('oauth') ? (
                       <AppText style={styles.orDivider}>or connect with an API key</AppText>

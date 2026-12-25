@@ -265,10 +265,42 @@ function sumMarketsVolume(markets: JupiterMarketDto[]): number | undefined {
   return hasAny ? total : undefined;
 }
 
+function resolveMidpointYesPercent(pricing?: JupiterMarketPricingDto): number {
+  const buyRaw = pricing?.buyYesPriceUsd;
+  const sellRaw = pricing?.sellYesPriceUsd;
+
+  if (buyRaw === undefined || buyRaw === null || buyRaw === '') {
+    return 50;
+  }
+
+  const buyNum = Number(buyRaw);
+
+  if (!Number.isFinite(buyNum) || buyNum < 0) {
+    return 50;
+  }
+
+  const buyProb = buyNum <= 1 ? buyNum : buyNum / MICRO_USD_SCALE;
+
+  if (sellRaw !== undefined && sellRaw !== null && sellRaw !== '') {
+    const sellNum = Number(sellRaw);
+
+    if (Number.isFinite(sellNum) && sellNum > 0) {
+      const sellProb = sellNum <= 1 ? sellNum : sellNum / MICRO_USD_SCALE;
+
+      if (sellProb <= buyProb) {
+        return priceToPercent((sellProb + buyProb) / 2, 50);
+      }
+    }
+  }
+
+  return priceToPercent(buyProb, 50);
+}
+
 function buildMultiMarketOutcomes(markets: JupiterMarketDto[]): PredictOutcome[] {
   return [...markets]
     .map((market, index) => {
-      const yesProb = priceToPercent(market.pricing?.buyYesPriceUsd, 50);
+      const yesProb = resolveMidpointYesPercent(market.pricing);
+      const askCents = priceToPercent(market.pricing?.buyYesPriceUsd, yesProb);
       const noProb = priceToPercent(market.pricing?.buyNoPriceUsd, 100 - yesProb);
 
       const label =
@@ -283,7 +315,7 @@ function buildMultiMarketOutcomes(markets: JupiterMarketDto[]): PredictOutcome[]
         name: label,
         probabilityPercent: yesProb,
         noPricePercent: noProb,
-        priceCents: yesProb,
+        priceCents: askCents,
         iconLetter: label.charAt(0).toUpperCase() || 'O',
         iconBgColor: OUTCOME_COLORS[index % OUTCOME_COLORS.length],
       };
@@ -394,7 +426,9 @@ function buildSingleMarketOutcomes(
 }
 
 export function mapJupiterEventToPredict(event: JupiterEventDto): PredictMarket {
-  const markets = event.markets ?? [];
+  const nonCancelled = (event.markets ?? []).filter((m) => m.status !== 'cancelled');
+  const openOnly = nonCancelled.filter((m) => m.status !== 'closed');
+  const markets = openOnly.length > 0 ? openOnly : nonCancelled;
   const primaryMarket = markets[0];
 
   const title =

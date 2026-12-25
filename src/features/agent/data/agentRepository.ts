@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import {
   createAgent,
   deleteAgent,
@@ -12,8 +14,16 @@ import {
   type WithdrawAgentInput,
   type WithdrawAgentResult,
 } from '@/services/agent/agentApi';
-import { deleteChatSession, listChats, type ChatSessionSummary } from '@/services/chat/chatApi';
+import {
+  deleteChatSession,
+  listChats,
+  updateChatPin,
+  type ChatSessionSummary,
+} from '@/services/chat/chatApi';
 import { fetchPortfolio, type PortfolioToken } from '@/services/portfolio/portfolioApi';
+import { StorageKeys } from '@/services/storage/keys';
+import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 import type {
   AgentActivityItem,
   AgentDetailModel,
@@ -21,6 +31,60 @@ import type {
   AgentTokenHolding,
   ChatItem,
 } from '../domain/agentTypes';
+
+const cachedChatItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  timestamp: z.string(),
+  isPinned: z.boolean(),
+});
+
+const cachedChatsEnvelopeSchema = z.object({
+  walletAddress: z.string(),
+  chats: z.array(cachedChatItemSchema),
+});
+
+function readCachedChats(): ChatItem[] {
+  const activeAddress = walletAccountService.getActiveAddress();
+
+  if (activeAddress === null || activeAddress.length === 0) {
+    return [];
+  }
+
+  const raw = nonSecretStorage.getString(StorageKeys.chatSessionsCache);
+
+  if (raw === undefined || raw.length === 0) {
+    return [];
+  }
+
+  try {
+    const parsed = cachedChatsEnvelopeSchema.safeParse(JSON.parse(raw));
+
+    if (!parsed.success || parsed.data.walletAddress !== activeAddress) {
+      return [];
+    }
+
+    return parsed.data.chats;
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedChats(chats: readonly ChatItem[]): void {
+  const activeAddress = walletAccountService.getActiveAddress();
+
+  if (activeAddress === null || activeAddress.length === 0) {
+    return;
+  }
+
+  nonSecretStorage.setString(
+    StorageKeys.chatSessionsCache,
+    JSON.stringify({
+      walletAddress: activeAddress,
+      chats: [...chats],
+    }),
+  );
+}
 
 function formatRelative(iso: string): string {
   const time = Date.parse(iso);
@@ -75,7 +139,7 @@ function mapChat(chat: ChatSessionSummary): ChatItem {
     id: chat.id,
     title: chat.title.length > 0 ? chat.title : 'Untitled Chat',
     timestamp: formatRelative(chat.updatedAt),
-    isPinned: false,
+    isPinned: chat.isPinned,
   };
 }
 
@@ -123,8 +187,23 @@ export const agentRepository = {
     return (await listAgents()).map(mapAgent);
   },
 
+  getCachedChats(): ChatItem[] {
+    return readCachedChats();
+  },
+
+  saveCachedChats(chats: readonly ChatItem[]): void {
+    writeCachedChats(chats);
+  },
+
   async listChats(): Promise<ChatItem[]> {
-    return (await listChats()).chats.map(mapChat);
+    const mapped = (await listChats()).chats.map(mapChat);
+    writeCachedChats(mapped);
+
+    return mapped;
+  },
+
+  async setChatPinned(chatId: string, isPinned: boolean): Promise<ChatItem> {
+    return mapChat(await updateChatPin(chatId, isPinned));
   },
 
   async deleteChat(chatId: string): Promise<void> {

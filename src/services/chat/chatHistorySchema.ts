@@ -9,6 +9,7 @@ export const chatHistorySchema = z.object({
   success: z.boolean().optional(),
   chat_id: z.string().optional(),
   title: z.string().nullable().optional(),
+  is_pinned: z.boolean().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
   messages: z.array(z.object({

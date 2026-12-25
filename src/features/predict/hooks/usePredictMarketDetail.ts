@@ -95,7 +95,12 @@ export function usePredictMarketDetail(marketId: string): UsePredictMarketDetail
         ? selectedTimeframe
         : 'ALL';
 
-    const cacheKey = `${market.id}:${tf}`;
+    const topOutcomeIds = market.outcomes
+      .slice(0, 3)
+      .map((item) => item.marketId ?? item.id)
+      .filter((id) => id.length > 0 && id !== 'yes' && id !== 'no');
+
+    const cacheKey = `${market.id}:${tf}:${topOutcomeIds.join(',')}`;
 
     if (fetchedHistoryKeysRef.current.has(cacheKey)) {
       return;
@@ -104,7 +109,7 @@ export function usePredictMarketDetail(marketId: string): UsePredictMarketDetail
     fetchedHistoryKeysRef.current.add(cacheKey);
     let cancelled = false;
 
-    void fetchPredictMarketHistory(market.id, tf)
+    void fetchPredictMarketHistory(market.id, tf, topOutcomeIds)
       .then((history) => {
         if (cancelled) {
           return;

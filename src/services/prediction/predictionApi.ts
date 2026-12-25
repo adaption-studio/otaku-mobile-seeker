@@ -280,14 +280,26 @@ export async function fetchPredictMarket(marketId: string): Promise<PredictMarke
 export async function fetchPredictMarketHistory(
   marketId: string,
   timeframe: '1D' | '1W' | '1M' | 'ALL',
+  outcomeMarketIds?: readonly string[],
 ): Promise<PredictMarketHistoryResponse> {
-  const envelope = await apiClient.request<MarketHistoryEnvelope, undefined>({
-    method: 'GET',
-    path: `${Endpoints.prediction.markets}/${encodeURIComponent(marketId)}/history`,
-    query: { timeframe },
-    auth: true,
-    parse: parseJsonBody<MarketHistoryEnvelope>,
-  });
+  const path = `${Endpoints.prediction.markets}/${encodeURIComponent(marketId)}/history`;
+
+  const envelope =
+    outcomeMarketIds !== undefined && outcomeMarketIds.length > 0
+      ? await apiClient.request<MarketHistoryEnvelope, undefined>({
+          method: 'GET',
+          path,
+          query: { timeframe, marketIds: outcomeMarketIds.slice(0, 6).join(',') },
+          auth: true,
+          parse: parseJsonBody<MarketHistoryEnvelope>,
+        })
+      : await apiClient.request<MarketHistoryEnvelope, undefined>({
+          method: 'GET',
+          path,
+          query: { timeframe },
+          auth: true,
+          parse: parseJsonBody<MarketHistoryEnvelope>,
+        });
 
   if (envelope.data === undefined) {
     return {

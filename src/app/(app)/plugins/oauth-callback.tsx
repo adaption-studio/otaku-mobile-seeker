@@ -61,7 +61,7 @@ export default function PluginOAuthCallbackRoute() {
 
   return (
     <View style={styles.container}>
-      <ActivityIndicator size="small" color={palette.accent} />
+      <ActivityIndicator size="small" color={palette.brandRed} />
       <AppText variant="caption" color="textSecondary">
         Completing connector sign-in…
       </AppText>

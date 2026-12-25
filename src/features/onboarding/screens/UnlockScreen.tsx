@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { Image } from 'expo-image';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppPinInput } from '@/design/components/AppPinInput';
@@ -8,6 +9,9 @@ import { AppScreen } from '@/design/components/AppScreen';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
 import { Spacing } from '@/design/foundations/spacing';
+import { resolveUserAvatarUri } from '@/services/profile/defaultAvatars';
+import { useWalletProfile } from '@/services/profile/useWalletProfile';
+import { useActiveWalletAddress } from '@/services/wallet/walletAccountService';
 import { LockResetDialog } from '../components/LockResetDialog';
 import { useAppReset } from '../hooks/useAppReset';
 import { useOnboardingCopy } from '../hooks/useOnboardingCopy';
@@ -30,12 +34,25 @@ type UnlockScreenProps = {
 /** Full-screen app lock. The OS authenticates; the app stores no passcode. */
 export function UnlockScreen({ onUnlocked, displayName }: UnlockScreenProps) {
   const copy = useOnboardingCopy();
+  const profile = useWalletProfile();
+  const activeAddress = useActiveWalletAddress();
 
   const { biometricAvailable, pin, appendDigit, removeDigit, unlock, error } =
     useUnlock(onUnlocked);
 
   const reset = useAppReset();
   const [showReset, setShowReset] = useState(false);
+
+  const avatarUri = useMemo(
+    () => resolveUserAvatarUri(profile?.avatarUrl, activeAddress),
+    [activeAddress, profile?.avatarUrl],
+  );
+
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUri]);
 
   const greeting = displayName
     ? `${copy.unlock.welcomeBack} ${displayName}`
@@ -48,7 +65,16 @@ export function UnlockScreen({ onUnlocked, displayName }: UnlockScreenProps) {
       <View style={styles.content}>
         <View style={styles.top}>
           <View style={styles.avatar}>
-            {initials ? (
+            {!avatarFailed ? (
+              <Image
+                source={{ uri: avatarUri }}
+                style={styles.avatarImage}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={150}
+                onError={() => setAvatarFailed(true)}
+              />
+            ) : initials ? (
               <Text style={styles.avatarText}>{initials}</Text>
             ) : (
               <Ionicons name="person" size={26} color={palette.cream} />
@@ -113,9 +139,16 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: palette.surfaceElevated,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
   avatarText: {
     color: palette.cream,

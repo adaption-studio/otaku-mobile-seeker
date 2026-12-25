@@ -18,6 +18,10 @@ const SPARKLINE_ACCENTS: Record<PredictMarket['category'], string> = {
   Culture: '#A855F7',
   Esports: '#EF4444',
   Economics: '#14B8A6',
+  Tech: '#06B6D4',
+  Finance: '#10B981',
+  Weather: '#38BDF8',
+  Mentions: '#EC4899',
 };
 
 type LivePredictCardProps = {

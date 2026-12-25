@@ -101,7 +101,7 @@ function parseDecimalPrice(priceStr?: string | null, fallback = 0.5): number {
 }
 
 function isJupiterEvent(payload: PredictMarketApiPayload): payload is JupiterPredictEventDto {
-  return 'eventId' in payload && Array.isArray(payload.markets);
+  return 'markets' in payload && Array.isArray(payload.markets);
 }
 
 function isJupiterChildMarket(
@@ -180,6 +180,10 @@ export function buildLiveChartDataFromHistory(
     return null;
   }
 
+  // Backfill any top-3 legend outcome missing from upstream history so every legend dot draws a line.
+  const topThreeOutcomes = outcomes.slice(0, 3);
+  const matchedIds = new Set(matchedSeries.map((item) => item.outcomeId));
+
   // Collect all unique timestamps in ascending order and forward-fill each series.
   const timestampSet = new Set<number>();
 
@@ -193,6 +197,22 @@ export function buildLiveChartDataFromHistory(
 
   if (timestamps.length < 2) {
     return null;
+  }
+
+  const firstTs = timestamps[0];
+  const lastTs = timestamps[timestamps.length - 1];
+
+  for (const outcome of topThreeOutcomes) {
+    if (!matchedIds.has(outcome.id)) {
+      matchedSeries.push({
+        outcomeId: outcome.id,
+        currentPct: outcome.probabilityPercent,
+        points: [
+          { t: firstTs, p: outcome.probabilityPercent },
+          { t: lastTs, p: outcome.probabilityPercent },
+        ],
+      });
+    }
   }
 
   const cursors = matchedSeries.map(() => 0);
@@ -224,7 +244,6 @@ export function buildLiveChartDataFromHistory(
   }
 
   // Append final live anchor so each line connects smoothly to its glowing right-edge label.
-  const lastTs = timestamps[timestamps.length - 1];
   const anchorPoint: PredictChartSeriesPoint = { x: lastTs + 1 };
 
   for (const s of matchedSeries) {
@@ -259,20 +278,36 @@ function mapJupiterChildToOutcome(
   fallbackImageUrl?: string,
 ): PredictOutcomeItem {
   const rawBuyYes = child.pricing?.buyYesPriceUsd;
+  const rawSellYes = child.pricing?.sellYesPriceUsd;
   const rawBuyNo = child.pricing?.buyNoPriceUsd;
 
-  let yesPrice: number;
+  let buyYesPrice: number;
+  let midYesPrice: number;
 
   if (child.result === 'yes') {
-    yesPrice = 1;
+    buyYesPrice = 1;
+    midYesPrice = 1;
   } else if (child.result === 'no') {
-    yesPrice = 0;
+    buyYesPrice = 0;
+    midYesPrice = 0;
   } else if (rawBuyYes !== null && rawBuyYes !== undefined && Number.isFinite(Number(rawBuyYes))) {
-    const parsed = Number(rawBuyYes) / 1_000_000;
+    buyYesPrice = Math.max(0, Math.min(1, Number(rawBuyYes) / 1_000_000));
 
-    yesPrice = Math.max(0, Math.min(1, parsed));
+    const sellYesPrice =
+      rawSellYes !== null &&
+      rawSellYes !== undefined &&
+      Number.isFinite(Number(rawSellYes)) &&
+      Number(rawSellYes) > 0
+        ? Math.max(0, Math.min(1, Number(rawSellYes) / 1_000_000))
+        : undefined;
+
+    midYesPrice =
+      sellYesPrice !== undefined && sellYesPrice <= buyYesPrice
+        ? (sellYesPrice + buyYesPrice) / 2
+        : buyYesPrice;
   } else {
-    yesPrice = 0.5;
+    buyYesPrice = 0.5;
+    midYesPrice = 0.5;
   }
 
   let noPrice: number;
@@ -280,12 +315,12 @@ function mapJupiterChildToOutcome(
   if (rawBuyNo !== null && rawBuyNo !== undefined && Number.isFinite(Number(rawBuyNo))) {
     noPrice = Math.max(0, Math.min(1, Number(rawBuyNo) / 1_000_000));
   } else {
-    noPrice = Math.max(0, Math.min(1, 1 - yesPrice));
+    noPrice = Math.max(0, Math.min(1, 1 - buyYesPrice));
   }
 
-  const probPct = Number((yesPrice * 100).toFixed(2));
+  const probPct = Number((midYesPrice * 100).toFixed(2));
   const roundedProb = probPct < 1 && probPct > 0 ? 0.5 : Math.round(probPct);
-  const yesCents = Number((yesPrice * 100).toFixed(1));
+  const yesCents = Number((buyYesPrice * 100).toFixed(1));
   const noCents = Number((noPrice * 100).toFixed(1));
   const volumeUsd = child.pricing?.volume ?? 0;
 
@@ -293,7 +328,7 @@ function mapJupiterChildToOutcome(
     id: child.marketId,
     marketId: child.marketId,
     name: child.title,
-    multiplier: yesPrice > 0 ? `${(1 / Math.max(0.01, yesPrice)).toFixed(1)}x` : '—',
+    multiplier: buyYesPrice > 0 ? `${(1 / Math.max(0.01, buyYesPrice)).toFixed(1)}x` : '—',
     probabilityPercent: roundedProb,
     yesPriceCents: yesCents,
     noPriceCents: noCents,
@@ -313,7 +348,9 @@ function mapJupiterChildToOutcome(
 function mapJupiterEventToExtendedDetail(
   event: JupiterPredictEventDto,
 ): ExtendedPredictMarketDetail {
-  const rawMarkets = (event.markets ?? []).filter((m) => m.status !== 'cancelled');
+  const nonCancelled = (event.markets ?? []).filter((m) => m.status !== 'cancelled');
+  const openOnly = nonCancelled.filter((m) => m.status !== 'closed');
+  const rawMarkets = openOnly.length > 0 ? openOnly : nonCancelled;
   const firstMarket = rawMarkets[0];
 
   const eventImageUrl = pickImageUrl(

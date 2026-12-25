@@ -15,10 +15,10 @@ interface AttachmentMenuOption {
   readonly title: string;
   readonly subtitle: string;
   readonly icon: IoniconName;
-  readonly iconColor: string;
-  readonly badgeBg: string;
   readonly opticalOffsetX?: number;
 }
+
+const MENU_ICON_COLOR = 'rgba(255, 255, 255, 0.88)';
 
 const ATTACHMENT_OPTIONS: readonly AttachmentMenuOption[] = [
   {
@@ -26,24 +26,18 @@ const ATTACHMENT_OPTIONS: readonly AttachmentMenuOption[] = [
     title: 'Camera',
     subtitle: 'Take a live photo',
     icon: 'camera-outline',
-    iconColor: '#FF6B6E',
-    badgeBg: 'rgba(255, 66, 69, 0.14)',
   },
   {
     id: 'photos',
     title: 'Photos',
     subtitle: 'Choose from photo library',
     icon: 'image-outline',
-    iconColor: '#38BDF8',
-    badgeBg: 'rgba(56, 189, 248, 0.14)',
   },
   {
     id: 'video',
     title: 'Video',
     subtitle: 'Upload a video clip',
     icon: 'videocam-outline',
-    iconColor: '#C084FC',
-    badgeBg: 'rgba(192, 132, 252, 0.14)',
     opticalOffsetX: 0.5,
   },
   {
@@ -51,16 +45,12 @@ const ATTACHMENT_OPTIONS: readonly AttachmentMenuOption[] = [
     title: 'Documents',
     subtitle: 'PDF, TXT, MD, CSV, or JSON',
     icon: 'document-text-outline',
-    iconColor: '#3DD68C',
-    badgeBg: 'rgba(61, 214, 140, 0.14)',
   },
   {
     id: 'connectors',
     title: 'Connectors',
     subtitle: 'Notion, PayBox, Sheets & MCPs',
     icon: 'extension-puzzle-outline',
-    iconColor: '#F59E0B',
-    badgeBg: 'rgba(245, 158, 11, 0.14)',
   },
 ];
 
@@ -120,11 +110,11 @@ export const ChatAttachmentMenu = memo(function ChatAttachmentMenu({
                 pressed && styles.optionRowPressed,
               ]}
             >
-              <View style={[styles.iconBadge, { backgroundColor: option.badgeBg }]}>
+              <View style={styles.iconBadge}>
                 <Ionicons
                   name={option.icon}
-                  size={19}
-                  color={option.iconColor}
+                  size={18}
+                  color={MENU_ICON_COLOR}
                   style={
                     option.opticalOffsetX
                       ? { transform: [{ translateX: option.opticalOffsetX }] }
@@ -190,10 +180,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   optionRow: {
-    minHeight: 52,
+    minHeight: 50,
     borderRadius: 14,
     paddingHorizontal: 8,
-    paddingVertical: 8,
+    paddingVertical: 7,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
@@ -202,11 +192,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
     transform: [{ scale: 0.96 }],
   },
-  // Concentric badge inside row: 14 - 4 = 10px radius
+  // Concentric badge inside row: 14 - 4 = 10px radius with pure-white dark-mode hairline
   iconBadge: {
     width: 36,
     height: 36,
     borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -218,8 +211,8 @@ const styles = StyleSheet.create({
   optionTitle: {
     color: '#FFFFFF',
     fontFamily: Fonts.displayMedium,
-    fontSize: 15,
-    lineHeight: 19,
+    fontSize: 14,
+    lineHeight: 18,
   },
   optionSubtitle: {
     color: 'rgba(255, 255, 255, 0.46)',

@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { memo } from 'react';
+import { memo, useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -44,6 +44,14 @@ export const ChatRow = memo(function ChatRow({
   const rowHeight = useSharedValue(67);
   const rowOpacity = useSharedValue(1);
   const isDeleting = useSharedValue(false);
+
+  // Reset shared animation values whenever LegendList recycles this row for another chat.
+  useEffect(() => {
+    isDeleting.value = false;
+    translateX.value = 0;
+    rowHeight.value = 67;
+    rowOpacity.value = 1;
+  }, [chat.id, isDeleting, rowHeight, rowOpacity, translateX]);
 
   const triggerDeleteAnimation = () => {
     'worklet';
@@ -159,7 +167,7 @@ export const ChatRow = memo(function ChatRow({
     rowOpacity.value = withTiming(0, { duration: 160 });
     rowHeight.value = withTiming(0, { duration: 220 }, (finished) => {
       if (finished) {
-        onDelete(chat.id);
+        runOnJS(onDelete)(chat.id);
       }
     });
   };

@@ -41,6 +41,7 @@ export const StorageKeys = {
   predictFavorites: 'predict.favorites',
   assistantHasChatted: 'assistant.hasChatted',
   overlayVoiceKeyMeta: 'assistant.overlayVoiceKeyMeta',
+  chatSessionsCache: 'agent.chatSessionsCache',
 } as const;
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];

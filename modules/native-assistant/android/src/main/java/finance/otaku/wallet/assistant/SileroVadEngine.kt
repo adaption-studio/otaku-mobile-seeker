@@ -15,10 +15,10 @@ import java.io.Closeable
  */
 class SileroVadEngine(
   context: Context,
-  private val startThreshold: Float = 0.50f,
-  private val endThreshold: Float = 0.35f,
+  private val startThreshold: Float = 0.42f,
+  private val endThreshold: Float = 0.30f,
   private val minSpeechFrames: Int = 2,
-  private val minSilenceFrames: Int = 11,
+  private val minSilenceFrames: Int = 8,
 ) : Closeable {
   enum class VadDecision {
     SILENCE,

@@ -713,6 +713,9 @@ export function useAssistantOverlay() {
       },
     });
 
+    // Open socket eagerly so the server pre-warms Zoom Scribe before the first spoken word.
+    void client.ensureConnected();
+
     await VoiceAssistantService.setVoiceMuted(isSpeakerMuted);
 
     voiceAudioSubRef.current?.();

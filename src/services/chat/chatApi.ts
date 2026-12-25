@@ -10,6 +10,7 @@ import { chatHistorySchema } from './chatHistorySchema';
 export interface ChatSessionSummary {
   id: string;
   title: string;
+  isPinned: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -32,6 +33,7 @@ export interface ChatHistory {
 interface SessionDto {
   id: string;
   title: string;
+  is_pinned?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -49,7 +51,13 @@ interface CreateChatEnvelope {
 }
 
 function mapSession(dto: SessionDto): ChatSessionSummary {
-  return { id: dto.id, title: dto.title, createdAt: dto.created_at, updatedAt: dto.updated_at };
+  return {
+    id: dto.id,
+    title: dto.title,
+    isPinned: dto.is_pinned === true,
+    createdAt: dto.created_at,
+    updatedAt: dto.updated_at,
+  };
 }
 
 export async function listChats(limit = 20, cursor?: string): Promise<{ chats: ChatSessionSummary[]; nextCursor: string | null }> {
@@ -118,6 +126,7 @@ export async function getChatHistory(chatId: string, limit = 50, cursor?: string
     chat: {
       id: envelope.chat_id ?? chatId,
       title: envelope.title ?? '',
+      isPinned: envelope.is_pinned === true,
       createdAt: envelope.created_at ?? new Date().toISOString(),
       updatedAt: envelope.updated_at ?? new Date().toISOString(),
     },
@@ -161,6 +170,26 @@ export async function syncChatMessages(
     syncedCount: envelope.synced_messages?.length ?? 0,
     title: cleanTitle && cleanTitle.length > 0 ? cleanTitle : undefined,
   };
+}
+
+export async function updateChatPin(
+  chatId: string,
+  isPinned: boolean,
+): Promise<ChatSessionSummary> {
+  const envelope = await apiClient.request<CreateChatEnvelope, { is_pinned: boolean }>({
+    method: 'PATCH',
+    path: `${Endpoints.ai.chats}/${encodeURIComponent(chatId)}`,
+    body: { is_pinned: isPinned },
+    auth: true,
+    retry: false,
+    parse: parseJsonBody<CreateChatEnvelope>,
+  });
+
+  if (envelope.chat === undefined) {
+    throw new Error('The chat service did not return an updated session.');
+  }
+
+  return mapSession(envelope.chat);
 }
 
 export async function deleteChatSession(chatId: string): Promise<void> {

@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
+import { ApiError } from '@/services/api/apiError';
 import { agentRepository } from '../data/agentRepository';
 import type {
   AgentFilterType,
@@ -12,7 +13,7 @@ import type {
 export function useAgentScreen() {
   const [activeTab, setActiveTab] = useState<AgentTabType>('agents');
   const [agents, setAgents] = useState<AgentItem[]>([]);
-  const [chats, setChats] = useState<ChatItem[]>([]);
+  const [chats, setChats] = useState<ChatItem[]>(() => agentRepository.getCachedChats());
   const [filter, setFilter] = useState<AgentFilterType>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchActive, setIsSearchActive] = useState(false);
@@ -20,6 +21,19 @@ export function useAgentScreen() {
   const [error, setError] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
   const requestRef = useRef(0);
+  const pendingDeletesRef = useRef<Set<string>>(new Set());
+  const pendingPinsRef = useRef<Map<string, boolean>>(new Map());
+  const chatsRef = useRef<ChatItem[]>(chats);
+  chatsRef.current = chats;
+
+  const updateChats = useCallback((updater: (prev: ChatItem[]) => ChatItem[]) => {
+    setChats((prev) => {
+      const next = updater(prev);
+      agentRepository.saveCachedChats(next);
+
+      return next;
+    });
+  }, []);
 
   const refresh = useCallback(async () => {
     const requestId = ++requestRef.current;
@@ -37,7 +51,22 @@ export function useAgentScreen() {
       if (requestRef.current === requestId) {
         hasLoadedRef.current = true;
         setAgents(nextAgents);
-        setChats(nextChats);
+
+        const reconciledChats: ChatItem[] = [];
+
+        for (const chat of nextChats) {
+          if (pendingDeletesRef.current.has(chat.id)) {
+            continue;
+          }
+
+          const pendingPin = pendingPinsRef.current.get(chat.id);
+
+          reconciledChats.push(
+            pendingPin === undefined ? chat : { ...chat, isPinned: pendingPin },
+          );
+        }
+
+        updateChats(() => reconciledChats);
         setError(null);
       }
     } catch (cause: unknown) {
@@ -79,15 +108,74 @@ export function useAgentScreen() {
   }, []);
 
   const togglePinChat = useCallback((chatId: string) => {
-    setChats((prev) => prev.map((chat) => (chat.id === chatId ? { ...chat, isPinned: !chat.isPinned } : chat)));
-  }, []);
+    const current = chatsRef.current.find((chat) => chat.id === chatId);
+
+    if (current === undefined) {
+      return;
+    }
+
+    const previousPinned = current.isPinned;
+    const nextPinned = !previousPinned;
+
+    pendingPinsRef.current.set(chatId, nextPinned);
+    updateChats((prev) =>
+      prev.map((chat) => (chat.id === chatId ? { ...chat, isPinned: nextPinned } : chat)),
+    );
+
+    void agentRepository
+      .setChatPinned(chatId, nextPinned)
+      .then((updated) => {
+        if (pendingPinsRef.current.get(chatId) === nextPinned) {
+          pendingPinsRef.current.delete(chatId);
+          updateChats((prev) =>
+            prev.map((chat) =>
+              chat.id === chatId ? { ...chat, isPinned: updated.isPinned } : chat,
+            ),
+          );
+        }
+      })
+      .catch((cause: unknown) => {
+        console.warn('[useAgentScreen] Failed to sync chat pin on server:', cause);
+
+        if (pendingPinsRef.current.get(chatId) === nextPinned) {
+          pendingPinsRef.current.delete(chatId);
+          updateChats((prev) =>
+            prev.map((chat) =>
+              chat.id === chatId ? { ...chat, isPinned: previousPinned } : chat,
+            ),
+          );
+        }
+      });
+  }, [updateChats]);
 
   const deleteChat = useCallback((chatId: string) => {
-    setChats((prev) => prev.filter((chat) => chat.id !== chatId));
-    void agentRepository.deleteChat(chatId).catch((cause: unknown) => {
-      console.warn('[useAgentScreen] Failed to delete chat on server:', cause);
-    });
-  }, []);
+    const removed = chatsRef.current.find((chat) => chat.id === chatId);
+
+    pendingDeletesRef.current.add(chatId);
+    updateChats((prev) => prev.filter((chat) => chat.id !== chatId));
+
+    void agentRepository
+      .deleteChat(chatId)
+      .then(() => {
+        pendingDeletesRef.current.delete(chatId);
+      })
+      .catch((cause: unknown) => {
+        pendingDeletesRef.current.delete(chatId);
+
+        // 404 means the session was already deleted/tombstoned server-side.
+        if (cause instanceof ApiError && cause.status === 404) {
+          return;
+        }
+
+        console.warn('[useAgentScreen] Failed to delete chat on server:', cause);
+
+        if (removed !== undefined) {
+          updateChats((prev) =>
+            prev.some((chat) => chat.id === chatId) ? prev : [removed, ...prev],
+          );
+        }
+      });
+  }, [updateChats]);
 
   const filteredAgents = useMemo(() => {
     if (filter === 'all') return agents;

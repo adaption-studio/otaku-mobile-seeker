@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
@@ -6,7 +5,6 @@ import {
   ActivityIndicator,
   Keyboard,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -73,16 +71,10 @@ export const ChatInputBar = memo(function ChatInputBar({
   const [isAttaching, setIsAttaching] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string>();
   const { plugins: connectedPlugins } = useConnectedPlugins();
-  const [selectedPluginId, setSelectedPluginId] = useState<string | null>(null);
 
   const activePlugins = useMemo(
     () => connectedPlugins.filter((plugin) => plugin.enabled),
     [connectedPlugins],
-  );
-
-  const selectedPlugin = useMemo(
-    () => activePlugins.find((plugin) => plugin.id === selectedPluginId) ?? null,
-    [activePlugins, selectedPluginId],
   );
 
   useFocusEffect(
@@ -146,8 +138,7 @@ export const ChatInputBar = memo(function ChatInputBar({
       }
 
       if (pick.type === 'select_plugin') {
-        setSelectedPluginId(pick.plugin.id);
-        setText('');
+        setText(`/plugin ${pick.plugin.slug} `);
         setIsSlashDismissed(true);
 
         return;
@@ -265,18 +256,14 @@ export const ChatInputBar = memo(function ChatInputBar({
       );
 
       if (matched) {
-        setSelectedPluginId(matched.id);
-
         if (!promptRest) {
-          setText('');
+          setText(`/plugin ${matched.slug} `);
 
           return;
         }
 
         outboundText = `[Use connected plugin: ${matched.displayName} (${matched.slug})] ${promptRest}`;
       }
-    } else if (selectedPlugin && trimmed) {
-      outboundText = `[Use connected plugin: ${selectedPlugin.displayName} (${selectedPlugin.slug})] ${trimmed}`;
     }
 
     onSend(outboundText, attachedMedia, attachedToken);
@@ -290,7 +277,6 @@ export const ChatInputBar = memo(function ChatInputBar({
     isAttaching,
     onSend,
     router,
-    selectedPlugin,
     text,
   ]);
 
@@ -331,76 +317,6 @@ export const ChatInputBar = memo(function ChatInputBar({
           </View>
         ) : null}
 
-        {/* Connected Plugins Bar */}
-        {activePlugins.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            style={styles.pluginsStrip}
-            contentContainerStyle={styles.pluginsStripContent}
-          >
-            {activePlugins.map((plugin) => {
-              const isSelected = selectedPlugin?.id === plugin.id;
-
-              return (
-                <Pressable
-                  key={plugin.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={
-                    isSelected
-                      ? `Deselect ${plugin.displayName} plugin`
-                      : `Use ${plugin.displayName} plugin`
-                  }
-                  hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
-                  onPress={() =>
-                    setSelectedPluginId((prev) => (prev === plugin.id ? null : plugin.id))
-                  }
-                  style={({ pressed }) => [
-                    styles.pluginChip,
-                    isSelected && styles.pluginChipSelected,
-                    pressed && styles.pressedScale,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.pluginDot,
-                      isSelected && styles.pluginDotSelected,
-                    ]}
-                  />
-                  <AppText
-                    numberOfLines={1}
-                    style={[
-                      styles.pluginChipText,
-                      isSelected && styles.pluginChipTextSelected,
-                    ]}
-                  >
-                    {plugin.displayName}
-                  </AppText>
-                  {isSelected ? (
-                    <Ionicons name="close" size={12} color="#FF6B6E" />
-                  ) : null}
-                </Pressable>
-              );
-            })}
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Manage connectors"
-              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-              onPress={() => router.push('/(app)/plugins')}
-              style={({ pressed }) => [styles.pluginManageChip, pressed && styles.pressedScale]}
-            >
-              <Ionicons
-                name="add"
-                size={13}
-                color="rgba(255, 255, 255, 0.55)"
-              />
-            </Pressable>
-          </ScrollView>
-        ) : null}
-
         {/* Attached Token Pill (Figma node 457:649) */}
         {attachedToken && onRemoveToken ? (
           <ChatAttachedTokenCard token={attachedToken} onDismiss={onRemoveToken} />
@@ -417,11 +333,7 @@ export const ChatInputBar = memo(function ChatInputBar({
           value={text}
           onChangeText={handleChangeText}
           onFocus={handleCloseMenu}
-          placeholder={
-            selectedPlugin
-              ? `Ask ${selectedPlugin.displayName}...`
-              : `${t('chatUi.placeholder')} (type /plugin or /memory)`
-          }
+          placeholder={`${t('chatUi.placeholder')} (type /plugin or /memory)`}
           placeholderTextColor="rgba(255, 255, 255, 0.4)"
           multiline={true}
           numberOfLines={2}
@@ -503,60 +415,6 @@ const styles = StyleSheet.create({
   },
   errorBanner: {
     marginBottom: 8,
-  },
-  pluginsStrip: {
-    marginBottom: 8,
-    flexGrow: 0,
-  },
-  pluginsStripContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  pluginChip: {
-    minHeight: 32,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  pluginChipSelected: {
-    backgroundColor: 'rgba(255, 66, 69, 0.14)',
-    borderColor: 'rgba(255, 66, 69, 0.45)',
-  },
-  pluginDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#3DD68C',
-  },
-  pluginDotSelected: {
-    backgroundColor: '#FF4245',
-  },
-  pluginChipText: {
-    color: 'rgba(255, 255, 255, 0.82)',
-    fontFamily: Fonts.displayMedium,
-    fontSize: 12,
-    lineHeight: 15,
-    maxWidth: 110,
-  },
-  pluginChipTextSelected: {
-    color: '#FFFFFF',
-  },
-  pluginManageChip: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   input: {
     color: '#FFFFFF',

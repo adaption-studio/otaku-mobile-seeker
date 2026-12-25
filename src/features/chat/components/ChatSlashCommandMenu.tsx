@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { memo, useMemo, type ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { ScrollView } from 'react-native-gesture-handler';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 
 import { AppText } from '@/design/components/AppText';
@@ -20,10 +21,10 @@ interface SlashOptionItem {
   readonly command: string;
   readonly subtitle: string;
   readonly icon: IoniconName;
-  readonly iconColor: string;
-  readonly badgeBg: string;
   readonly pick: SlashCommandPick;
 }
+
+const MENU_ICON_COLOR = 'rgba(255, 255, 255, 0.88)';
 
 interface ChatSlashCommandMenuProps {
   query: string;
@@ -78,8 +79,6 @@ export const ChatSlashCommandMenu = memo(function ChatSlashCommandMenu({
             command: `/plugin ${plugin.slug}`,
             subtitle: `Use ${plugin.displayName} (${plugin.tools.length} tools)`,
             icon: 'extension-puzzle-outline',
-            iconColor: '#3DD68C',
-            badgeBg: 'rgba(61, 214, 140, 0.14)',
             pick: { type: 'select_plugin', plugin },
           });
         }
@@ -93,8 +92,6 @@ export const ChatSlashCommandMenu = memo(function ChatSlashCommandMenu({
             ? 'Manage or connect more plugins'
             : 'No plugins connected yet — open Connectors',
         icon: 'add-circle-outline',
-        iconColor: '#F59E0B',
-        badgeBg: 'rgba(245, 158, 11, 0.14)',
         pick: { type: 'open_connectors' },
       });
     }
@@ -105,8 +102,6 @@ export const ChatSlashCommandMenu = memo(function ChatSlashCommandMenu({
         command: '/memory save',
         subtitle: 'Save a preference, rule, or note to AI memory',
         icon: 'bookmark-outline',
-        iconColor: '#FF6B6E',
-        badgeBg: 'rgba(255, 66, 69, 0.14)',
         pick: { type: 'insert_text', text: '/memory save ' },
       });
 
@@ -115,8 +110,6 @@ export const ChatSlashCommandMenu = memo(function ChatSlashCommandMenu({
         command: '/memory',
         subtitle: 'Ask or interact with what Otaku remembers',
         icon: 'sparkles-outline',
-        iconColor: '#38BDF8',
-        badgeBg: 'rgba(56, 189, 248, 0.14)',
         pick: { type: 'insert_text', text: '/memory ' },
       });
 
@@ -125,8 +118,6 @@ export const ChatSlashCommandMenu = memo(function ChatSlashCommandMenu({
         command: '/memory manage',
         subtitle: 'Open AI Memory settings to view or clear',
         icon: 'settings-outline',
-        iconColor: '#C084FC',
-        badgeBg: 'rgba(192, 132, 252, 0.14)',
         pick: { type: 'open_memory' },
       });
     }
@@ -158,8 +149,14 @@ export const ChatSlashCommandMenu = memo(function ChatSlashCommandMenu({
 
         <ScrollView
           style={styles.list}
+          contentContainerStyle={styles.listContent}
+          nestedScrollEnabled={true}
+          scrollEnabled={true}
+          bounces={false}
+          overScrollMode="never"
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={true}
+          indicatorStyle="white"
         >
           {options.map((option, index) => (
             <Animated.View
@@ -175,8 +172,8 @@ export const ChatSlashCommandMenu = memo(function ChatSlashCommandMenu({
                   pressed && styles.optionRowPressed,
                 ]}
               >
-                <View style={[styles.iconBadge, { backgroundColor: option.badgeBg }]}>
-                  <Ionicons name={option.icon} size={18} color={option.iconColor} />
+                <View style={styles.iconBadge}>
+                  <Ionicons name={option.icon} size={18} color={MENU_ICON_COLOR} />
                 </View>
 
                 <View style={styles.optionCopy}>
@@ -237,7 +234,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   list: {
-    maxHeight: 220,
+    maxHeight: 216,
+    flexGrow: 0,
+  },
+  listContent: {
+    paddingBottom: 2,
   },
   optionRow: {
     minHeight: 50,
@@ -252,10 +253,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
     transform: [{ scale: 0.96 }],
   },
+  // Concentric badge inside row: 14 - 4 = 10px radius with pure-white dark-mode hairline
   iconBadge: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
