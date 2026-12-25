@@ -28,6 +28,16 @@ export type AgentFilterType = 'all' | 'active' | 'stopped';
 
 export type AgentCategoryTab = 'assets' | 'activity';
 
+export type AgentWorkspaceTab = 'wallet' | 'chat' | 'memory';
+
+export type AgentActionSummary = {
+  id: string;
+  type: string;
+  message: string;
+  timestamp: string;
+  txSignature?: string;
+};
+
 export type AgentTokenHolding = {
   id: string;
   name: string;
@@ -49,6 +59,10 @@ export type AgentActivityItem = {
 };
 
 export type AgentDetailModel = AgentItem & {
+  systemInstruction?: string;
+  watchWallets?: readonly string[];
+  watchTwitter?: readonly string[];
+  rawActions?: readonly AgentActionSummary[];
   holdings: AgentTokenHolding[];
   activities: AgentActivityItem[];
 };

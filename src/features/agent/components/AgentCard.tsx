@@ -13,6 +13,8 @@ import {
   formatPercentChange,
   formatUptime,
 } from '../domain/formatters';
+import { getAgentAvatarAppearance } from '../data/agentAvatarStore';
+import { RaccoonAvatar } from './RaccoonAvatar';
 import { AgentBalanceChart } from './AgentBalanceChart';
 
 const CALENDAR_ICON = require('@/assets/agent-screen/Notepad-Text Icon.svg');
@@ -36,6 +38,7 @@ export const AgentCard = memo(function AgentCard({
       : '#FF4B4B';
 
   const balanceFontSize = agent.balanceUsd >= 100000 ? 26 : 32;
+  const avatarAppearance = getAgentAvatarAppearance(agent.id);
 
   return (
     <Pressable
@@ -50,11 +53,19 @@ export const AgentCard = memo(function AgentCard({
         backgroundColor="#252525"
         style={styles.card}
       >
-      {/* Top row: Agent Name & Status Badge (Figma nodes 442:1834, 442:1839) */}
+      {/* Top row: Animated Raccoon Avatar, Agent Name & Status Badge */}
       <View style={styles.topRow}>
-        <AppText style={styles.agentName} numberOfLines={1}>
-          {agent.name}
-        </AppText>
+        <View style={styles.identityRow}>
+          <RaccoonAvatar
+            form={avatarAppearance.form}
+            color={avatarAppearance.color}
+            expression={isActive ? 'idle' : 'sleepy'}
+            size={34}
+          />
+          <AppText style={styles.agentName} numberOfLines={1}>
+            {agent.name}
+          </AppText>
+        </View>
 
         <View
           style={[
@@ -63,7 +74,7 @@ export const AgentCard = memo(function AgentCard({
           ]}
         >
           <AppText style={styles.statusText}>
-            {isActive ? 'Active' : 'Stoped'}
+            {isActive ? 'Active' : 'Stopped'}
           </AppText>
         </View>
       </View>
@@ -128,6 +139,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
+  },
+  identityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
   },
   agentName: {
     fontFamily: Fonts.displayRegular,

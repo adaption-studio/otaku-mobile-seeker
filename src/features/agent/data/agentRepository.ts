@@ -226,6 +226,18 @@ export const agentRepository = {
       status: config.deploymentStatus === 'active' ? 'active' : 'stopped',
       walletAddress: config.walletAddress,
       deploymentLabel: config.deploymentLabel,
+      systemInstruction: config.systemInstruction,
+      watchWallets: config.watchWallets,
+      watchTwitter: config.watchTwitter,
+      rawActions: actions
+        .filter((action) => (action.message ?? '').trim().length > 0)
+        .map((action) => ({
+          id: action.id,
+          type: action.type,
+          message: action.message ?? action.type,
+          timestamp: formatRelative(action.timestamp),
+          txSignature: action.txSignature,
+        })),
       createdAt: new Date().toISOString(),
       balanceUsd: portfolio?.totalBalance ?? 0,
       balanceHistory: [],
@@ -241,7 +253,11 @@ export const agentRepository = {
     return createAgent(input);
   },
 
-  signal(agentId: string, type: string): Promise<void> {
+  signal(agentId: string, type: string, message?: string): Promise<void> {
+    if (message !== undefined && message.trim().length > 0) {
+      return signalAgent(agentId, { type, message: message.trim() });
+    }
+
     return signalAgent(agentId, { type });
   },
 

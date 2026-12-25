@@ -52,6 +52,7 @@ export interface CreateAgentInput {
   systemInstruction: string;
   watchWallets: string[];
   watchTwitter: string[];
+  taskConfig?: Record<string, string>;
 }
 
 interface AgentSummaryDto {
