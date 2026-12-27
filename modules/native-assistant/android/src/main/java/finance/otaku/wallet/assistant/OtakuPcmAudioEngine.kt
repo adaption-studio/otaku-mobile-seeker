@@ -3,7 +3,9 @@ package finance.otaku.wallet.assistant
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
@@ -11,6 +13,7 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import java.util.concurrent.LinkedBlockingQueue
@@ -185,12 +188,24 @@ class OtakuPcmAudioEngine(
     private const val CAPTURE_CHUNK_BYTES = 1_024
     // Pre-roll 10 frames (~320 ms) so opening syllables are preserved when Silero triggers
     private const val PRE_ROLL_FRAME_COUNT = 10
+    // Acoustic room-decay guard after loudspeaker TTS finishes so speaker tail does not self-trigger VAD
+    private const val PLAYBACK_TAIL_GUARD_MS = 240L
+    // Minimum perceptual voice energy + sustained frames required to barge-in over active loudspeaker TTS
+    private const val BARGE_IN_MIN_ENERGY = 0.68
+    private const val BARGE_IN_REQUIRED_FRAMES = 5
   }
 
   private val capturing = AtomicBoolean(false)
   private val playing = AtomicBoolean(false)
   private val activelyOutputtingAudio = AtomicBoolean(false)
   private val muted = AtomicBoolean(false)
+
+  private val audioManager: AudioManager? =
+    context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+  private var activeFocusRequest: AudioFocusRequest? = null
+
+  @Volatile
+  private var lastPlaybackActiveElapsedMs: Long = 0L
 
   private var audioRecord: AudioRecord? = null
   private var echoCanceler: AcousticEchoCanceler? = null
@@ -226,32 +241,15 @@ class OtakuPcmAudioEngine(
       return false
     }
 
-    val bufferSize = maxOf(minBuf * 2, CAPTURE_CHUNK_BYTES * 4)
-    val record = try {
-      AudioRecord.Builder()
-        .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-        .setAudioFormat(
-          AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(SAMPLE_RATE_HZ)
-            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-            .build()
-        )
-        .setBufferSizeInBytes(bufferSize)
-        .build()
-    } catch (e: Throwable) {
-      capturing.set(false)
-      Log.e(TAG, "Failed to initialize AudioRecord", e)
-      return false
-    }
+    // Ensure Android stays in normal media/assistant routing (loudspeaker or A2DP/LE Audio
+    // headphones) and NEVER gets stuck in telephony/VoIP call-earpiece mode.
+    ensureNormalAssistantAudioMode()
 
-    if (record.state != AudioRecord.STATE_INITIALIZED) {
-      try {
-        record.release()
-      } catch (_: Throwable) {
-      }
+    val bufferSize = maxOf(minBuf * 2, CAPTURE_CHUNK_BYTES * 4)
+    val record = buildAssistantAudioRecord(bufferSize)
+    if (record == null) {
       capturing.set(false)
-      Log.e(TAG, "AudioRecord failed to initialize")
+      Log.e(TAG, "Failed to initialize AudioRecord with VOICE_RECOGNITION or MIC")
       return false
     }
 
@@ -300,6 +298,8 @@ class OtakuPcmAudioEngine(
       }
       val chunk = ByteArray(CAPTURE_CHUNK_BYTES)
       val preRoll = ArrayDeque<ByteArray>(PRE_ROLL_FRAME_COUNT + 1)
+      var bargeInCandidateFrames = 0
+      var utteranceAccepted = false
 
       while (capturing.get()) {
         val read = try {
@@ -311,6 +311,8 @@ class OtakuPcmAudioEngine(
 
         if (read > 0) {
           val metrics = captureAnalyzer.analyze(chunk, read)
+          val inLoudspeakerGuard = isPlaybackEchoGuardActive()
+
           // Always stream lightweight voice pattern metrics for responsive fluid rendering,
           // even during silence so the orb smoothly decays instead of freezing, and immediately
           // resumes reacting to the user's voice as soon as AI TTS playback finishes.
@@ -319,8 +321,10 @@ class OtakuPcmAudioEngine(
           }
 
           if (vad == null) {
-            val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
-            onAudioChunk(base64, metrics)
+            if (!inLoudspeakerGuard) {
+              val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
+              onAudioChunk(base64, metrics)
+            }
             continue
           }
 
@@ -333,6 +337,8 @@ class OtakuPcmAudioEngine(
 
           when (decision) {
             SileroVadEngine.VadDecision.SILENCE -> {
+              bargeInCandidateFrames = 0
+              utteranceAccepted = false
               if (preRoll.size >= PRE_ROLL_FRAME_COUNT) {
                 preRoll.removeFirst()
               }
@@ -340,25 +346,77 @@ class OtakuPcmAudioEngine(
             }
 
             SileroVadEngine.VadDecision.SPEECH_START -> {
-              onVadEvent("speech_start")
-              while (preRoll.isNotEmpty()) {
-                val buffered = preRoll.removeFirst()
-                val preB64 = Base64.encodeToString(buffered, 0, buffered.size, Base64.NO_WRAP)
-                onAudioChunk(preB64, metrics)
+              if (inLoudspeakerGuard) {
+                // While loudspeaker TTS is playing, suppress speaker bleed and wait for
+                // sustained near-field user barge-in energy before interrupting playback.
+                bargeInCandidateFrames = if (metrics.energy >= BARGE_IN_MIN_ENERGY) 1 else 0
+                utteranceAccepted = false
+                if (preRoll.size >= PRE_ROLL_FRAME_COUNT) {
+                  preRoll.removeFirst()
+                }
+                preRoll.addLast(chunk.copyOf(read))
+              } else {
+                utteranceAccepted = true
+                bargeInCandidateFrames = 0
+                onVadEvent("speech_start")
+                while (preRoll.isNotEmpty()) {
+                  val buffered = preRoll.removeFirst()
+                  val preB64 = Base64.encodeToString(buffered, 0, buffered.size, Base64.NO_WRAP)
+                  onAudioChunk(preB64, metrics)
+                }
+                val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
+                onAudioChunk(base64, metrics)
               }
-              val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
-              onAudioChunk(base64, metrics)
             }
 
             SileroVadEngine.VadDecision.SPEECH_CONTINUE -> {
-              val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
-              onAudioChunk(base64, metrics)
+              if (utteranceAccepted) {
+                val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
+                onAudioChunk(base64, metrics)
+              } else if (inLoudspeakerGuard) {
+                if (metrics.energy >= BARGE_IN_MIN_ENERGY) {
+                  bargeInCandidateFrames += 1
+                } else {
+                  bargeInCandidateFrames = maxOf(0, bargeInCandidateFrames - 1)
+                }
+                if (preRoll.size >= PRE_ROLL_FRAME_COUNT) {
+                  preRoll.removeFirst()
+                }
+                preRoll.addLast(chunk.copyOf(read))
+
+                if (bargeInCandidateFrames >= BARGE_IN_REQUIRED_FRAMES) {
+                  utteranceAccepted = true
+                  bargeInCandidateFrames = 0
+                  onVadEvent("speech_start")
+                  while (preRoll.isNotEmpty()) {
+                    val buffered = preRoll.removeFirst()
+                    val preB64 = Base64.encodeToString(buffered, 0, buffered.size, Base64.NO_WRAP)
+                    onAudioChunk(preB64, metrics)
+                  }
+                }
+              } else {
+                // Playback just ended while the user is actively speaking — promote immediately!
+                utteranceAccepted = true
+                bargeInCandidateFrames = 0
+                onVadEvent("speech_start")
+                while (preRoll.isNotEmpty()) {
+                  val buffered = preRoll.removeFirst()
+                  val preB64 = Base64.encodeToString(buffered, 0, buffered.size, Base64.NO_WRAP)
+                  onAudioChunk(preB64, metrics)
+                }
+                val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
+                onAudioChunk(base64, metrics)
+              }
             }
 
             SileroVadEngine.VadDecision.SPEECH_END -> {
-              val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
-              onAudioChunk(base64, metrics)
-              onVadEvent("speech_end")
+              bargeInCandidateFrames = 0
+              if (utteranceAccepted) {
+                utteranceAccepted = false
+                val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
+                onAudioChunk(base64, metrics)
+                onVadEvent("speech_end")
+              }
               preRoll.clear()
             }
           }
@@ -446,6 +504,7 @@ class OtakuPcmAudioEngine(
     playbackQueue.clear()
     playbackBytesWritten = 0L
     activelyOutputtingAudio.set(false)
+    abandonAssistantAudioFocus()
 
     if (playing.getAndSet(false)) {
       playbackThread?.interrupt()
@@ -479,10 +538,100 @@ class OtakuPcmAudioEngine(
     stopPlaybackAndGetPlayedMs()
   }
 
+  @SuppressLint("MissingPermission")
+  private fun buildAssistantAudioRecord(bufferSize: Int): AudioRecord? {
+    val sources = intArrayOf(
+      MediaRecorder.AudioSource.VOICE_RECOGNITION,
+      MediaRecorder.AudioSource.MIC,
+    )
+    for (source in sources) {
+      try {
+        val candidate = AudioRecord.Builder()
+          .setAudioSource(source)
+          .setAudioFormat(
+            AudioFormat.Builder()
+              .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+              .setSampleRate(SAMPLE_RATE_HZ)
+              .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+              .build()
+          )
+          .setBufferSizeInBytes(bufferSize)
+          .build()
+        if (candidate.state == AudioRecord.STATE_INITIALIZED) {
+          return candidate
+        }
+        candidate.release()
+      } catch (e: Throwable) {
+        Log.w(TAG, "AudioSource $source unavailable; trying fallback", e)
+      }
+    }
+    return null
+  }
+
+  private fun ensureNormalAssistantAudioMode() {
+    val am = audioManager ?: return
+    try {
+      if (am.mode == AudioManager.MODE_IN_COMMUNICATION || am.mode == AudioManager.MODE_IN_CALL) {
+        am.mode = AudioManager.MODE_NORMAL
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        am.clearCommunicationDevice()
+      }
+    } catch (e: Throwable) {
+      Log.w(TAG, "Unable to reset AudioManager communication mode", e)
+    }
+  }
+
+  private fun requestAssistantAudioFocus() {
+    val am = audioManager ?: return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      if (activeFocusRequest != null) return
+      try {
+        val attrs = AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_ASSISTANT)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+          .build()
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+          .setAudioAttributes(attrs)
+          .setWillPauseWhenDucked(false)
+          .build()
+        am.requestAudioFocus(req)
+        activeFocusRequest = req
+      } catch (e: Throwable) {
+        Log.w(TAG, "Unable to request assistant audio focus", e)
+      }
+    }
+  }
+
+  private fun abandonAssistantAudioFocus() {
+    val am = audioManager ?: return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val req = activeFocusRequest ?: return
+      activeFocusRequest = null
+      try {
+        am.abandonAudioFocusRequest(req)
+      } catch (_: Throwable) {
+      }
+    }
+  }
+
+  private fun isPlaybackEchoGuardActive(): Boolean {
+    if (activelyOutputtingAudio.get() && !muted.get()) {
+      return true
+    }
+    val lastMs = lastPlaybackActiveElapsedMs
+    if (lastMs <= 0L || muted.get()) {
+      return false
+    }
+    return (SystemClock.elapsedRealtime() - lastMs) < PLAYBACK_TAIL_GUARD_MS
+  }
+
   private fun ensurePlaybackStarted(): Boolean {
     if (playing.getAndSet(true)) {
       return true
     }
+
+    ensureNormalAssistantAudioMode()
 
     val minBuf = AudioTrack.getMinBufferSize(
       SAMPLE_RATE_HZ,
@@ -499,7 +648,7 @@ class OtakuPcmAudioEngine(
       AudioTrack.Builder()
         .setAudioAttributes(
           AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            .setUsage(AudioAttributes.USAGE_ASSISTANT)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
         )
@@ -558,13 +707,18 @@ class OtakuPcmAudioEngine(
           // TTS stream naturally drained — hand real-time fluid control immediately back
           // to the user's microphone and decay the playback envelope smoothly to calm.
           if (activelyOutputtingAudio.getAndSet(false)) {
+            lastPlaybackActiveElapsedMs = SystemClock.elapsedRealtime()
+            abandonAssistantAudioFocus()
             playbackAnalyzer.reset()
             onMeterUpdate(VoiceBandMetrics(0.0, 0.0, 0.0, 0.0), true)
           }
           continue
         }
 
-        activelyOutputtingAudio.set(true)
+        if (!activelyOutputtingAudio.getAndSet(true)) {
+          requestAssistantAudioFocus()
+        }
+        lastPlaybackActiveElapsedMs = SystemClock.elapsedRealtime()
 
         // Slice playback metering in 1,024-byte (~32ms) windows so the fluid orb pulses
         // smoothly with Otaku's speech cadence during multi-sentence TTS chunks.

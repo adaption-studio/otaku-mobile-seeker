@@ -14,6 +14,13 @@ import {
   ToastAndroid,
   View,
 } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText } from "@/design/components/AppText";
@@ -33,6 +40,7 @@ import { useTranslation } from "@/shared/hooks/useTranslation";
 import { useAssistantOverlay } from "../hooks/useAssistantOverlay";
 import { AssistantTxApprovalModal } from "./AssistantTxApprovalModal";
 import { FluidOrb } from "./FluidOrb";
+import { RainbowRippleOverlay } from "./RainbowRippleOverlay";
 
 const SEND_ICON = require("@/assets/chatbot-screen/Arrow-Cursor-2--Streamline-Flex.svg");
 
@@ -152,8 +160,33 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
 
   const [inputVal, setInputVal] = useState("");
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
+  const [rippleTriggerKey, setRippleTriggerKey] = useState(0);
+  const prevIsOpenRef = useRef(false);
+  const edgeGlowOpacity = useSharedValue(0);
   const textInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const shouldFocusInputRef = useRef(false);
+
+  useEffect(() => {
+    if (isOpen && !prevIsOpenRef.current) {
+      setRippleTriggerKey((prev) => prev + 1);
+      edgeGlowOpacity.value = 0;
+      edgeGlowOpacity.value = withDelay(
+        220,
+        withTiming(1, {
+          duration: 420,
+          easing: Easing.out(Easing.cubic),
+        }),
+      );
+    } else if (!isOpen) {
+      edgeGlowOpacity.value = 0;
+    }
+
+    prevIsOpenRef.current = isOpen;
+  }, [edgeGlowOpacity, isOpen]);
+
+  const edgeGlowAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: edgeGlowOpacity.value,
+  }));
 
   useEffect(() => {
     if (!isVoiceMode && isOpen && shouldFocusInputRef.current) {
@@ -356,19 +389,35 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
       visible={isOpen}
     >
       <View style={styles.backdrop}>
-        {/* Ambient live-voice edge glow */}
-        {isVoiceMode ? (
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <LinearGradient
-              colors={["rgba(255, 66, 69, 0.34)", "rgba(255, 66, 69, 0.0)"]}
-              style={styles.topEdgeGlow}
-            />
-            <LinearGradient
-              colors={["rgba(255, 66, 69, 0.0)", "rgba(255, 66, 69, 0.42)"]}
-              style={styles.bottomEdgeGlow}
-            />
-          </View>
-        ) : null}
+        {/* Trigger rainbow ripple sweep across the screen */}
+        <RainbowRippleOverlay triggerKey={rippleTriggerKey} />
+
+        {/* Ambient red edge glow around the phone screen (both Type-to-Chat and Voice modes) */}
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, edgeGlowAnimatedStyle]}
+        >
+          <LinearGradient
+            colors={["rgba(255, 66, 69, 0.34)", "rgba(255, 66, 69, 0.0)"]}
+            style={styles.topEdgeGlow}
+          />
+          <LinearGradient
+            colors={["rgba(255, 66, 69, 0.0)", "rgba(255, 66, 69, 0.42)"]}
+            style={styles.bottomEdgeGlow}
+          />
+          <LinearGradient
+            colors={["rgba(255, 66, 69, 0.26)", "rgba(255, 66, 69, 0.0)"]}
+            end={{ x: 1, y: 0.5 }}
+            start={{ x: 0, y: 0.5 }}
+            style={styles.leftEdgeGlow}
+          />
+          <LinearGradient
+            colors={["rgba(255, 66, 69, 0.26)", "rgba(255, 66, 69, 0.0)"]}
+            end={{ x: 0, y: 0.5 }}
+            start={{ x: 1, y: 0.5 }}
+            style={styles.rightEdgeGlow}
+          />
+        </Animated.View>
 
         {/* Top-right floating speaker mute toggle during Live Speak mode (no screen share icon) */}
         {isVoiceMode ? (
@@ -1385,14 +1434,28 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 140,
+    height: 120,
   },
   bottomEdgeGlow: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    height: 220,
+    height: 200,
+  },
+  leftEdgeGlow: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: 30,
+  },
+  rightEdgeGlow: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    right: 0,
+    width: 30,
   },
   voiceTopControls: {
     position: "absolute",

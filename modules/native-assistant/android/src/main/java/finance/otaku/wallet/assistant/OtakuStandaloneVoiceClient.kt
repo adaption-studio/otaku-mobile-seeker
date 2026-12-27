@@ -202,7 +202,9 @@ class OtakuStandaloneVoiceClient(
             )
           }
           currentStatus = "listening"
+          currentTranscript = ""
           currentToolLabel = null
+          currentError = null
           emitUiState(0.36f, 0.25f, 0.28f, 0.18f)
           sendOrQueue(JSONObject().put("type", "vad.speech_start").toString(), cred)
         } else if (vadType == "speech_end") {
@@ -579,6 +581,16 @@ class OtakuStandaloneVoiceClient(
         if (!isTextOnlyMode) {
           currentStatus = "thinking"
           emitUiState(0.50f, 0.34f, 0.38f, 0.24f)
+        }
+      }
+
+      "transcript.user.delta", "transcript.user" -> {
+        if (!isTextOnlyMode) {
+          val text = obj.optString("text").trim()
+          if (text.isNotEmpty()) {
+            currentTranscript = "“$text”"
+            emitUiState(0.38f, 0.24f, 0.28f, 0.18f)
+          }
         }
       }
 

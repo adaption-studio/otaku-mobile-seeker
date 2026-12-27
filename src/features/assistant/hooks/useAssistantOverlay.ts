@@ -521,7 +521,9 @@ export function useAssistantOverlay() {
 
       case 'speech.started':
         setVoiceStatus('listening');
+        setResponseText('');
         setActiveToolLabel(null);
+        setVoiceError(null);
         setCardLoading(undefined);
 
         if (isSpeakingRef.current) {
@@ -543,11 +545,18 @@ export function useAssistantOverlay() {
         markAssistantChatCompleted();
         setUserQuery(event.text);
 
+        if (event.text.trim().length > 0) {
+          nativeVoiceTranscriptRef.current = `“${event.text.trim()}”`;
+          pushNativeVoiceState(0.45);
+        }
+
         return;
 
       case 'transcript.user.delta':
         if (event.text.length > 0) {
           setUserQuery(event.text);
+          nativeVoiceTranscriptRef.current = `“${event.text.trim()}”`;
+          pushNativeVoiceState(0.38);
         }
 
         return;
@@ -775,10 +784,15 @@ export function useAssistantOverlay() {
 
       if (vadEvent.type === 'speech_start') {
         setVoiceStatus('listening');
+        setResponseText('');
+        setUserQuery('');
         setActiveToolLabel(null);
+        setVoiceError(null);
         setCardLoading(undefined);
         nativeVoiceStatusRef.current = 'listening';
+        nativeVoiceTranscriptRef.current = '';
         nativeVoiceToolRef.current = null;
+        nativeVoiceErrorRef.current = null;
         pushNativeVoiceState(0.42);
 
         if (isSpeakingRef.current) {

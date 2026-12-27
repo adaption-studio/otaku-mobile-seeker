@@ -100,6 +100,8 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
   private var nativeVoiceTxBanner: LinearLayout? = null
   private var nativeVoiceTxTitleView: TextView? = null
   private var rootView: FrameLayout? = null
+  private var ambientEdgeGlowView: FrameLayout? = null
+  private var rainbowRippleView: NativeRainbowRippleView? = null
   private var sheetContainerView: LinearLayout? = null
   private var nativeVoiceBottomColumn: LinearLayout? = null
   private var nativeVoiceCardContainer: LinearLayout? = null
@@ -685,6 +687,73 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       }
     }
     rootView = root
+
+    // 1b. Ambient red screen-edge glow (shared across BOTH Type-to-Chat and Voice overlays)
+    val edgeGlowContainer = FrameLayout(context).apply {
+      alpha = 0f
+      isClickable = false
+      isFocusable = false
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
+      )
+    }
+    edgeGlowContainer.addView(View(context).apply {
+      background = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(Color.parseColor("#57FF4245"), Color.TRANSPARENT)
+      )
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        dpToPx(116f),
+        Gravity.TOP
+      )
+    })
+    edgeGlowContainer.addView(View(context).apply {
+      background = GradientDrawable(
+        GradientDrawable.Orientation.BOTTOM_TOP,
+        intArrayOf(Color.parseColor("#6BFF4245"), Color.TRANSPARENT)
+      )
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        dpToPx(188f),
+        Gravity.BOTTOM
+      )
+    })
+    edgeGlowContainer.addView(View(context).apply {
+      background = GradientDrawable(
+        GradientDrawable.Orientation.LEFT_RIGHT,
+        intArrayOf(Color.parseColor("#42FF4245"), Color.TRANSPARENT)
+      )
+      layoutParams = FrameLayout.LayoutParams(
+        dpToPx(28f),
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        Gravity.START
+      )
+    })
+    edgeGlowContainer.addView(View(context).apply {
+      background = GradientDrawable(
+        GradientDrawable.Orientation.RIGHT_LEFT,
+        intArrayOf(Color.parseColor("#42FF4245"), Color.TRANSPARENT)
+      )
+      layoutParams = FrameLayout.LayoutParams(
+        dpToPx(28f),
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        Gravity.END
+      )
+    })
+    root.addView(edgeGlowContainer)
+    ambientEdgeGlowView = edgeGlowContainer
+
+    // 1c. Iridescent rainbow trigger ripple (plays once on assistant trigger)
+    val rippleView = NativeRainbowRippleView(context).apply {
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
+      )
+    }
+    root.addView(rippleView)
+    rainbowRippleView = rippleView
 
     // 2. Bottom Sheet Container (pinned to bottom with system bar + IME inset clearance)
     val sheetContainer = LinearLayout(context).apply {
@@ -1713,31 +1782,6 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
       )
     }
 
-    val topGlow = View(context).apply {
-      background = GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(Color.parseColor("#55FF4245"), Color.TRANSPARENT)
-      )
-      layoutParams = FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        dpToPx(96f),
-        Gravity.TOP
-      )
-    }
-    val bottomGlow = View(context).apply {
-      background = GradientDrawable(
-        GradientDrawable.Orientation.BOTTOM_TOP,
-        intArrayOf(Color.parseColor("#66FF4245"), Color.TRANSPARENT)
-      )
-      layoutParams = FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        dpToPx(170f),
-        Gravity.BOTTOM
-      )
-    }
-    voiceOverlay.addView(topGlow)
-    voiceOverlay.addView(bottomGlow)
-
     val speakerOnDrawable = createVectorDrawable(SPEAKER_ON_PATH, 20f, Color.WHITE, 24f)
     val speakerOffDrawable = createVectorDrawable(SPEAKER_OFF_PATH, 20f, Color.parseColor("#FF6B6E"), 24f)
     val glossyDarkCircleBg = { isAccent: Boolean ->
@@ -2195,6 +2239,16 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     txProposalBanner?.visibility = View.GONE
     exitNativeVoiceUi(notifyJs = false)
     restoreIdleState()
+    rainbowRippleView?.playRipple()
+    ambientEdgeGlowView?.let { glow ->
+      glow.animate().cancel()
+      glow.alpha = 0f
+      glow.animate()
+        .alpha(1f)
+        .setStartDelay(220L)
+        .setDuration(420L)
+        .start()
+    }
     Log.i(TAG, "OtakuVoiceInteractionSession shown.")
     NativeAssistantModule.setActiveSession(this)
     val triggerSource = args?.getString("trigger_source") ?: "system_assist"
@@ -2210,6 +2264,11 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
     super.onHide()
     cancelNativeDummyReply()
     stopGlowAnimation()
+    rainbowRippleView?.cancelRipple()
+    ambientEdgeGlowView?.let { glow ->
+      glow.animate().cancel()
+      glow.alpha = 0f
+    }
     if (isNativeVoiceActive) {
       exitNativeVoiceUi(notifyJs = true, restoreSheet = false)
     } else {
@@ -2222,6 +2281,8 @@ class OtakuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
   }
 
   override fun onDestroy() {
+    rainbowRippleView?.cancelRipple()
+    ambientEdgeGlowView?.animate()?.cancel()
     standaloneVoiceClient?.destroy()
     standaloneVoiceClient = null
     super.onDestroy()
