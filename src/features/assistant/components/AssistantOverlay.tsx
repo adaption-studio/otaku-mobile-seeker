@@ -29,13 +29,17 @@ import { Fonts } from "@/design/foundations/fonts";
 import { Radius } from "@/design/foundations/radius";
 import { Spacing } from "@/design/foundations/spacing";
 import { MarkdownRenderer } from "@/features/chat/components/MarkdownRenderer";
+import { InAppCameraInlineOverlay } from "@/features/chat/components/InAppCameraModal";
 import { ChatCardRenderer } from "@/features/chat/components/cards/ChatCardRenderer";
 import { ChatCardSkeleton } from "@/features/chat/components/cards/ChatCardSkeleton";
 import { VoiceAssistantService } from "@/services/assistant/voiceAssistant";
 import {
   captureChatCameraImage,
+  ChatAttachmentError,
+  pickChatDocument,
   pickChatImage,
 } from "@/services/chat/chatAttachments";
+import { setInAppCameraInlineHostActive } from "@/services/chat/inAppCameraStore";
 import { useTranslation } from "@/shared/hooks/useTranslation";
 import { useAssistantOverlay } from "../hooks/useAssistantOverlay";
 import { AssistantTxApprovalModal } from "./AssistantTxApprovalModal";
@@ -159,6 +163,14 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
     !isCardLoading;
 
   const [inputVal, setInputVal] = useState("");
+
+  useEffect(() => {
+    setInAppCameraInlineHostActive(isOpen && !isMinimized);
+
+    return () => {
+      setInAppCameraInlineHostActive(false);
+    };
+  }, [isMinimized, isOpen]);
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
   const [rippleTriggerKey, setRippleTriggerKey] = useState(0);
   const prevIsOpenRef = useRef(false);
@@ -290,34 +302,43 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
               `Uploaded ${photo.name || "camera photo"} to chat`,
               ToastAndroid.SHORT,
             );
-
-            return;
           }
         } catch (cause) {
-          console.warn('[AssistantOverlay] Camera picker failed, trying native camera picker:', cause);
-        }
+          const message =
+            cause instanceof ChatAttachmentError
+              ? cause.message
+              : "Unable to open camera right now.";
 
-        const nativePhoto = await VoiceAssistantService.pickAttachment("camera");
-
-        if (nativePhoto) {
-          addPendingAttachment(nativePhoto);
-          ToastAndroid.show(
-            `Uploaded ${nativePhoto.name} to chat`,
-            ToastAndroid.SHORT,
-          );
+          ToastAndroid.show(message, ToastAndroid.SHORT);
         }
 
         return;
       }
 
-      const fileAttachment = await VoiceAssistantService.pickAttachment("files");
+      try {
+        const doc = await pickChatDocument();
 
-      if (fileAttachment) {
-        addPendingAttachment(fileAttachment);
-        ToastAndroid.show(
-          `Uploaded ${fileAttachment.name} to chat`,
-          ToastAndroid.SHORT,
-        );
+        if (doc) {
+          addPendingAttachment({
+            kind: doc.kind === "image" ? "photos" : "files",
+            name: doc.name || "document",
+            mediaType: doc.type || "application/octet-stream",
+            uri: doc.uri,
+            size: doc.size,
+            dataUrl: doc.dataUrl,
+          });
+          ToastAndroid.show(
+            `Uploaded ${doc.name || "document"} to chat`,
+            ToastAndroid.SHORT,
+          );
+        }
+      } catch (cause) {
+        const message =
+          cause instanceof ChatAttachmentError
+            ? cause.message
+            : "Unable to attach file.";
+
+        ToastAndroid.show(message, ToastAndroid.SHORT);
       }
     },
     [addPendingAttachment, t],
@@ -1037,6 +1058,8 @@ export const AssistantOverlay = memo(function AssistantOverlay() {
           )}
         </KeyboardAvoidingView>
       </View>
+
+      <InAppCameraInlineOverlay />
 
       <AssistantTxApprovalModal
         visible={approvalSummary !== null}

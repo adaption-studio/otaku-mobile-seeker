@@ -12,6 +12,7 @@ import { BrandSplashOverlay } from '@/design/brand/BrandSplash';
 import { palette } from '@/design/foundations/colors';
 import { AssistantOverlay } from '@/features/assistant';
 import { useSession } from '@/features/auth';
+import { InAppCameraModal } from '@/features/chat/components/InAppCameraModal';
 import { WalletConnectCoordinator } from '@/features/dapp';
 import { InternetIssueWarning } from '@/features/network';
 import { AppLockGate } from '@/features/onboarding/components/AppLockGate';
@@ -153,6 +154,7 @@ export default function RootLayout() {
           <PreferencesProvider isAuthenticated={isAuthenticated} isOnboarded={isOnboarded}>
             <BrandSplashOverlay isReady={appReady} />
             <AssistantOverlay />
+            <InAppCameraModal />
             <InternetIssueWarning />
             {/* System bars unconditionally light (white text/icons) on dark #1A1A1A background */}
             <StatusBar style="light" />

@@ -1,9 +1,12 @@
+import { Camera } from 'expo-camera';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import { Platform } from 'react-native';
+import { Keyboard, Platform } from 'react-native';
 
 import type { AttachedMedia } from '@/features/chat/domain/chatTypes';
 import { VoiceAssistantService } from '@/services/assistant/voiceAssistant';
+import { requestInAppCameraCapture } from '@/services/chat/inAppCameraStore';
+import { withSystemPromptLockGrace } from '@/services/security/systemPromptLockGrace';
 
 const MAX_DOCUMENT_BYTES = 3_500_000;
 
@@ -157,12 +160,14 @@ function resolveAllowedDocumentMime(
 }
 
 export async function pickChatImage(): Promise<PickedChatAttachment | undefined> {
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
-    allowsEditing: false,
-    quality: 0.82,
-    base64: true,
-  });
+  const result = await withSystemPromptLockGrace(() =>
+    ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: false,
+      quality: 0.82,
+      base64: true,
+    }),
+  );
 
   if (result.canceled || result.assets.length === 0) return undefined;
 
@@ -204,48 +209,66 @@ export async function pickChatImage(): Promise<PickedChatAttachment | undefined>
 }
 
 export async function captureChatCameraImage(): Promise<PickedChatAttachment | undefined> {
-  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  const currentPerm = await Camera.getCameraPermissionsAsync();
 
-  if (!permission.granted) {
+  if (!currentPerm.granted) {
+    const requested = await withSystemPromptLockGrace(() =>
+      Camera.requestCameraPermissionsAsync(),
+    );
+
+    if (!requested.granted) {
+      throw new ChatAttachmentError(
+        'camera_permission',
+        'Camera permission is required to take a photo.',
+      );
+    }
+  }
+
+  Keyboard.dismiss();
+
+  const outcome = await requestInAppCameraCapture();
+
+  if (outcome.status === 'cancelled') {
+    return undefined;
+  }
+
+  if (outcome.status === 'pick_gallery') {
+    return await pickChatImage();
+  }
+
+  const verifiedMime = verifyBase64RasterMagicHeader(outcome.base64);
+
+  if (!verifiedMime) {
     throw new ChatAttachmentError(
-      'camera_permission',
-      'Camera permission is required to take a photo.',
+      'unsupported_file',
+      'Captured photo could not be verified as a valid raster image.',
     );
   }
 
-  const result = await ImagePicker.launchCameraAsync({
-    mediaTypes: ['images'],
-    allowsEditing: false,
-    quality: 0.82,
-    base64: true,
-  });
+  const size = Math.floor((outcome.base64.length * 3) / 4);
 
-  if (result.canceled || result.assets.length === 0) return undefined;
-
-  const asset = result.assets[0];
-
-  if (!asset?.base64) {
-    throw new ChatAttachmentError('read_failed', 'The captured camera photo could not be read.');
+  if (size > MAX_IMAGE_BYTES) {
+    throw new ChatAttachmentError('file_too_large', 'Photo exceeds the 4 MB limit.');
   }
 
-  const verifiedMime = verifyBase64RasterMagicHeader(asset.base64) ?? 'image/jpeg';
-
   return {
-    uri: asset.uri,
+    uri: outcome.uri,
     kind: 'image',
-    name: asset.fileName ?? `camera_${Date.now()}.jpg`,
+    name: `camera_${Date.now()}.jpg`,
     type: verifiedMime,
-    size: asset.fileSize ?? Math.floor((asset.base64.length * 3) / 4),
-    dataUrl: `data:${verifiedMime};base64,${asset.base64}`,
+    size,
+    dataUrl: `data:${verifiedMime};base64,${outcome.base64}`,
   };
 }
 
 export async function pickChatVideo(): Promise<PickedChatAttachment | undefined> {
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['videos'],
-    allowsEditing: false,
-    quality: 0.8,
-  });
+  const result = await withSystemPromptLockGrace(() =>
+    ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['videos'],
+      allowsEditing: false,
+      quality: 0.8,
+    }),
+  );
 
   if (result.canceled || result.assets.length === 0) return undefined;
 
@@ -306,7 +329,9 @@ export async function pickChatVideo(): Promise<PickedChatAttachment | undefined>
 
 export async function pickChatDocument(): Promise<PickedChatAttachment | undefined> {
   if (Platform.OS === 'android' && VoiceAssistantService.isAvailable()) {
-    const picked = await VoiceAssistantService.pickAttachment('files');
+    const picked = await withSystemPromptLockGrace(() =>
+      VoiceAssistantService.pickAttachment('files'),
+    );
 
     if (!picked) {
       return undefined;
@@ -380,10 +405,12 @@ export async function pickChatDocument(): Promise<PickedChatAttachment | undefin
     };
   }
 
-  const picked = await File.pickFileAsync({
-    multipleFiles: false,
-    mimeTypes: ALLOWED_DOCUMENT_PICKER_MIMES,
-  });
+  const picked = await withSystemPromptLockGrace(() =>
+    File.pickFileAsync({
+      multipleFiles: false,
+      mimeTypes: ALLOWED_DOCUMENT_PICKER_MIMES,
+    }),
+  );
 
   if (picked.canceled || !picked.result) {
     return undefined;

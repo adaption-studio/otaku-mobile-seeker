@@ -113,7 +113,7 @@ export const RainbowRippleOverlay = memo(function RainbowRippleOverlay({
 
 const styles = StyleSheet.create({
   canvas: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 4,
   },
 });

@@ -3,6 +3,10 @@ import { AppState, StyleSheet, View, type AppStateStatus } from 'react-native';
 
 import { palette } from '@/design/foundations/colors';
 import { ScreenSecurityService } from '@/services/security/screenSecurity';
+import {
+  isSystemPromptLockGraceActive,
+  subscribeSystemPromptLockGraceExpired,
+} from '@/services/security/systemPromptLockGrace';
 import { vaultService } from '@/services/vault';
 import { onboardingRepository } from '../data/onboardingRepository';
 import { UnlockScreen } from '../screens/UnlockScreen';
@@ -64,7 +68,11 @@ export function AppLockGate({
       if (next !== 'active') {
         setIsPrivacyShieldVisible(true);
 
-        if (wasActive && onboardingRepository.isLockEnabled()) {
+        if (
+          wasActive &&
+          onboardingRepository.isLockEnabled() &&
+          !isSystemPromptLockGraceActive()
+        ) {
           vaultService.lock();
           setLocked(true);
         }
@@ -75,7 +83,17 @@ export function AppLockGate({
       setIsPrivacyShieldVisible(false);
     });
 
-    return () => subscription.remove();
+    const unsubGraceExpiry = subscribeSystemPromptLockGraceExpired(() => {
+      if (appState.current !== 'active' && onboardingRepository.isLockEnabled()) {
+        vaultService.lock();
+        setLocked(true);
+      }
+    });
+
+    return () => {
+      subscription.remove();
+      unsubGraceExpiry();
+    };
   }, []);
 
   const handleUnlocked = () => {

@@ -10,6 +10,7 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.os.Process
@@ -193,6 +194,13 @@ class OtakuPcmAudioEngine(
     // Minimum perceptual voice energy + sustained frames required to barge-in over active loudspeaker TTS
     private const val BARGE_IN_MIN_ENERGY = 0.68
     private const val BARGE_IN_REQUIRED_FRAMES = 5
+    // Hybrid vocal-formant fallback thresholds so speech is ALWAYS detected even if an OEM
+    // microphone frequency curve scores low in Silero ONNX.
+    private const val HYBRID_START_ENERGY = 0.34
+    private const val HYBRID_START_MID = 0.28
+    private const val HYBRID_MIN_START_FRAMES = 3
+    private const val HYBRID_QUIET_END_ENERGY = 0.16
+    private const val HYBRID_MIN_SILENCE_FRAMES = 12
   }
 
   private val capturing = AtomicBoolean(false)
@@ -210,6 +218,7 @@ class OtakuPcmAudioEngine(
   private var audioRecord: AudioRecord? = null
   private var echoCanceler: AcousticEchoCanceler? = null
   private var noiseSuppressor: NoiseSuppressor? = null
+  private var gainControl: AutomaticGainControl? = null
   private var captureThread: Thread? = null
   private var sileroVad: SileroVadEngine? = null
 
@@ -255,6 +264,9 @@ class OtakuPcmAudioEngine(
 
     val sessionId = record.audioSessionId
     try {
+      if (AutomaticGainControl.isAvailable()) {
+        gainControl = AutomaticGainControl.create(sessionId)?.apply { enabled = true }
+      }
       if (AcousticEchoCanceler.isAvailable()) {
         echoCanceler = AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
       }
@@ -300,16 +312,13 @@ class OtakuPcmAudioEngine(
       val preRoll = ArrayDeque<ByteArray>(PRE_ROLL_FRAME_COUNT + 1)
       var bargeInCandidateFrames = 0
       var utteranceAccepted = false
+      var hybridSpeechFrames = 0
+      var hybridSilenceFrames = 0
 
       while (capturing.get()) {
-        val read = try {
-          record.read(chunk, 0, chunk.size)
-        } catch (e: Throwable) {
-          Log.w(TAG, "AudioRecord.read threw; exiting capture loop cleanly", e)
-          break
-        }
+        val read = readExactPcmFrame(record, chunk)
 
-        if (read > 0) {
+        if (read == CAPTURE_CHUNK_BYTES) {
           val metrics = captureAnalyzer.analyze(chunk, read)
           val inLoudspeakerGuard = isPlaybackEchoGuardActive()
 
@@ -320,20 +329,34 @@ class OtakuPcmAudioEngine(
             onMeterUpdate(metrics, false)
           }
 
-          if (vad == null) {
-            if (!inLoudspeakerGuard) {
-              val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
-              onAudioChunk(base64, metrics)
+          val rawDecision = if (vad != null) {
+            try {
+              vad.processPcm16Frame(chunk, read)
+            } catch (e: Throwable) {
+              Log.w(TAG, "Silero frame inference error; using formant fallback VAD", e)
+              SileroVadEngine.VadDecision.SILENCE
             }
-            continue
+          } else {
+            SileroVadEngine.VadDecision.SILENCE
           }
 
-          val decision = try {
-            vad.processPcm16Frame(chunk, read)
-          } catch (e: Throwable) {
-            Log.w(TAG, "Silero frame inference error; passing frame through", e)
-            SileroVadEngine.VadDecision.SPEECH_CONTINUE
-          }
+          val hasVocalFormants =
+            !inLoudspeakerGuard &&
+              metrics.energy >= HYBRID_START_ENERGY &&
+              metrics.mid >= HYBRID_START_MID
+
+          val decision = resolveHybridVadDecision(
+            sileroDecision = rawDecision,
+            utteranceAccepted = utteranceAccepted,
+            hasVocalFormants = hasVocalFormants,
+            isQuiet = metrics.energy < HYBRID_QUIET_END_ENERGY,
+            onUpdateCounters = { nextSpeech, nextSilence ->
+              hybridSpeechFrames = nextSpeech
+              hybridSilenceFrames = nextSilence
+            },
+            speechFrames = hybridSpeechFrames,
+            silenceFrames = hybridSilenceFrames,
+          )
 
           when (decision) {
             SileroVadEngine.VadDecision.SILENCE -> {
@@ -358,6 +381,7 @@ class OtakuPcmAudioEngine(
               } else {
                 utteranceAccepted = true
                 bargeInCandidateFrames = 0
+                hybridSilenceFrames = 0
                 onVadEvent("speech_start")
                 while (preRoll.isNotEmpty()) {
                   val buffered = preRoll.removeFirst()
@@ -387,6 +411,7 @@ class OtakuPcmAudioEngine(
                 if (bargeInCandidateFrames >= BARGE_IN_REQUIRED_FRAMES) {
                   utteranceAccepted = true
                   bargeInCandidateFrames = 0
+                  hybridSilenceFrames = 0
                   onVadEvent("speech_start")
                   while (preRoll.isNotEmpty()) {
                     val buffered = preRoll.removeFirst()
@@ -395,9 +420,9 @@ class OtakuPcmAudioEngine(
                   }
                 }
               } else {
-                // Playback just ended while the user is actively speaking — promote immediately!
                 utteranceAccepted = true
                 bargeInCandidateFrames = 0
+                hybridSilenceFrames = 0
                 onVadEvent("speech_start")
                 while (preRoll.isNotEmpty()) {
                   val buffered = preRoll.removeFirst()
@@ -411,6 +436,8 @@ class OtakuPcmAudioEngine(
 
             SileroVadEngine.VadDecision.SPEECH_END -> {
               bargeInCandidateFrames = 0
+              hybridSpeechFrames = 0
+              hybridSilenceFrames = 0
               if (utteranceAccepted) {
                 utteranceAccepted = false
                 val base64 = Base64.encodeToString(chunk, 0, read, Base64.NO_WRAP)
@@ -451,6 +478,11 @@ class OtakuPcmAudioEngine(
     } catch (_: Throwable) {
     }
     sileroVad = null
+    try {
+      gainControl?.release()
+    } catch (_: Throwable) {
+    }
+    gainControl = null
     try {
       echoCanceler?.release()
     } catch (_: Throwable) {
@@ -538,11 +570,89 @@ class OtakuPcmAudioEngine(
     stopPlaybackAndGetPlayedMs()
   }
 
+  /**
+   * Accumulates an exact 1,024-byte (512-sample = 32 ms) PCM16 window across short HAL reads
+   * so Silero VAD v6.3 NEVER drops frames due to `length < 1024`.
+   */
+  private fun readExactPcmFrame(record: AudioRecord, dest: ByteArray): Int {
+    var filled = 0
+    while (filled < dest.size && capturing.get()) {
+      val n = try {
+        record.read(dest, filled, dest.size - filled, AudioRecord.READ_BLOCKING)
+      } catch (e: Throwable) {
+        Log.w(TAG, "AudioRecord.read threw; exiting capture loop cleanly", e)
+        return -1
+      }
+      if (n < 0) {
+        return n
+      }
+      if (n == 0) {
+        if (!capturing.get()) break
+        continue
+      }
+      filled += n
+    }
+    return filled
+  }
+
+  private fun resolveHybridVadDecision(
+    sileroDecision: SileroVadEngine.VadDecision,
+    utteranceAccepted: Boolean,
+    hasVocalFormants: Boolean,
+    isQuiet: Boolean,
+    speechFrames: Int,
+    silenceFrames: Int,
+    onUpdateCounters: (nextSpeech: Int, nextSilence: Int) -> Unit,
+  ): SileroVadEngine.VadDecision {
+    if (sileroDecision == SileroVadEngine.VadDecision.SPEECH_START) {
+      onUpdateCounters(HYBRID_MIN_START_FRAMES, 0)
+      return SileroVadEngine.VadDecision.SPEECH_START
+    }
+    if (sileroDecision == SileroVadEngine.VadDecision.SPEECH_CONTINUE) {
+      onUpdateCounters(HYBRID_MIN_START_FRAMES, 0)
+      return SileroVadEngine.VadDecision.SPEECH_CONTINUE
+    }
+    if (sileroDecision == SileroVadEngine.VadDecision.SPEECH_END) {
+      onUpdateCounters(0, 0)
+      return SileroVadEngine.VadDecision.SPEECH_END
+    }
+
+    // Silero reported SILENCE — fall back to 3-band vocal formant detector if Silero
+    // missed low-gain / OEM-filtered human speech, or end a hybrid utterance after 384 ms of quiet.
+    if (!utteranceAccepted) {
+      val nextSpeech = if (hasVocalFormants) speechFrames + 1 else 0
+      onUpdateCounters(nextSpeech, 0)
+      return if (nextSpeech >= HYBRID_MIN_START_FRAMES) {
+        SileroVadEngine.VadDecision.SPEECH_START
+      } else {
+        SileroVadEngine.VadDecision.SILENCE
+      }
+    }
+
+    if (!isQuiet || hasVocalFormants) {
+      onUpdateCounters(speechFrames, 0)
+      return SileroVadEngine.VadDecision.SPEECH_CONTINUE
+    }
+
+    val nextSilence = silenceFrames + 1
+    if (nextSilence >= HYBRID_MIN_SILENCE_FRAMES) {
+      onUpdateCounters(0, 0)
+      return SileroVadEngine.VadDecision.SPEECH_END
+    }
+
+    onUpdateCounters(speechFrames, nextSilence)
+    return SileroVadEngine.VadDecision.SPEECH_CONTINUE
+  }
+
   @SuppressLint("MissingPermission")
   private fun buildAssistantAudioRecord(bufferSize: Int): AudioRecord? {
+    // Prefer MIC first so Android's platform Automatic Gain Control (AGC) stays active for
+    // arm's-length speech and never contends with VoiceInteractionService hotword capture,
+    // while still staying 100% out of telephony/VoIP call-earpiece mode.
     val sources = intArrayOf(
-      MediaRecorder.AudioSource.VOICE_RECOGNITION,
       MediaRecorder.AudioSource.MIC,
+      MediaRecorder.AudioSource.DEFAULT,
+      MediaRecorder.AudioSource.VOICE_RECOGNITION,
     )
     for (source in sources) {
       try {

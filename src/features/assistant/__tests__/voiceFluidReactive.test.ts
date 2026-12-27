@@ -209,4 +209,38 @@ describe('VoiceBandAnalyzer perceptual 3-band DSP & FluidOrb SkSL contract', () 
 
     expect(source).toContain('max(u_resolution, float2(1.0))');
   });
+
+  it('enforces exact 1024-byte READ_BLOCKING frames, MIC+AGC capture, USAGE_ASSISTANT playback, and hybrid formant VAD in Kotlin', () => {
+    const nativeDir = join(
+      import.meta.dir,
+      '..',
+      '..',
+      '..',
+      '..',
+      'modules',
+      'native-assistant',
+      'android',
+      'src',
+      'main',
+      'java',
+      'finance',
+      'otaku',
+      'wallet',
+      'assistant',
+    );
+
+    const engineKt = readFileSync(join(nativeDir, 'OtakuPcmAudioEngine.kt'), 'utf8');
+    const sileroKt = readFileSync(join(nativeDir, 'SileroVadEngine.kt'), 'utf8');
+
+    expect(engineKt).toContain('AudioRecord.READ_BLOCKING');
+    expect(engineKt).toContain('readExactPcmFrame(record, chunk)');
+    expect(engineKt).toContain('MediaRecorder.AudioSource.MIC');
+    expect(engineKt).toContain('AutomaticGainControl');
+    expect(engineKt).toContain('AudioAttributes.USAGE_ASSISTANT');
+    expect(engineKt).not.toContain('USAGE_VOICE_COMMUNICATION');
+    expect(engineKt).toContain('resolveHybridVadDecision');
+
+    expect(sileroKt).toContain('PRE_VAD_TARGET_SPEECH_RMS');
+    expect(sileroKt).toContain('scalarShape');
+  });
 });
