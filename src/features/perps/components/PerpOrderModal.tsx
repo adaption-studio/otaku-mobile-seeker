@@ -3,6 +3,7 @@ import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   StyleSheet,
@@ -16,8 +17,20 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
-import { sanitizeDecimalInput } from '@/features/swap/domain/swapHelpers';
+import { computeQuickFillAmount, sanitizeDecimalInput } from '@/features/swap/domain/swapHelpers';
 import { formatPrice } from '@/features/token-details/domain/tokenFormatters';
+import { authenticate } from '@/services/auth/deviceAuth';
+import {
+  isPerpTraderRegistered,
+  prepareOpenPerpOrder,
+  preparePerpStopLossOrder,
+  prepareRegisterPerpTraderTx,
+  submitRegisterPerpTraderTx,
+} from '@/services/perps/perpsApi';
+import { signSerializedTransaction } from '@/services/solana/transaction';
+import { submitSwapTransaction } from '@/services/token/tokenSwapApi';
+import { getPrimaryPublicKey } from '@/services/wallet/signingService';
+import { walletAccountService } from '@/services/wallet/walletAccountService';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 import type {
   PerpAutoCloseConfig,
@@ -43,6 +56,8 @@ const KEYPAD_ROWS: readonly (readonly string[])[] = [
   ['.', '0', 'back'],
 ];
 
+const PRESET_HIT_SLOP = { top: 8, bottom: 8, left: 6, right: 6 } as const;
+
 export const PerpOrderModal = memo(function PerpOrderModal({
   visible,
   side,
@@ -51,11 +66,12 @@ export const PerpOrderModal = memo(function PerpOrderModal({
   onClose,
 }: PerpOrderModalProps) {
   const insets = useSafeAreaInsets();
-  const { showSuccess } = useNotification();
+  const { showSuccess, showError } = useNotification();
   const [amountStr, setAmountStr] = useState('0');
   const [orderType, setOrderType] = useState<PerpOrderType>('market');
   const [limitPriceStr, setLimitPriceState] = useState('');
   const [leverage, setLeverage] = useState(() => Math.min(5, market.maxLeverage));
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showOrderTypeSheet, setShowOrderTypeSheet] = useState(false);
   const [showAutoCloseSheet, setShowAutoCloseSheet] = useState(false);
 
@@ -138,26 +154,126 @@ export const PerpOrderModal = memo(function PerpOrderModal({
     setShowAutoCloseSheet(false);
   }, []);
 
-  const handleSubmitOrder = useCallback(() => {
-    if (amountNum <= 0 || isInsufficient) {
+  const handleSubmitOrder = useCallback(async () => {
+    if (amountNum <= 0 || isInsufficient || isSubmitting) {
       return;
     }
 
-    showSuccess(
-      `${sideLabel} ${market.symbol}`,
-      `${orderType === 'market' ? 'Market' : 'Limit'} ${sideLabel.toLowerCase()} $${amountNum.toFixed(2)} at ${leverage}x ($${notionalUsd.toFixed(2)} size) prepared for signing.`,
-    );
-    onClose();
+    if (entryPrice <= 0) {
+      showError('Price Unavailable', 'Wait for live market price or enter a valid limit price.');
+
+      return;
+    }
+
+    if (orderType === 'limit' && (!limitPriceStr || Number(limitPriceStr) <= 0)) {
+      showError('Invalid Limit Price', 'Enter a positive limit price in USD.');
+
+      return;
+    }
+
+    const baseQuantity = notionalUsd / entryPrice;
+    const sizeStr = baseQuantity >= 1 ? baseQuantity.toFixed(4) : baseQuantity.toFixed(5);
+
+    if (Number(sizeStr) <= 0) {
+      showError('Order Too Small', 'Increase collateral or leverage to meet minimum contract size.');
+
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      if (!walletAccountService.isSeekerConnectMode()) {
+        const approved = await authenticate(`Confirm ${sideLabel} ${market.symbol}`);
+
+        if (!approved) {
+          showError('Authentication Required', 'Confirm with biometrics or PIN to place order.');
+
+          return;
+        }
+      }
+
+      const publicKey = await getPrimaryPublicKey();
+
+      if (publicKey === null) {
+        throw new Error('Unlock your wallet to trade perpetuals.');
+      }
+
+      // 1-time Phoenix Trader PDA onboarding if uninitialized
+      const registered = await isPerpTraderRegistered();
+
+      if (!registered) {
+        const regTx = await prepareRegisterPerpTraderTx();
+        const signedReg = await signSerializedTransaction(regTx.transactionBase64, publicKey);
+
+        await submitRegisterPerpTraderTx(signedReg.signedTransactionBase64);
+      }
+
+      const prepared = await prepareOpenPerpOrder({
+        symbol: market.symbol,
+        side: isLong ? 'buy' : 'sell',
+        orderType,
+        size: sizeStr,
+        price: orderType === 'limit' ? limitPriceStr.trim() : undefined,
+        leverage,
+        collateralUsdc: amountNum.toFixed(6),
+      });
+
+      const signedOrder = await signSerializedTransaction(prepared.transactionBase64, publicKey);
+
+      const txSignature = await submitSwapTransaction({
+        signedTransaction: signedOrder.signedTransactionBase64,
+      });
+
+      if (autoClose.stopLossPrice !== null && autoClose.stopLossPrice > 0) {
+        try {
+          const slPrepared = await preparePerpStopLossOrder({
+            symbol: market.symbol,
+            side: isLong ? 'sell' : 'buy',
+            triggerPrice: autoClose.stopLossPrice.toFixed(4),
+            size: sizeStr,
+          });
+
+          const signedSl = await signSerializedTransaction(slPrepared.transactionBase64, publicKey);
+
+          await submitSwapTransaction({
+            signedTransaction: signedSl.signedTransactionBase64,
+          });
+        } catch (slErr) {
+          console.warn('[PerpOrderModal] Stop-loss attachment failed:', slErr);
+        }
+      }
+
+      showSuccess(
+        `${sideLabel} ${market.symbol} Executed`,
+        `${orderType === 'market' ? 'Market' : 'Limit'} ${sideLabel.toLowerCase()} $${amountNum.toFixed(2)} at ${leverage}x ($${notionalUsd.toFixed(2)} size) · ${txSignature.slice(0, 8)}…`,
+      );
+      setAmountStr('0');
+      onClose();
+    } catch (err) {
+      showError(
+        'Perp Order Failed',
+        err instanceof Error ? err.message : 'Unable to execute perpetual order.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }, [
     amountNum,
+    autoClose.stopLossPrice,
+    entryPrice,
     isInsufficient,
-    sideLabel,
-    market.symbol,
-    orderType,
+    isLong,
+    isSubmitting,
     leverage,
+    limitPriceStr,
+    market.symbol,
     notionalUsd,
-    showSuccess,
     onClose,
+    orderType,
+    showError,
+    showSuccess,
+    sideLabel,
   ]);
 
   const hasAutoClose = autoClose.takeProfitPct !== null || autoClose.stopLossPct !== null;
@@ -251,7 +367,27 @@ export const PerpOrderModal = memo(function PerpOrderModal({
               </AppText>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setAmountStr(availableUsdc > 0 ? availableUsdc.toFixed(2) : '0')}
+                accessibilityLabel="Use 50 percent of available USDC"
+                hitSlop={PRESET_HIT_SLOP}
+                onPress={() =>
+                  setAmountStr(
+                    computeQuickFillAmount({ balance: availableUsdc, fraction: 0.5, decimals: 2 }),
+                  )
+                }
+                style={({ pressed }) => [styles.quickFillPill, pressed && styles.scalePressed]}
+              >
+                <AppText style={styles.maxText}>50%</AppText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Use max available USDC"
+                hitSlop={PRESET_HIT_SLOP}
+                onPress={() =>
+                  setAmountStr(
+                    computeQuickFillAmount({ balance: availableUsdc, fraction: 1, decimals: 2 }),
+                  )
+                }
+                style={({ pressed }) => [styles.quickFillPill, pressed && styles.scalePressed]}
               >
                 <AppText style={styles.maxText}>MAX</AppText>
               </Pressable>
@@ -312,18 +448,24 @@ export const PerpOrderModal = memo(function PerpOrderModal({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Confirm ${sideLabel} ${market.symbol}`}
-            disabled={amountNum <= 0 || isInsufficient}
-            onPress={handleSubmitOrder}
+            disabled={amountNum <= 0 || isInsufficient || isSubmitting}
+            onPress={() => {
+              void handleSubmitOrder();
+            }}
             style={({ pressed }) => [
               styles.submitBtn,
               isLong ? styles.longBtn : styles.shortBtn,
-              (amountNum <= 0 || isInsufficient) && styles.submitDisabled,
-              pressed && styles.pressed,
+              (amountNum <= 0 || isInsufficient || isSubmitting) && styles.submitDisabled,
+              pressed && amountNum > 0 && !isInsufficient && !isSubmitting && styles.scalePressed,
             ]}
           >
-            <AppText style={styles.submitText}>
-              {sideLabel} {market.symbol}
-            </AppText>
+            {isSubmitting ? (
+              <ActivityIndicator color="#0D0D0E" />
+            ) : (
+              <AppText style={styles.submitText}>
+                {isInsufficient ? 'Insufficient USDC' : `${sideLabel} ${market.symbol}`}
+              </AppText>
+            )}
           </Pressable>
 
           <AppText style={styles.feeNote}>
@@ -545,10 +687,19 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.displayMedium,
     fontSize: 13.5,
     color: 'rgba(255, 255, 255, 0.65)',
+    fontVariant: ['tabular-nums'],
+  },
+  quickFillPill: {
+    paddingHorizontal: 10,
+    height: 28,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   maxText: {
     fontFamily: Fonts.displayBold,
-    fontSize: 12.5,
+    fontSize: 12,
     color: palette.white,
   },
   autoCloseBtn: {
@@ -610,8 +761,9 @@ const styles = StyleSheet.create({
   submitDisabled: {
     opacity: 0.35,
   },
-  pressed: {
-    opacity: 0.8,
+  scalePressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.96 }],
   },
   submitText: {
     fontFamily: Fonts.displayBold,

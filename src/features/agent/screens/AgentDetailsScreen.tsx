@@ -4,14 +4,17 @@ import * as Clipboard from 'expo-clipboard';
 import { memo, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
   View,
 } from 'react-native';
+import {
+  KeyboardAwareScrollView,
+  KeyboardGestureArea,
+} from 'react-native-keyboard-controller';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/design/components/AppScreen';
@@ -19,6 +22,7 @@ import { AppText } from '@/design/components/AppText';
 import { TabContentFade } from '@/design/components/TabContentFade';
 import { TokenListSkeleton } from '@/design/components/TokenListSkeleton';
 import { Fonts } from '@/design/foundations/fonts';
+import { useChatKeyboardAnimation } from '@/features/chat/hooks/useChatKeyboardAnimation';
 import { useSafeRouter } from '@/shared/hooks/useSafeRouter';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 import { AgentActionButtons } from '../components/AgentActionButtons';
@@ -47,6 +51,11 @@ export const AgentDetailsScreen = memo(function AgentDetailsScreen({
   const router = useSafeRouter();
   const insets = useSafeAreaInsets();
   const { showSuccess } = useNotification();
+  const { height: keyboardHeight } = useChatKeyboardAnimation();
+
+  const keyboardSpacerStyle = useAnimatedStyle(() => ({
+    height: Math.max(0, Math.abs(keyboardHeight.value)),
+  }));
 
   const {
     agent,
@@ -261,14 +270,12 @@ export const AgentDetailsScreen = memo(function AgentDetailsScreen({
       {/* TAB 2: CHAT */}
       {workspaceTab === 'chat' ? (
         <TabContentFade key="agent-ws:chat" style={styles.listContainer}>
-          <KeyboardAvoidingView
-            style={styles.listContainer}
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          >
+          <KeyboardGestureArea interpolator="ios" style={styles.listContainer}>
             <ScrollView
               style={styles.chatScroll}
               contentContainerStyle={styles.chatScrollContent}
               showsVerticalScrollIndicator={false}
+              keyboardDismissMode="interactive"
               keyboardShouldPersistTaps="handled"
             >
               {chatFeed.length === 0 ? (
@@ -351,22 +358,27 @@ export const AgentDetailsScreen = memo(function AgentDetailsScreen({
                 )}
               </Pressable>
             </View>
-          </KeyboardAvoidingView>
+            <Animated.View style={keyboardSpacerStyle} />
+          </KeyboardGestureArea>
         </TabContentFade>
       ) : null}
 
       {/* TAB 3: MEMORY */}
       {workspaceTab === 'memory' ? (
         <TabContentFade key="agent-ws:memory" style={styles.listContainer}>
-          <ScrollView
-            style={styles.memoryScroll}
-            contentContainerStyle={[
-              styles.memoryContent,
-              { paddingBottom: Math.max(insets.bottom, 24) + 16 },
-            ]}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
+          <KeyboardGestureArea interpolator="ios" style={styles.listContainer}>
+            <KeyboardAwareScrollView
+              style={styles.memoryScroll}
+              contentContainerStyle={[
+                styles.memoryContent,
+                { paddingBottom: Math.max(insets.bottom, 24) + 24 },
+              ]}
+              bottomOffset={32}
+              extraKeyboardSpace={18}
+              showsVerticalScrollIndicator={false}
+              keyboardDismissMode="interactive"
+              keyboardShouldPersistTaps="handled"
+            >
             <View style={styles.memoryHeroRow}>
               <RaccoonAvatar
                 form={avatarAppearance.form}
@@ -453,7 +465,8 @@ export const AgentDetailsScreen = memo(function AgentDetailsScreen({
                 <AppText style={styles.memoryEmptyHint}>No wallets watched yet.</AppText>
               )}
             </View>
-          </ScrollView>
+            </KeyboardAwareScrollView>
+          </KeyboardGestureArea>
         </TabContentFade>
       ) : null}
 

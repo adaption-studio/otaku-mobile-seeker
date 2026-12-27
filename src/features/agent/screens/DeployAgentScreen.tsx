@@ -5,14 +5,15 @@ import { useRouter } from 'expo-router';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
 } from 'react-native';
+import {
+  KeyboardAwareScrollView,
+  KeyboardGestureArea,
+} from 'react-native-keyboard-controller';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -28,6 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen } from '@/design/components/AppScreen';
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
+import { useChatKeyboardAnimation } from '@/features/chat/hooks/useChatKeyboardAnimation';
 import type { AgentSummary } from '@/services/agent/agentApi';
 import { useTranslation } from '@/shared/hooks/useTranslation';
 import { useNotification } from '@/shared/providers/NotificationProvider';
@@ -58,6 +60,8 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const { showSuccess, showError } = useNotification();
+
+  useChatKeyboardAnimation();
 
   const [step, setStep] = useState<CreateStep>(0);
   const [agentName, setAgentName] = useState('');
@@ -337,17 +341,17 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
         <View style={styles.headerSpacer} />
       </View>
 
-      <KeyboardAvoidingView
-        style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView
+      <KeyboardGestureArea interpolator="ios" style={styles.keyboardContainer}>
+        <KeyboardAwareScrollView
           style={styles.scrollView}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: Math.max(insets.bottom, 20) + 28 },
+            { paddingBottom: Math.max(insets.bottom, 20) + 32 },
           ]}
+          bottomOffset={32}
+          extraKeyboardSpace={18}
           showsVerticalScrollIndicator={false}
+          keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
         >
           {/* STEP 1: Identity — Cute Animated Raccoon + Form + Color + Name */}
@@ -706,8 +710,8 @@ export const DeployAgentScreen = memo(function DeployAgentScreen() {
               )}
             </Animated.View>
           ) : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
+      </KeyboardGestureArea>
     </AppScreen>
   );
 });

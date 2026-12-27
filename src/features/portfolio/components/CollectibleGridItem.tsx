@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: "#222222",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: "rgba(255, 255, 255, 0.10)",
   },
   nameBadge: {
     position: "absolute",
@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
     color: palette.white,
   },
   pressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.98 }],
+    opacity: 0.88,
+    transform: [{ scale: 0.96 }],
   },
 });

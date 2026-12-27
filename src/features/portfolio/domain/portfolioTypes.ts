@@ -17,6 +17,12 @@ export type CollectibleItem = {
   name: string;
   collection: string;
   image: ImageSourcePropType;
+  imageUrl?: string;
+  description?: string;
+  symbol?: string;
+  collectionCoingeckoId?: string;
+  floorPriceUsd?: number;
+  volume24hUsd?: number;
   floorPriceSol?: number;
 };
 

@@ -113,10 +113,16 @@ export const Endpoints = {
   perps: {
     /** Phoenix perpetual markets overview (authenticated). */
     markets: '/api/v1/perps/markets',
+    /** Build unsigned Solana transaction for 1-time Phoenix trader PDA onboarding (authenticated). */
+    registerBuild: '/api/v1/perps/register/build',
+    /** Co-sign (as Phoenix onboarder) and broadcast user-signed trader registration tx (authenticated). */
+    registerSubmit: '/api/v1/perps/register/submit',
     /** Build unsigned Solana transaction for market perp order (authenticated). */
     marketOrder: '/api/v1/perps/orders/market',
     /** Build unsigned Solana transaction for limit perp order (authenticated). */
     limitOrder: '/api/v1/perps/orders/limit',
+    /** Build unsigned Solana transaction for stop-loss conditional perp order (authenticated). */
+    stopLossOrder: '/api/v1/perps/orders/stop-loss',
     /** Authenticated trader state / open positions. */
     traderState: '/api/v1/perps/trader/state',
   },

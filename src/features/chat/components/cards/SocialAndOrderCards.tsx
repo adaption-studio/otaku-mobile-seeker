@@ -67,9 +67,9 @@ const TOKEN_LAUNCH_VENUES: readonly {
   readonly id: TokenLaunchVenue;
   readonly label: string;
 }[] = [
-  { id: 'jupiter_studio', label: 'Jupiter' },
-  { id: 'bags', label: 'Bags.fm' },
-  { id: 'pump', label: 'Pump.fun' },
+  { id: 'jupiter_studio', label: 'Standard' },
+  { id: 'bags', label: 'Creator Pool' },
+  { id: 'pump', label: 'Bonding Curve' },
 ];
 
 function normalizeVenue(platform: TokenLaunchCardData['platform']): TokenLaunchVenue {
@@ -98,16 +98,6 @@ function extractInlineImageFromDataUrl(
   }
 
   return { bytesBase64: base64, contentType: mime };
-}
-
-function platformLabel(platform: TokenLaunchCardData['platform']): string {
-  if (platform === 'jupiter_studio') return 'Jupiter Studio';
-
-  if (platform === 'pump') return 'Pump.fun';
-
-  if (platform === 'bags') return 'Bags.fm';
-
-  return 'LetsBonk';
 }
 
 function presetLabel(preset: TokenLaunchPreset): string {
@@ -308,63 +298,53 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
   const feePercentLabel =
     card.feeBps !== null ? `${(card.feeBps / 100).toFixed(2)}%` : undefined;
 
-  const launchButtonLabel =
-    draftPlatform === 'bags'
-      ? 'Launch on Bags.fm'
-      : draftPlatform === 'pump'
-        ? 'Launch on Pump.fun'
-        : 'Launch on Jupiter Studio';
+  const launchButtonLabel = 'Launch Token';
 
-  const viewExternalLabel =
-    card.platform === 'bags'
-      ? 'View on Bags.fm'
-      : card.platform === 'pump'
-        ? 'View on Pump.fun'
-        : 'View on Studio';
+  const viewExternalLabel = 'View Token';
 
   return (
     <ChatCardSurface>
-      <WebCardHeader
-        title="Token Launch"
-        pills={[
-          { label: platformLabel(draftPlatform), tone: 'green' },
-          ...(draftPlatform === 'jupiter_studio'
-            ? [{ label: `${presetLabel(draftPreset)} Curve`, tone: 'neutral' as const }]
-            : draftPlatform === 'bags'
-              ? [{ label: draftBagsProtocol === 'raydium' ? 'Raydium' : 'Meteora', tone: 'neutral' as const }]
-              : [{ label: 'Token-2022', tone: 'neutral' as const }]),
-          { label: card.status === 'ready' && !platformChanged ? 'Ready' : 'Preview', tone: 'amber' },
-        ]}
-      />
-
-      {onLaunchToken ? (
-        <View style={styles.venueTrack}>
-          {TOKEN_LAUNCH_VENUES.map((venue) => {
-            const active = draftPlatform === venue.id;
-
-            return (
-              <Pressable
-                key={venue.id}
-                onPress={() => setDraftPlatform(venue.id)}
-                style={({ pressed }) => [
-                  styles.venuePill,
-                  active && styles.venuePillActive,
-                  pressed && styles.pressedScale,
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`Launch on ${venue.label}`}
-              >
-                <AppText style={[styles.venuePillText, active && styles.venuePillTextActive]}>
-                  {venue.label}
-                </AppText>
-              </Pressable>
-            );
-          })}
+      <View style={styles.launchHeaderRow}>
+        <View style={styles.launchHeaderLeft}>
+          <AppText style={styles.launchCardHeading}>Token Launch</AppText>
+          <View
+            style={[
+              styles.launchStatusBadge,
+              card.status === 'ready' && !platformChanged && styles.launchStatusBadgeReady,
+            ]}
+          >
+            <View
+              style={[
+                styles.launchStatusDot,
+                card.status === 'ready' && !platformChanged && styles.launchStatusDotReady,
+              ]}
+            />
+            <AppText
+              style={[
+                styles.launchStatusText,
+                card.status === 'ready' && !platformChanged && styles.launchStatusTextReady,
+              ]}
+            >
+              {card.status === 'ready' && !platformChanged ? 'Ready' : 'Draft'}
+            </AppText>
+          </View>
         </View>
-      ) : null}
 
-      <View style={styles.identity}>
+        {onLaunchToken ? (
+          <Pressable
+            onPress={() => setIsEditing((prev) => !prev)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={({ pressed }) => [styles.editToggle, pressed && styles.pressedScale]}
+            accessibilityRole="button"
+            accessibilityLabel={isEditing ? 'Close launch editor' : 'Edit token launch parameters'}
+          >
+            <Ionicons name={isEditing ? 'checkmark' : 'create-outline'} size={14} color="#D4D4D8" />
+            <AppText style={styles.editToggleText}>{isEditing ? 'Done' : 'Edit'}</AppText>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.launchHeroRow}>
         <Pressable
           onPress={() => {
             if (onLaunchToken) {
@@ -372,6 +352,7 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
             }
           }}
           disabled={!onLaunchToken}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
           style={({ pressed }) => [
             styles.artworkButton,
             pressed && onLaunchToken && styles.pressedScale,
@@ -387,7 +368,7 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
               transition={150}
             />
           ) : (
-            <TokenAvatar uri={null} label={effectiveTicker} size={52} />
+            <TokenAvatar uri={null} label={effectiveTicker} size={56} />
           )}
           {onLaunchToken ? (
             <View style={styles.artworkBadge}>
@@ -397,41 +378,52 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
         </Pressable>
 
         <View style={styles.flexCol}>
-          <AppText style={styles.title} numberOfLines={1}>
-            {effectiveName} (${effectiveTicker})
-          </AppText>
+          <View style={styles.launchNameLine}>
+            <AppText style={styles.launchTokenName} numberOfLines={1}>
+              {effectiveName}
+            </AppText>
+            <View style={styles.launchTickerBadge}>
+              <AppText style={styles.launchTickerText}>${effectiveTicker}</AppText>
+            </View>
+          </View>
           <AppText style={styles.subtitle} numberOfLines={2}>
             {effectiveDescription}
           </AppText>
           {card.mintAddress && !platformChanged ? (
             <AppText style={styles.metaCaption} numberOfLines={1}>
-              Mint: {shortMintAddress(card.mintAddress)}
+              Mint · {shortMintAddress(card.mintAddress)}
             </AppText>
-          ) : (
-            <AppText style={styles.metaCaption} numberOfLines={1}>
-              {effectiveArtworkUri
-                ? hasCustomImage
-                  ? 'Custom artwork ready'
-                  : 'Artwork attached'
-                : 'Tap icon to add artwork'}
-            </AppText>
-          )}
+          ) : null}
         </View>
-        {onLaunchToken ? (
-          <Pressable
-            onPress={() => setIsEditing((prev) => !prev)}
-            style={({ pressed }) => [styles.editToggle, pressed && styles.pressedScale]}
-            accessibilityRole="button"
-            accessibilityLabel={isEditing ? 'Close launch editor' : 'Edit token launch parameters'}
-          >
-            <Ionicons name={isEditing ? 'close' : 'create-outline'} size={15} color="#D4D4D8" />
-            <AppText style={styles.editToggleText}>{isEditing ? 'Done' : 'Edit'}</AppText>
-          </Pressable>
-        ) : null}
       </View>
 
       {isEditing ? (
         <View style={styles.editBox}>
+          <View style={styles.venueTrack}>
+            {TOKEN_LAUNCH_VENUES.map((venue) => {
+              const active = draftPlatform === venue.id;
+
+              return (
+                <Pressable
+                  key={venue.id}
+                  onPress={() => setDraftPlatform(venue.id)}
+                  style={({ pressed }) => [
+                    styles.venuePill,
+                    active && styles.venuePillActive,
+                    pressed && styles.pressedScale,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={`Launch mode ${venue.label}`}
+                >
+                  <AppText style={[styles.venuePillText, active && styles.venuePillTextActive]}>
+                    {venue.label}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <View style={styles.editRow}>
             <View style={styles.editFieldHalf}>
               <AppText style={styles.editLabel}>Name</AppText>
@@ -498,7 +490,7 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
           {draftPlatform === 'bags' ? (
             <View style={styles.editRow}>
               <View style={styles.editFieldHalf}>
-                <AppText style={styles.editLabel}>Bags Protocol</AppText>
+                <AppText style={styles.editLabel}>Pool Mode</AppText>
                 <View style={styles.presetRow}>
                   {(['meteora', 'raydium'] as const).map((proto) => {
                     const selected = draftBagsProtocol === proto;
@@ -516,7 +508,7 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
                         <AppText
                           style={[styles.presetChipText, selected && styles.presetChipTextActive]}
                         >
-                          {proto === 'meteora' ? 'Meteora' : 'Raydium'}
+                          {proto === 'meteora' ? 'Dynamic' : 'Classic'}
                         </AppText>
                       </Pressable>
                     );
@@ -546,8 +538,8 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
               accessibilityState={{ checked: draftMayhemMode }}
             >
               <View style={styles.flexCol}>
-                <AppText style={styles.editLabel}>Mayhem Mode</AppText>
-                <AppText style={styles.metaCaption}>Pump.fun v2 bonding curve option</AppText>
+                <AppText style={styles.editLabel}>High-Volatility Curve</AppText>
+                <AppText style={styles.metaCaption}>Optional bonding curve mode</AppText>
               </View>
               <View style={[styles.togglePill, draftMayhemMode && styles.togglePillActive]}>
                 <AppText
@@ -561,39 +553,71 @@ export const TokenLaunchChatCard = memo(function TokenLaunchChatCard({
         </View>
       ) : null}
 
-      <View style={styles.statsRow}>
+      <View style={styles.launchMetricsStrip}>
         {draftPlatform === 'jupiter_studio' ? (
           <>
-            {card.initialMarketCapUsd !== null ? (
-              <StatPill label="Start MC" value={formatCompact(card.initialMarketCapUsd)} />
-            ) : (
-              <StatPill label="Preset" value={presetLabel(draftPreset)} />
-            )}
-            {card.migrationMarketCapUsd !== null ? (
-              <StatPill label="Grad MC" value={formatCompact(card.migrationMarketCapUsd)} />
-            ) : null}
-            {feePercentLabel ? <StatPill label="Fee" value={feePercentLabel} /> : null}
-            {card.isLpLocked !== null ? (
-              <StatPill label="LP" value={card.isLpLocked ? 'Locked' : 'Standard'} />
-            ) : null}
+            <View style={styles.launchMetricCell}>
+              <AppText style={styles.launchMetricLabel}>Start Cap</AppText>
+              <AppText style={styles.launchMetricValue}>
+                {card.initialMarketCapUsd !== null
+                  ? formatCompact(card.initialMarketCapUsd)
+                  : presetLabel(draftPreset)}
+              </AppText>
+            </View>
+            <View style={styles.launchMetricDivider} />
+            <View style={styles.launchMetricCell}>
+              <AppText style={styles.launchMetricLabel}>Graduation</AppText>
+              <AppText style={styles.launchMetricValue}>
+                {card.migrationMarketCapUsd !== null
+                  ? formatCompact(card.migrationMarketCapUsd)
+                  : '$69K'}
+              </AppText>
+            </View>
+            <View style={styles.launchMetricDivider} />
+            <View style={styles.launchMetricCell}>
+              <AppText style={styles.launchMetricLabel}>Fee</AppText>
+              <AppText style={styles.launchMetricValue}>{feePercentLabel ?? '1.00%'}</AppText>
+            </View>
           </>
         ) : draftPlatform === 'bags' ? (
           <>
-            <StatPill
-              label="Curve"
-              value={draftBagsProtocol === 'raydium' ? 'Raydium Lab' : 'Meteora DBC'}
-            />
-            <StatPill
-              label="Dev Buy"
-              value={effectiveInitialBuySol !== null ? `${effectiveInitialBuySol} SOL` : 'None'}
-            />
-            <StatPill label="Creator Fee" value="100% Share" />
+            <View style={styles.launchMetricCell}>
+              <AppText style={styles.launchMetricLabel}>Curve</AppText>
+              <AppText style={styles.launchMetricValue}>
+                {draftBagsProtocol === 'raydium' ? 'Classic' : 'Dynamic'}
+              </AppText>
+            </View>
+            <View style={styles.launchMetricDivider} />
+            <View style={styles.launchMetricCell}>
+              <AppText style={styles.launchMetricLabel}>Dev Buy</AppText>
+              <AppText style={styles.launchMetricValue}>
+                {effectiveInitialBuySol !== null ? `${effectiveInitialBuySol} SOL` : 'None'}
+              </AppText>
+            </View>
+            <View style={styles.launchMetricDivider} />
+            <View style={styles.launchMetricCell}>
+              <AppText style={styles.launchMetricLabel}>Creator Fee</AppText>
+              <AppText style={styles.launchMetricValue}>100%</AppText>
+            </View>
           </>
         ) : (
           <>
-            <StatPill label="Standard" value="Token-2022" />
-            <StatPill label="Curve" value="Pump Bonding" />
-            <StatPill label="Mayhem" value={draftMayhemMode ? 'Enabled' : 'Standard'} />
+            <View style={styles.launchMetricCell}>
+              <AppText style={styles.launchMetricLabel}>Standard</AppText>
+              <AppText style={styles.launchMetricValue}>Token-2022</AppText>
+            </View>
+            <View style={styles.launchMetricDivider} />
+            <View style={styles.launchMetricCell}>
+              <AppText style={styles.launchMetricLabel}>Curve</AppText>
+              <AppText style={styles.launchMetricValue}>Bonding</AppText>
+            </View>
+            <View style={styles.launchMetricDivider} />
+            <View style={styles.launchMetricCell}>
+              <AppText style={styles.launchMetricLabel}>Volatility</AppText>
+              <AppText style={styles.launchMetricValue}>
+                {draftMayhemMode ? 'High' : 'Standard'}
+              </AppText>
+            </View>
           </>
         )}
       </View>
@@ -1120,5 +1144,110 @@ const styles = StyleSheet.create({
   pressedScale: {
     opacity: 0.9,
     transform: [{ scale: 0.96 }],
+  },
+  launchHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  launchHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  launchCardHeading: {
+    fontFamily: Fonts.semibold,
+    fontSize: 15,
+    color: '#FFFFFF',
+  },
+  launchStatusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  launchStatusBadgeReady: {
+    backgroundColor: 'rgba(39, 200, 64, 0.16)',
+  },
+  launchStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#F59E0B',
+  },
+  launchStatusDotReady: {
+    backgroundColor: '#27C840',
+  },
+  launchStatusText: {
+    fontFamily: Fonts.medium,
+    fontSize: 11.5,
+    color: '#FBBF24',
+  },
+  launchStatusTextReady: {
+    color: '#27C840',
+  },
+  launchHeroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#242427',
+    borderRadius: 16,
+    padding: 12,
+  },
+  launchNameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  launchTokenName: {
+    fontFamily: Fonts.semibold,
+    fontSize: 15.5,
+    color: '#FFFFFF',
+    flexShrink: 1,
+  },
+  launchTickerBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  launchTickerText: {
+    fontFamily: Fonts.semibold,
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.78)',
+  },
+  launchMetricsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#242427',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+  },
+  launchMetricCell: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  launchMetricDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+  },
+  launchMetricLabel: {
+    fontFamily: Fonts.regular,
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.48)',
+  },
+  launchMetricValue: {
+    fontFamily: Fonts.semibold,
+    fontSize: 13.5,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
   },
 });

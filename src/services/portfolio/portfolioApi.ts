@@ -23,6 +23,10 @@ export interface PortfolioCollectible {
   description: string;
   image: string;
   symbol: string;
+  collectionName?: string;
+  collectionCoingeckoId?: string;
+  floorPriceUsd?: number;
+  volume24hUsd?: number;
 }
 
 export interface UnifiedPortfolio {

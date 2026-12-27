@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
+import type { AmountQuickPreset } from '@/features/swap/components/TokenAmountCard';
 import { MOCK_SWAP_TOKENS } from '@/features/swap/data/mockSwapTokens';
-import { formatDollarAmount, sanitizeDecimalInput } from '@/features/swap/domain/swapHelpers';
+import {
+  computeQuickFillAmount,
+  formatDollarAmount,
+  isNativeSolAsset,
+  sanitizeDecimalInput,
+  SEND_SOL_FEE_RESERVE,
+} from '@/features/swap/domain/swapHelpers';
 import type { SwapToken } from '@/features/swap/domain/swapTypes';
 import { useNotification } from '@/shared/providers/NotificationProvider';
 import { resolveSolanaDomain } from '@/services/solana/resolveDomain';
@@ -33,6 +40,7 @@ export function useSendScreen(
   initialTokenTicker?: string,
   availableTokens: SwapToken[] = MOCK_SWAP_TOKENS,
   initialRecipient?: string,
+  onSendConfirmed?: () => void,
 ) {
   const { showSuccess, showError, showWarning } = useNotification();
 
@@ -77,23 +85,119 @@ export function useSendScreen(
   const [isPrivate, setIsPrivate] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
-  const initializedRef = useRef(false);
+  const initializedTickerRef = useRef<string | null>(null);
+  const routeKey = initialTokenTicker?.trim().toLowerCase() ?? '';
 
-  // Once live tokens load, replace the placeholder default exactly once.
+  // Apply initial route ticker once per route, and continuously sync live on-chain balance & price updates.
   useEffect(() => {
-    if (initializedRef.current || availableTokens.length === 0) {
+    if (availableTokens.length === 0) {
       return;
     }
 
-    initializedRef.current = true;
-    setToken(defaultToken);
-  }, [availableTokens, defaultToken]);
+    if (initializedTickerRef.current !== routeKey) {
+      initializedTickerRef.current = routeKey;
+      setTokenState(defaultToken);
+
+      return;
+    }
+
+    setTokenState((prev) => {
+      const matched = availableTokens.find(
+        (candidate) =>
+          (prev.mint !== undefined && candidate.mint === prev.mint) ||
+          candidate.id === prev.id ||
+          candidate.ticker.toLowerCase() === prev.ticker.toLowerCase(),
+      );
+
+      if (matched === undefined) {
+        return prev;
+      }
+
+      return {
+        ...prev,
+        balance: matched.balance,
+        priceUsd: matched.priceUsd > 0 ? matched.priceUsd : prev.priceUsd,
+        decimals: matched.decimals ?? prev.decimals,
+        icon: matched.icon ?? prev.icon,
+      };
+    });
+  }, [availableTokens, defaultToken, routeKey]);
 
   const parsedAmount = useMemo(() => {
     const val = parseFloat(amount);
 
     return Number.isNaN(val) || val < 0 ? 0 : val;
   }, [amount]);
+
+  const hasInsufficientBalance = parsedAmount > 0 && parsedAmount > token.balance;
+
+  const feeReserve = isNativeSolAsset(token) ? SEND_SOL_FEE_RESERVE : 0;
+
+  const halfPresetAmount = useMemo(
+    () =>
+      computeQuickFillAmount({
+        balance: token.balance,
+        fraction: 0.5,
+        decimals: token.decimals ?? 9,
+        feeReserve,
+      }),
+    [feeReserve, token.balance, token.decimals],
+  );
+
+  const maxPresetAmount = useMemo(
+    () =>
+      computeQuickFillAmount({
+        balance: token.balance,
+        fraction: 1,
+        decimals: token.decimals ?? 9,
+        feeReserve,
+      }),
+    [feeReserve, token.balance, token.decimals],
+  );
+
+  const activePreset: AmountQuickPreset = useMemo(() => {
+    if (amount.length === 0 || parsedAmount <= 0) {
+      return null;
+    }
+
+    if (maxPresetAmount !== '0' && amount === maxPresetAmount) {
+      return 'max';
+    }
+
+    if (halfPresetAmount !== '0' && amount === halfPresetAmount) {
+      return 'half';
+    }
+
+    return null;
+  }, [amount, halfPresetAmount, maxPresetAmount, parsedAmount]);
+
+  const applyHalf = useCallback(() => {
+    if (token.balance <= 0) {
+      return;
+    }
+
+    if (feeReserve > 0 && token.balance <= feeReserve) {
+      showWarning('Network Fee Reserve', `Keep at least ${SEND_SOL_FEE_RESERVE} SOL for Solana transaction fees.`);
+
+      return;
+    }
+
+    setAmountState(halfPresetAmount === '0' ? '' : halfPresetAmount);
+  }, [feeReserve, halfPresetAmount, showWarning, token.balance]);
+
+  const applyMax = useCallback(() => {
+    if (token.balance <= 0) {
+      return;
+    }
+
+    if (feeReserve > 0 && token.balance <= feeReserve) {
+      showWarning('Network Fee Reserve', `Keep at least ${SEND_SOL_FEE_RESERVE} SOL for Solana transaction fees.`);
+
+      return;
+    }
+
+    setAmountState(maxPresetAmount === '0' ? '' : maxPresetAmount);
+  }, [feeReserve, maxPresetAmount, showWarning, token.balance]);
 
   const dollarAmount = useMemo(() => {
     if (parsedAmount <= 0) return '$0.00';
@@ -187,13 +291,14 @@ export function useSendScreen(
       );
       setAmountState('');
       setRecipient('');
+      onSendConfirmed?.();
     } catch (err) {
       console.error('[useSendScreen] Send transaction error:', err instanceof Error ? err.message : String(err));
       showError('Send Failed', err instanceof Error ? err.message : 'Transaction could not be submitted');
     } finally {
       setIsSending(false);
     }
-  }, [parsedAmount, token.balance, token.ticker, token.id, token.mint, token.decimals, recipient, amount, showError, showSuccess]);
+  }, [parsedAmount, token.balance, token.ticker, token.id, token.mint, token.decimals, recipient, amount, onSendConfirmed, showError, showSuccess]);
 
   return {
     token,
@@ -205,6 +310,10 @@ export function useSendScreen(
     isPrivate,
     togglePrivate,
     dollarAmount,
+    hasInsufficientBalance,
+    activePreset,
+    applyHalf,
+    applyMax,
     isSending,
     executeSend,
     isPickerOpen,

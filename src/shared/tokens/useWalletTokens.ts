@@ -21,17 +21,31 @@ function priceKey(mint: string): string {
   return mint === NATIVE_SOL_PORTFOLIO_MINT ? NATIVE_SOL_MINT : mint;
 }
 
-/** Live USD prices keyed by mint, sourced from `GET /api/v1/portfolio`. */
-function buildPriceMap(portfolio: UnifiedPortfolio): Map<string, number> {
-  const prices = new Map<string, number>();
+interface PortfolioMintSnapshot {
+  readonly price: number;
+  readonly balance: number;
+  readonly name: string;
+  readonly symbol: string;
+  readonly icon: string;
+}
+
+/** Live metadata & USD prices keyed by mint, sourced from `GET /api/v1/portfolio`. */
+function buildPortfolioMap(portfolio: UnifiedPortfolio): Map<string, PortfolioMintSnapshot> {
+  const byMint = new Map<string, PortfolioMintSnapshot>();
 
   for (const item of portfolio.items) {
-    if (item.price > 0) {
-      prices.set(priceKey(item.mintAddress), item.price);
-    }
+    const key = priceKey(item.mintAddress);
+
+    byMint.set(key, {
+      price: item.price > 0 ? item.price : 0,
+      balance: Number.isFinite(item.balance) && item.balance >= 0 ? item.balance : 0,
+      name: item.name,
+      symbol: item.symbol,
+      icon: item.icon,
+    });
   }
 
-  return prices;
+  return byMint;
 }
 
 /** The bundled token list (SOL + known defaults) with zero balances. */
@@ -71,14 +85,19 @@ function heldToken(balance: TokenBalance, priceUsd: number): SwapToken {
 function buildTokens(
   solBalance: number,
   splBalances: TokenBalance[],
-  prices: Map<string, number>,
+  portfolioByMint: Map<string, PortfolioMintSnapshot>,
 ): SwapToken[] {
   const tokens = defaultTokens();
   const byMint = new Map<string, SwapToken>();
 
   for (const token of tokens) {
     if (token.mint !== undefined) {
-      token.priceUsd = prices.get(token.mint) ?? token.priceUsd;
+      const snap = portfolioByMint.get(token.mint);
+
+      if (snap !== undefined && snap.price > 0) {
+        token.priceUsd = snap.price;
+      }
+
       byMint.set(token.mint, token);
     }
 
@@ -101,22 +120,36 @@ function buildTokens(
     }
 
     const meta = metadataByMint(balance.mint);
-    const price = prices.get(balance.mint) ?? meta?.priceUsd ?? 0;
+    const snap = portfolioByMint.get(balance.mint);
+    const price = (snap !== undefined && snap.price > 0 ? snap.price : undefined) ?? meta?.priceUsd ?? 0;
 
-    tokens.push(
-      meta === null
-        ? heldToken(balance, price)
-        : {
-            id: meta.id,
-            name: meta.name,
-            ticker: meta.ticker,
-            icon: meta.icon,
-            priceUsd: price,
-            balance: balance.uiAmount,
-            mint: meta.mint ?? balance.mint,
-            decimals: meta.decimals,
-          },
-    );
+    if (meta !== null) {
+      tokens.push({
+        id: meta.id,
+        name: meta.name,
+        ticker: meta.ticker,
+        icon: meta.icon,
+        priceUsd: price,
+        balance: balance.uiAmount,
+        mint: meta.mint ?? balance.mint,
+        decimals: meta.decimals,
+      });
+    } else if (snap !== undefined && snap.symbol.trim().length > 0) {
+      const cleanSym = snap.symbol.trim().replace(/^\$/u, '');
+
+      tokens.push({
+        id: balance.mint,
+        name: snap.name.trim().length > 0 ? snap.name.trim() : cleanSym,
+        ticker: `$${cleanSym}`,
+        icon: snap.icon.trim().length > 0 ? snap.icon.trim() : GENERIC_TOKEN_ICON,
+        priceUsd: price,
+        balance: balance.uiAmount,
+        mint: balance.mint,
+        decimals: balance.decimals,
+      });
+    } else {
+      tokens.push(heldToken(balance, price));
+    }
   }
 
   return tokens;
@@ -151,15 +184,19 @@ export function useWalletTokens(): UseWalletTokensReturn {
         fetchPortfolio(),
       ]);
 
-      const solBalance = solResult.status === 'fulfilled' ? solResult.value : 0;
+      const portfolioByMint =
+        portfolioResult.status === 'fulfilled'
+          ? buildPortfolioMap(portfolioResult.value)
+          : new Map<string, PortfolioMintSnapshot>();
+
+      const solBalance =
+        solResult.status === 'fulfilled'
+          ? solResult.value
+          : (portfolioByMint.get(NATIVE_SOL_MINT)?.balance ?? 0);
+
       const splBalances = splResult.status === 'fulfilled' ? splResult.value : [];
 
-      const prices =
-        portfolioResult.status === 'fulfilled'
-          ? buildPriceMap(portfolioResult.value)
-          : new Map<string, number>();
-
-      setTokens(buildTokens(solBalance, splBalances, prices));
+      setTokens(buildTokens(solBalance, splBalances, portfolioByMint));
     } catch (cause: unknown) {
       // Last resort: real metadata with zero balances (never mock values).
       console.warn('[useWalletTokens] Using metadata defaults:', cause);

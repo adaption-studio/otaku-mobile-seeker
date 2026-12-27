@@ -24,6 +24,13 @@ export default function AppLayout() {
         }}
       />
       <Stack.Screen
+        name="nft/[id]"
+        options={{
+          headerShown: false,
+          animation: 'slide_from_right',
+        }}
+      />
+      <Stack.Screen
         name="chat/index"
         options={{
           headerShown: false,

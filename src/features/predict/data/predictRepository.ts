@@ -6,11 +6,13 @@ import {
   fetchPredictPositions,
   quotePredictOrder,
   submitPredictOrder,
+  submitSignedPredictionTransaction,
   type PredictPosition,
   type PredictQuote,
   type PredictSide,
 } from '@/services/prediction/predictionApi';
 import { signPredictOrder } from '@/services/prediction/predictOrderSigner';
+import { signSerializedTransaction } from '@/services/solana/transaction';
 import { StorageKeys } from '@/services/storage/keys';
 import { nonSecretStorage } from '@/services/storage/nonSecretStorage';
 import { getPrimaryPublicKey } from '@/services/wallet/signingService';
@@ -152,6 +154,24 @@ export const predictRepository = {
 
     if (publicKey === null) {
       throw new Error('Unlock your wallet to place an order.');
+    }
+
+    if (order.transaction !== undefined && order.transaction.length > 0) {
+      const signed = await signSerializedTransaction(order.transaction, wallet);
+
+      const submitted = await submitSignedPredictionTransaction({
+        signedTransaction: signed.signedTransactionBase64,
+        executionContext: order.executionContext ?? {},
+      });
+
+      return {
+        orderId: order.orderId,
+        signature: submitted.signature,
+      };
+    }
+
+    if (order.instructions === undefined || order.recentBlockhash === undefined) {
+      throw new Error('Prediction order builder did not return a signable transaction.');
     }
 
     const { signature } = await signPredictOrder({

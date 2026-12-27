@@ -291,34 +291,136 @@ export const NftGalleryChatCard = memo(function NftGalleryChatCard({
   );
 });
 
-/**
- * Matches `otaku-web/src/components/chat-cards/SwapPreviewCard.tsx`:
- * Title + pair pill + green Best Route pill, From/To boxes with circular arrow divider, details grid.
- */
+const SOL_MINT_FALLBACK = 'So11111111111111111111111111111111111111112';
+
+const USDC_MINT_FALLBACK = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+
+const SOL_ICON_FALLBACK =
+  'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png';
+
+const USDC_ICON_FALLBACK =
+  'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/logo.png';
+
+function resolveSwapLogoUri(logoUrl: string | null, mint: string, symbol: string): string | null {
+  if (logoUrl && logoUrl.trim().length > 0) {
+    return logoUrl.trim();
+  }
+
+  const upper = symbol.trim().toUpperCase();
+
+  if (mint === SOL_MINT_FALLBACK || upper === 'SOL') {
+    return SOL_ICON_FALLBACK;
+  }
+
+  if (mint === USDC_MINT_FALLBACK || upper === 'USDC') {
+    return USDC_ICON_FALLBACK;
+  }
+
+  return null;
+}
+
+function formatHumanSwapAmount(raw: string, mint: string, symbol: string): string {
+  const trimmed = raw.trim();
+  const num = Number(trimmed);
+
+  if (!Number.isFinite(num) || num <= 0) {
+    return trimmed;
+  }
+
+  // Defensive guard for legacy cached cards that stored raw base units (e.g. 1000000000 lamports).
+  const isIntegerString = /^\d+$/u.test(trimmed);
+  let displayNum = num;
+
+  if (isIntegerString && num >= 100_000) {
+    const upper = symbol.trim().toUpperCase();
+
+    const inferredDecimals =
+      mint === SOL_MINT_FALLBACK || upper === 'SOL' ? 9 : 6;
+
+    displayNum = num / 10 ** inferredDecimals;
+  }
+
+  if (displayNum >= 1_000) {
+    return displayNum.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  }
+
+  if (displayNum >= 1) {
+    return Number(displayNum.toFixed(4)).toString();
+  }
+
+  if (displayNum >= 0.0001) {
+    return Number(displayNum.toFixed(6)).toString();
+  }
+
+  return displayNum.toPrecision(3);
+}
+
+function isBrandFreeRateLabel(rateLabel: string | null): boolean {
+  if (!rateLabel || rateLabel.trim().length === 0) {
+    return false;
+  }
+
+  return !/\b(?:jupiter|jupiterz|raydium|orca|meteora|phoenix|iris|okx|dFlow)\b/iu.test(rateLabel);
+}
+
 export const SwapPreviewChatCard = memo(function SwapPreviewChatCard({
   card,
 }: {
   card: SwapPreviewCardData;
 }) {
+  const inputLogo = resolveSwapLogoUri(card.inputLogoUrl, card.inputMint, card.inputSymbol);
+  const outputLogo = resolveSwapLogoUri(card.outputLogoUrl, card.outputMint, card.outputSymbol);
+  const displayIn = formatHumanSwapAmount(card.inputAmount, card.inputMint, card.inputSymbol);
+
+  const displayOut = formatHumanSwapAmount(
+    card.estimatedOutputAmount,
+    card.outputMint,
+    card.outputSymbol,
+  );
+
+  const computedRate = isBrandFreeRateLabel(card.rateLabel)
+    ? card.rateLabel
+    : (() => {
+        const inN = Number(displayIn.replace(/,/gu, ''));
+        const outN = Number(displayOut.replace(/,/gu, ''));
+
+        if (!Number.isFinite(inN) || !Number.isFinite(outN) || inN <= 0 || outN <= 0) {
+          return null;
+        }
+
+        const ratio = outN / inN;
+
+        const fmt =
+          ratio >= 1_000
+            ? ratio.toLocaleString('en-US', { maximumFractionDigits: 2 })
+            : ratio >= 1
+              ? Number(ratio.toFixed(4)).toString()
+              : Number(ratio.toFixed(6)).toString();
+
+        return `1 ${card.inputSymbol} ≈ ${fmt} ${card.outputSymbol}`;
+      })();
+
   return (
     <ChatCardSurface>
       <WebCardHeader
-        title="Swap Order Preview"
-        pills={[
-          { label: `$${card.inputSymbol} → $${card.outputSymbol}` },
-          { label: `Best Route: ${card.routeLabel ?? 'Jupiter'}`, tone: 'green' },
-        ]}
+        title="Swap"
+        pills={[{ label: `${card.inputSymbol} → ${card.outputSymbol}` }]}
       />
 
       <View style={styles.swapStack}>
         <View style={styles.swapLegBox}>
           <View style={styles.rowBetween}>
             <View style={styles.identity}>
-              <TokenAvatar uri={card.inputLogoUrl} label={card.inputSymbol} size={28} />
-              <AppText style={styles.subtitle}>You pay</AppText>
+              <View style={styles.swapLogoOutline}>
+                <TokenAvatar uri={inputLogo} label={card.inputSymbol} size={32} />
+              </View>
+              <View style={styles.flexCol}>
+                <AppText style={styles.swapLegLabel}>You pay</AppText>
+                <AppText style={styles.swapLegSymbol}>{card.inputSymbol}</AppText>
+              </View>
             </View>
-            <AppText style={styles.title}>
-              {card.inputAmount} {card.inputSymbol}
+            <AppText style={styles.swapAmountIn} numberOfLines={1}>
+              {displayIn}
             </AppText>
           </View>
         </View>
@@ -330,21 +432,29 @@ export const SwapPreviewChatCard = memo(function SwapPreviewChatCard({
         <View style={styles.swapLegBox}>
           <View style={styles.rowBetween}>
             <View style={styles.identity}>
-              <TokenAvatar uri={card.outputLogoUrl} label={card.outputSymbol} size={28} />
-              <AppText style={styles.subtitle}>You receive</AppText>
+              <View style={styles.swapLogoOutline}>
+                <TokenAvatar uri={outputLogo} label={card.outputSymbol} size={32} />
+              </View>
+              <View style={styles.flexCol}>
+                <AppText style={styles.swapLegLabel}>You receive</AppText>
+                <AppText style={styles.swapLegSymbol}>{card.outputSymbol}</AppText>
+              </View>
             </View>
-            <AppText style={styles.greenAmount}>
-              {card.estimatedOutputAmount} {card.outputSymbol}
+            <AppText style={styles.swapAmountOut} numberOfLines={1}>
+              {displayOut}
             </AppText>
           </View>
         </View>
       </View>
 
-      <View style={styles.statsRow}>
-        <StatPill label="Rate" value={card.rateLabel ?? 'Market'} />
-        <StatPill label="Slippage" value={`${(card.slippageBps / 100).toFixed(2)}%`} />
-        <StatPill label="Fee" value={card.networkFeeLabel ?? 'Sponsored'} />
-      </View>
+      {computedRate ? (
+        <View style={styles.swapRateBar}>
+          <AppText style={styles.swapRateLabel}>Rate</AppText>
+          <AppText style={styles.swapRateValue} numberOfLines={1}>
+            {computedRate}
+          </AppText>
+        </View>
+      ) : null}
 
       <PrimaryCardButton
         label="Confirm Swap"
@@ -357,11 +467,11 @@ export const SwapPreviewChatCard = memo(function SwapPreviewChatCard({
             params: {
               inputMint: card.inputMint,
               inputSymbol: card.inputSymbol,
-              inputIconUrl: card.inputLogoUrl ?? '',
-              initialAmount: card.inputAmount,
+              inputIconUrl: inputLogo ?? '',
+              initialAmount: displayIn.replace(/,/gu, ''),
               outputMint: card.outputMint,
               outputSymbol: card.outputSymbol,
-              outputIconUrl: card.outputLogoUrl ?? '',
+              outputIconUrl: outputLogo ?? '',
             },
           } as never);
         }}
@@ -653,27 +763,75 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   swapLegBox: {
-    backgroundColor: '#252525',
+    backgroundColor: '#252528',
     borderRadius: 14,
-    padding: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  swapLogoOutline: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.10)',
+    overflow: 'hidden',
+  },
+  swapLegLabel: {
+    fontFamily: Fonts.regular,
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.50)',
+  },
+  swapLegSymbol: {
+    fontFamily: Fonts.semibold,
+    fontSize: 14.5,
+    color: '#FFFFFF',
+  },
+  swapAmountIn: {
+    fontFamily: Fonts.semibold,
+    fontSize: 18,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+    textAlign: 'right',
+  },
+  swapAmountOut: {
+    fontFamily: Fonts.semibold,
+    fontSize: 18,
+    color: '#27C840',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+    textAlign: 'right',
   },
   swapArrowCircle: {
     alignSelf: 'center',
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#1E1E1E',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#1B1B1E',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.10)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: -11,
+    marginVertical: -12,
     zIndex: 2,
   },
-  greenAmount: {
+  swapRateBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  swapRateLabel: {
+    fontFamily: Fonts.regular,
+    fontSize: 12.5,
+    color: 'rgba(255, 255, 255, 0.48)',
+  },
+  swapRateValue: {
     fontFamily: Fonts.medium,
-    fontSize: 14.5,
-    color: '#27C840',
+    fontSize: 12.5,
+    color: 'rgba(255, 255, 255, 0.84)',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+    textAlign: 'right',
   },
   outcomeList: {
     gap: 6,

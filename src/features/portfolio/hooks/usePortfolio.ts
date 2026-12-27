@@ -20,6 +20,7 @@ import {
 } from '@/services/perps/perpsRealtimeParsers';
 import { fetchBalanceHistory } from '@/services/portfolio/balanceHistoryApi';
 import { fetchPortfolio, type UnifiedPortfolio } from '@/services/portfolio/portfolioApi';
+import { nftRepository } from '@/features/nft-details/data/nftRepository';
 import { fetchPredictPositions, type PredictPosition } from '@/services/prediction/predictionApi';
 import { resolveUserAvatarUri } from '@/services/profile/defaultAvatars';
 import { profileRepository as walletProfileRepository } from '@/services/profile/profileRepository';
@@ -100,6 +101,7 @@ export function usePortfolio(): UsePortfolioResult {
         ]);
 
         setPortfolio(nextPortfolio);
+        nftRepository.seedFromPortfolio(nextPortfolio.collectibles);
         setRawPerpPositions(nextPerps);
         setRawPositions(nextPositions);
         setBalanceHistory(history.points.map((point) => point.usdValue));
@@ -263,8 +265,14 @@ export function usePortfolio(): UsePortfolioResult {
       (portfolio?.collectibles ?? []).map((collectible) => ({
         id: collectible.id,
         name: collectible.name,
-        collection: collectible.symbol,
+        collection: collectible.collectionName || collectible.symbol,
         image: { uri: collectible.image },
+        imageUrl: collectible.image,
+        description: collectible.description,
+        symbol: collectible.symbol,
+        collectionCoingeckoId: collectible.collectionCoingeckoId,
+        floorPriceUsd: collectible.floorPriceUsd,
+        volume24hUsd: collectible.volume24hUsd,
       })),
     [portfolio],
   );

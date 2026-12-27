@@ -16,6 +16,8 @@ interface RecipientInputCardProps {
   onChangeText: (text: string) => void;
 }
 
+const ACTION_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 } as const;
+
 export const RecipientInputCard = memo(function RecipientInputCard({
   value,
   onChangeText,
@@ -37,6 +39,10 @@ export const RecipientInputCard = memo(function RecipientInputCard({
     }
   }, [onChangeText]);
 
+  const handleClear = useCallback(() => {
+    onChangeText('');
+  }, [onChangeText]);
+
   return (
     <View style={styles.container}>
       <View style={styles.inputRow}>
@@ -49,14 +55,27 @@ export const RecipientInputCard = memo(function RecipientInputCard({
           autoCorrect={false}
           style={styles.textInput}
         />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Paste address from clipboard"
-          onPress={handlePaste}
-          style={({ pressed }) => [styles.pasteButton, pressed && styles.pressed]}
-        >
-          <AppText style={styles.pasteText}>{t('sendUi.paste')}</AppText>
-        </Pressable>
+        {value.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear recipient address"
+            hitSlop={ACTION_HIT_SLOP}
+            onPress={handleClear}
+            style={({ pressed }) => [styles.pasteButton, pressed && styles.pressed]}
+          >
+            <AppText style={styles.pasteText}>Clear</AppText>
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Paste address from clipboard"
+            hitSlop={ACTION_HIT_SLOP}
+            onPress={handlePaste}
+            style={({ pressed }) => [styles.pasteButton, pressed && styles.pressed]}
+          >
+            <AppText style={styles.pasteText}>{t('sendUi.paste')}</AppText>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -68,10 +87,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#202020',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     marginTop: 14,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 3,
   },
   inputRow: {
     flexDirection: 'row',
@@ -84,21 +108,27 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontFamily: Fonts.displayRegular,
     fontSize: 15,
-    lineHeight: 18,
-    padding: 0,
+    lineHeight: 20,
+    paddingLeft: 4,
+    paddingVertical: 0,
   },
   pasteButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 100,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    minHeight: 36,
+    minWidth: 62,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   pasteText: {
     color: '#FFFFFF',
-    fontFamily: Fonts.displayRegular,
+    fontFamily: Fonts.medium,
     fontSize: 13,
+    lineHeight: 16,
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.88,
+    transform: [{ scale: 0.96 }],
   },
 });

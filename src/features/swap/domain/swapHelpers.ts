@@ -1,5 +1,99 @@
 const MAX_INTEGER_DIGITS = 12;
 
+export const NATIVE_SOL_MINT_ADDRESS = 'So11111111111111111111111111111111111111112';
+
+/** Native SOL reserved on Send to cover base + priority transaction fees. */
+export const SEND_SOL_FEE_RESERVE = 0.001;
+
+/** Native SOL reserved on Swap to cover base/priority fees + WSOL/ATA rent (~0.00204 SOL). */
+export const SWAP_SOL_FEE_RESERVE = 0.005;
+
+export function isNativeSolAsset(token: {
+  readonly id: string;
+  readonly ticker: string;
+  readonly mint?: string;
+}): boolean {
+  if (token.id.toLowerCase() === 'sol') {
+    return true;
+  }
+
+  if (token.mint === NATIVE_SOL_MINT_ADDRESS) {
+    return true;
+  }
+
+  return token.ticker.replace(/^\$/u, '').trim().toUpperCase() === 'SOL';
+}
+
+export function formatCleanTicker(ticker: string): string {
+  return ticker.replace(/^\$/u, '').trim();
+}
+
+export function formatTokenBalanceDisplay(balance: number, ticker: string): string {
+  const unit = formatCleanTicker(ticker);
+
+  if (!Number.isFinite(balance) || balance <= 0) {
+    return `0 ${unit}`;
+  }
+
+  if (balance < 0.0001) {
+    return `${balance.toFixed(6).replace(/\.?0+$/u, '')} ${unit}`;
+  }
+
+  if (balance < 1) {
+    return `${balance.toFixed(4).replace(/\.?0+$/u, '')} ${unit}`;
+  }
+
+  if (balance < 1_000) {
+    return `${balance.toLocaleString('en-US', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 4,
+    })} ${unit}`;
+  }
+
+  return `${balance.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} ${unit}`;
+}
+
+/**
+ * Computes an exact floored decimal input string for `50%` or `MAX` quick-fill.
+ * Floors at `decimals` so floating-point rounding never exceeds spendable wallet balance.
+ */
+export function computeQuickFillAmount(input: {
+  readonly balance: number;
+  readonly fraction: 0.5 | 1;
+  readonly decimals?: number;
+  readonly feeReserve?: number;
+}): string {
+  const safeDecimals = Math.max(0, Math.min(9, Math.trunc(input.decimals ?? 9)));
+  const reserve = Math.max(0, input.feeReserve ?? 0);
+  const spendable = Number.isFinite(input.balance) ? Math.max(0, input.balance - reserve) : 0;
+
+  if (spendable <= 0) {
+    return '0';
+  }
+
+  const target = spendable * input.fraction;
+
+  if (safeDecimals === 0) {
+    const whole = Math.floor(target + 1e-9);
+
+    return whole > 0 ? String(whole) : '0';
+  }
+
+  const scale = 10 ** safeDecimals;
+  const flooredUnits = Math.floor(target * scale + 1e-9);
+
+  if (flooredUnits <= 0) {
+    return '0';
+  }
+
+  const formatted = (flooredUnits / scale).toFixed(safeDecimals).replace(/\.?0+$/u, '');
+
+  return formatted.length > 0 ? formatted : '0';
+}
+
 /**
  * Enforces strict unsigned decimal input (`0-9` and at most one `.`).
  * Strips letters, symbols, spaces, and duplicate decimal points on keystroke or paste.

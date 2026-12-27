@@ -20,14 +20,18 @@ import {
   USDC_MINT,
 } from '@/shared/tokens/tokenMetadata';
 import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
+import type { AmountQuickPreset } from '../components/TokenAmountCard';
 import { MOCK_SWAP_TOKENS } from '../data/mockSwapTokens';
 import {
   baseUnitsToHumanAmount,
   calculateSwapOutput,
+  computeQuickFillAmount,
   formatDollarAmount,
   formatSwapAmount,
   humanAmountToBaseUnits,
+  isNativeSolAsset,
   sanitizeDecimalInput,
+  SWAP_SOL_FEE_RESERVE,
 } from '../domain/swapHelpers';
 import {
   isValidSolanaMint,
@@ -73,17 +77,14 @@ function mergeWithWalletToken(tokens: readonly SwapToken[], current: SwapToken):
   };
 }
 
-export function useSwapScreen(initialInput?: SwapInitialParams | string) {
-  const { showSuccess, showError } = useNotification();
-  const { tokens } = useWalletTokens();
+export function useSwapScreen(initialInput?: SwapInitialParams) {
+  const { showSuccess, showError, showWarning } = useNotification();
+  const { tokens, refresh: refreshTokens } = useWalletTokens();
 
-  const normalizedParams: SwapInitialParams = useMemo(() => {
-    if (typeof initialInput === 'string') {
-      return { inputToken: initialInput };
-    }
-
-    return initialInput ?? {};
-  }, [initialInput]);
+  const normalizedParams: SwapInitialParams = useMemo(
+    () => initialInput ?? {},
+    [initialInput],
+  );
 
   const solFallback = useMemo(
     () =>
@@ -371,6 +372,80 @@ export function useSwapScreen(initialInput?: SwapInitialParams | string) {
 
   const hasInsufficientBalance = parsedInput > 0 && parsedInput > inputToken.balance;
 
+  const inputFeeReserve = isNativeSolAsset(inputToken) ? SWAP_SOL_FEE_RESERVE : 0;
+
+  const halfPresetAmount = useMemo(
+    () =>
+      computeQuickFillAmount({
+        balance: inputToken.balance,
+        fraction: 0.5,
+        decimals: inputToken.decimals ?? 9,
+        feeReserve: inputFeeReserve,
+      }),
+    [inputFeeReserve, inputToken.balance, inputToken.decimals],
+  );
+
+  const maxPresetAmount = useMemo(
+    () =>
+      computeQuickFillAmount({
+        balance: inputToken.balance,
+        fraction: 1,
+        decimals: inputToken.decimals ?? 9,
+        feeReserve: inputFeeReserve,
+      }),
+    [inputFeeReserve, inputToken.balance, inputToken.decimals],
+  );
+
+  const activePreset: AmountQuickPreset = useMemo(() => {
+    if (inputAmount.length === 0 || parsedInput <= 0) {
+      return null;
+    }
+
+    if (maxPresetAmount !== '0' && inputAmount === maxPresetAmount) {
+      return 'max';
+    }
+
+    if (halfPresetAmount !== '0' && inputAmount === halfPresetAmount) {
+      return 'half';
+    }
+
+    return null;
+  }, [halfPresetAmount, inputAmount, maxPresetAmount, parsedInput]);
+
+  const applyHalf = useCallback(() => {
+    if (inputToken.balance <= 0) {
+      return;
+    }
+
+    if (inputFeeReserve > 0 && inputToken.balance <= inputFeeReserve) {
+      showWarning(
+        'Network Fee Reserve',
+        `Keep at least ${SWAP_SOL_FEE_RESERVE} SOL for Solana transaction fees & account rent.`,
+      );
+
+      return;
+    }
+
+    setInputAmountState(halfPresetAmount === '0' ? '' : halfPresetAmount);
+  }, [halfPresetAmount, inputFeeReserve, inputToken.balance, showWarning]);
+
+  const applyMax = useCallback(() => {
+    if (inputToken.balance <= 0) {
+      return;
+    }
+
+    if (inputFeeReserve > 0 && inputToken.balance <= inputFeeReserve) {
+      showWarning(
+        'Network Fee Reserve',
+        `Keep at least ${SWAP_SOL_FEE_RESERVE} SOL for Solana transaction fees & account rent.`,
+      );
+
+      return;
+    }
+
+    setInputAmountState(maxPresetAmount === '0' ? '' : maxPresetAmount);
+  }, [inputFeeReserve, inputToken.balance, maxPresetAmount, showWarning]);
+
   const switchTokens = useCallback(() => {
     setInputToken(outputToken);
     setOutputToken(inputToken);
@@ -477,6 +552,7 @@ export function useSwapScreen(initialInput?: SwapInitialParams | string) {
       );
       setInputAmountState('');
       setQuote(null);
+      void refreshTokens();
     } catch (cause) {
       console.error('[useSwapScreen] Swap failed:', cause);
       showError('Swap Failed', cause instanceof Error ? cause.message : 'Transaction could not be executed');
@@ -494,6 +570,7 @@ export function useSwapScreen(initialInput?: SwapInitialParams | string) {
     outputMint,
     outputToken.ticker,
     parsedInput,
+    refreshTokens,
     showError,
     showSuccess,
   ]);
@@ -507,6 +584,9 @@ export function useSwapScreen(initialInput?: SwapInitialParams | string) {
     outputAmount,
     inputDollarAmount,
     outputDollarAmount,
+    activePreset,
+    applyHalf,
+    applyMax,
     switchTokens,
     isQuoting,
     isSwapping,

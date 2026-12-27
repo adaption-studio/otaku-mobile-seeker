@@ -40,7 +40,7 @@ export function stripLeadingDollar(raw: string): string {
 }
 
 export function isValidSolanaMint(candidate: string | undefined): candidate is string {
-  return typeof candidate === 'string' && BASE58_MINT_PATTERN.test(candidate.trim());
+  return candidate !== undefined && BASE58_MINT_PATTERN.test(candidate.trim());
 }
 
 export function safeHttpsIcon(rawUrl: string | undefined): { readonly uri: string } | null {
@@ -178,10 +178,15 @@ export function resolveTokenCandidate(
   };
 }
 
+export interface ResolvedInitialSwapPair {
+  readonly defaultInput: SwapToken;
+  readonly defaultOutput: SwapToken;
+}
+
 export function resolveInitialSwapPair(
   params: SwapInitialParams,
   deps: ResolveSwapPairDependencies,
-): { readonly defaultInput: SwapToken; readonly defaultOutput: SwapToken } {
+): ResolvedInitialSwapPair {
   const hasExplicitOutput = Boolean(
     params.outputMint || params.outputToken || params.outputSymbol,
   );

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -34,6 +34,14 @@ export const SwapScreen = memo(function SwapScreen({
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
 
+  const resolvedParams = useMemo<SwapInitialParams | undefined>(() => {
+    if (initialParams !== undefined) {
+      return initialParams;
+    }
+
+    return initialTokenTicker !== undefined ? { inputToken: initialTokenTicker } : undefined;
+  }, [initialParams, initialTokenTicker]);
+
   const {
     availableTokens,
     inputToken,
@@ -43,6 +51,9 @@ export const SwapScreen = memo(function SwapScreen({
     outputAmount,
     inputDollarAmount,
     outputDollarAmount,
+    activePreset,
+    applyHalf,
+    applyMax,
     switchTokens,
     isQuoting,
     isSwapping,
@@ -52,7 +63,7 @@ export const SwapScreen = memo(function SwapScreen({
     openPicker,
     closePicker,
     selectToken,
-  } = useSwapScreen(initialParams ?? initialTokenTicker);
+  } = useSwapScreen(resolvedParams);
 
   const handleClose = useCallback(() => {
     if (router.canGoBack()) {
@@ -81,11 +92,16 @@ export const SwapScreen = memo(function SwapScreen({
           <View style={styles.swapCardsContainer}>
             {/* Input Token Card (Figma node 447:2262) */}
             <TokenAmountCard
+              label="You pay"
               token={inputToken}
               amount={inputAmount}
               onChangeAmount={setInputAmount}
               dollarAmount={inputDollarAmount}
               onPressTokenSelect={() => openPicker('input')}
+              onPressHalf={applyHalf}
+              onPressMax={applyMax}
+              activePreset={activePreset}
+              hasInsufficientBalance={hasInsufficientBalance}
               isEditable={true}
               showFeeInfo={false}
             />
@@ -95,6 +111,7 @@ export const SwapScreen = memo(function SwapScreen({
 
             {/* Output Token Card (Figma node 447:2275) */}
             <TokenAmountCard
+              label="You receive"
               token={outputToken}
               amount={outputAmount}
               dollarAmount={outputDollarAmount}
@@ -115,7 +132,7 @@ export const SwapScreen = memo(function SwapScreen({
             style={({ pressed }) => [
               styles.swapButton,
               (isSwapping || hasInsufficientBalance) && styles.swapButtonDisabled,
-              pressed && styles.pressed,
+              pressed && !isSwapping && !hasInsufficientBalance && styles.pressed,
             ]}
           >
             {isSwapping ? (
@@ -123,7 +140,7 @@ export const SwapScreen = memo(function SwapScreen({
             ) : (
               <AppText style={styles.swapButtonText}>
                 {hasInsufficientBalance
-                  ? `Insufficient ${inputToken.ticker} balance`
+                  ? `Insufficient ${inputToken.ticker.replace(/^\$/u, '')} balance`
                   : t('swapUi.makeSwap')}
               </AppText>
             )}
@@ -171,9 +188,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 36,
+    shadowColor: '#FF4245',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.24,
+    shadowRadius: 14,
+    elevation: 4,
   },
   swapButtonDisabled: {
-    opacity: 0.6,
+    opacity: 0.55,
+    shadowOpacity: 0,
   },
   swapButtonText: {
     color: '#FFFFFF',
@@ -182,6 +205,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   pressed: {
-    opacity: 0.8,
+    opacity: 0.9,
+    transform: [{ scale: 0.96 }],
   },
 });

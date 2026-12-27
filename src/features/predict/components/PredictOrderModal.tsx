@@ -15,9 +15,15 @@ import { AppSquircle } from '@/design/components/AppSquircle';
 import { AppText } from '@/design/components/AppText';
 import { palette } from '@/design/foundations/colors';
 import { Fonts } from '@/design/foundations/fonts';
-import { sanitizeDecimalInput } from '@/features/swap/domain/swapHelpers';
+import {
+  computeQuickFillAmount,
+  formatTokenBalanceDisplay,
+  sanitizeDecimalInput,
+} from '@/features/swap/domain/swapHelpers';
 import type { PredictQuote, PredictSide } from '@/services/prediction/predictionApi';
 import { useTranslation } from '@/shared/hooks/useTranslation';
+import { USDC_MINT } from '@/shared/tokens/tokenMetadata';
+import { useWalletTokens } from '@/shared/tokens/useWalletTokens';
 import { predictRepository } from '../data/predictRepository';
 import type { PredictOutcomeItem } from '../domain/predictTypes';
 
@@ -32,7 +38,12 @@ type PredictOrderModalProps = {
   onConfirm: (outcome: PredictOutcomeItem, amountUsdc: string) => Promise<boolean | void>;
 };
 
-const QUICK_AMOUNTS = ['20', '50', '100', '250'];
+/** Official Jupiter Prediction API v1 minimum buy deposit ($5.00 USDC = 5,000,000 micro-USDC). */
+const MIN_PREDICTION_ORDER_USDC = 5;
+
+const BALANCE_HIT_SLOP = { top: 10, bottom: 8, left: 10, right: 8 } as const;
+
+const PRESET_HIT_SLOP = { top: 6, bottom: 6, left: 3, right: 3 } as const;
 
 export const PredictOrderModal = memo(function PredictOrderModal({
   visible,
@@ -46,14 +57,32 @@ export const PredictOrderModal = memo(function PredictOrderModal({
 }: PredictOrderModalProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const [amount, setAmountState] = useState('20');
+  const { tokens } = useWalletTokens();
+  const [amount, setAmountState] = useState('');
+
+  const usdcBalance = useMemo(() => {
+    const usdc = tokens.find(
+      (tok) => tok.mint === USDC_MINT || tok.id.toLowerCase() === 'usdc',
+    );
+
+    return usdc?.balance ?? 0;
+  }, [tokens]);
 
   const setAmount = useCallback((nextAmount: string) => {
     setAmountState(sanitizeDecimalInput(nextAmount, 6));
   }, []);
 
   const [liveQuote, setLiveQuote] = useState<PredictQuote | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   const [isQuoting, setIsQuoting] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setLiveQuote(null);
+      setQuoteError(null);
+      setIsQuoting(false);
+    }
+  }, [visible]);
 
   const parsedAmount = useMemo(() => {
     const val = Number(amount);
@@ -61,10 +90,57 @@ export const PredictOrderModal = memo(function PredictOrderModal({
     return Number.isFinite(val) && val > 0 ? val : 0;
   }, [amount]);
 
-  // Fetch real quote from Panta API when amount or outcome changes
+  const isBelowMinimum = parsedAmount > 0 && parsedAmount < MIN_PREDICTION_ORDER_USDC;
+  const hasInsufficientUsdc = parsedAmount > 0 && parsedAmount > usdcBalance;
+
+  const halfPresetAmount = useMemo(
+    () => computeQuickFillAmount({ balance: usdcBalance, fraction: 0.5, decimals: 6 }),
+    [usdcBalance],
+  );
+
+  const maxPresetAmount = useMemo(
+    () => computeQuickFillAmount({ balance: usdcBalance, fraction: 1, decimals: 6 }),
+    [usdcBalance],
+  );
+
+  const activePreset = useMemo<'half' | 'max' | null>(() => {
+    if (amount.length === 0 || parsedAmount <= 0) {
+      return null;
+    }
+
+    if (maxPresetAmount !== '0' && amount === maxPresetAmount) {
+      return 'max';
+    }
+
+    if (halfPresetAmount !== '0' && amount === halfPresetAmount) {
+      return 'half';
+    }
+
+    return null;
+  }, [amount, halfPresetAmount, maxPresetAmount, parsedAmount]);
+
+  const handlePressHalf = useCallback(() => {
+    if (usdcBalance <= 0) {
+      return;
+    }
+
+    setAmountState(halfPresetAmount === '0' ? '' : halfPresetAmount);
+  }, [halfPresetAmount, usdcBalance]);
+
+  const handlePressMax = useCallback(() => {
+    if (usdcBalance <= 0) {
+      return;
+    }
+
+    setAmountState(maxPresetAmount === '0' ? '' : maxPresetAmount);
+  }, [maxPresetAmount, usdcBalance]);
+
+  // Fetch real quote from Jupiter Prediction API when amount meets $5 minimum & balance
   useEffect(() => {
-    if (!visible || !outcome || parsedAmount <= 0) {
+    if (!visible || !outcome || parsedAmount < MIN_PREDICTION_ORDER_USDC || hasInsufficientUsdc) {
       setLiveQuote(null);
+      setQuoteError(null);
+      setIsQuoting(false);
 
       return;
     }
@@ -77,6 +153,7 @@ export const PredictOrderModal = memo(function PredictOrderModal({
 
     const timer = setTimeout(() => {
       setIsQuoting(true);
+      setQuoteError(null);
 
       void predictRepository
         .quoteOrder({
@@ -87,11 +164,15 @@ export const PredictOrderModal = memo(function PredictOrderModal({
         .then((quote) => {
           if (!isCancelled) {
             setLiveQuote(quote);
+            setQuoteError(null);
           }
         })
-        .catch(() => {
+        .catch((err) => {
           if (!isCancelled) {
             setLiveQuote(null);
+            setQuoteError(
+              err instanceof Error ? err.message : 'Unable to quote this prediction outcome.',
+            );
           }
         })
         .finally(() => {
@@ -105,61 +186,95 @@ export const PredictOrderModal = memo(function PredictOrderModal({
       isCancelled = true;
       clearTimeout(timer);
     };
-  }, [visible, outcome, amount, parsedAmount, marketId]);
+  }, [visible, outcome, amount, parsedAmount, marketId, hasInsufficientUsdc]);
 
   const potentialPayout = useMemo(() => {
-    if (!outcome || parsedAmount === 0) {
-      return '0.00';
+    if (!outcome || parsedAmount <= 0 || isBelowMinimum) {
+      return '—';
     }
 
     if (liveQuote) {
       const sharesNum = Number(liveQuote.shares);
 
       if (Number.isFinite(sharesNum) && sharesNum > 0) {
-        return sharesNum.toFixed(2);
+        return `$${sharesNum.toFixed(2)}`;
       }
     }
 
-    const multiplierNum = Number(outcome.multiplier.replace('x', ''));
-
-    if (Number.isFinite(multiplierNum) && multiplierNum > 0) {
-      return (parsedAmount * multiplierNum).toFixed(2);
+    if (quoteError !== null) {
+      return '—';
     }
 
     const prob = outcome.probabilityPercent / 100;
 
-    return (parsedAmount / (prob || 0.5)).toFixed(2);
-  }, [outcome, parsedAmount, liveQuote]);
+    if (prob <= 0) {
+      return '—';
+    }
+
+    return `$${(parsedAmount / prob).toFixed(2)}`;
+  }, [outcome, parsedAmount, isBelowMinimum, liveQuote, quoteError]);
 
   const displayShares = useMemo(() => {
     if (liveQuote) {
-      return `${liveQuote.shares} shares`;
+      const sharesNum = Number(liveQuote.shares);
+
+      return Number.isFinite(sharesNum)
+        ? `${sharesNum.toFixed(2)} shares`
+        : `${liveQuote.shares} shares`;
     }
 
-    if (!outcome || parsedAmount === 0) {
-      return '0.0 shares';
+    if (!outcome || parsedAmount <= 0 || isBelowMinimum || quoteError !== null) {
+      return '—';
     }
 
-    const prob = outcome.probabilityPercent / 100 || 0.5;
+    const prob = outcome.probabilityPercent / 100;
 
-    return `${(parsedAmount / prob).toFixed(1)} shares`;
-  }, [liveQuote, outcome, parsedAmount]);
+    if (prob <= 0) {
+      return '—';
+    }
+
+    return `~${(parsedAmount / prob).toFixed(2)} shares`;
+  }, [liveQuote, outcome, parsedAmount, isBelowMinimum, quoteError]);
 
   const displayFee = useMemo(() => {
-    if (liveQuote?.feeUsdc) {
+    if (isQuoting) {
+      return 'Quoting…';
+    }
+
+    if (liveQuote?.feeUsdc !== undefined) {
       return `$${liveQuote.feeUsdc} USDC`;
     }
 
-    return '0.05 USDC';
-  }, [liveQuote]);
+    return '—';
+  }, [isQuoting, liveQuote]);
+
+  const validationMessage = useMemo(() => {
+    if (isBelowMinimum) {
+      return `Minimum prediction order is $${MIN_PREDICTION_ORDER_USDC} USDC.`;
+    }
+
+    if (hasInsufficientUsdc) {
+      return `Insufficient USDC balance (available: ${formatTokenBalanceDisplay(usdcBalance, 'USDC')}).`;
+    }
+
+    return error ?? quoteError;
+  }, [error, hasInsufficientUsdc, isBelowMinimum, quoteError, usdcBalance]);
+
+  const canConfirm =
+    outcome !== null &&
+    !isSubmitting &&
+    !isQuoting &&
+    parsedAmount >= MIN_PREDICTION_ORDER_USDC &&
+    !hasInsufficientUsdc &&
+    outcome.probabilityPercent > 0;
 
   const handleConfirm = useCallback(() => {
-    if (!outcome || parsedAmount <= 0) {
+    if (!outcome || !canConfirm) {
       return;
     }
 
     void onConfirm(outcome, amount);
-  }, [outcome, parsedAmount, amount, onConfirm]);
+  }, [outcome, canConfirm, amount, onConfirm]);
 
   if (!outcome) {
     return null;
@@ -230,10 +345,37 @@ export const PredictOrderModal = memo(function PredictOrderModal({
             </View>
           </AppSquircle>
 
-          {/* Amount Input */}
+          {/* Amount Input — Live USDC Balance + 50% / MAX (zero static dollar presets) */}
           <View style={styles.amountSection}>
-            <AppText style={styles.inputLabel}>Prediction Amount</AppText>
-            <View style={styles.inputWrapper}>
+            <View style={styles.amountLabelRow}>
+              <AppText style={styles.inputLabel}>
+                {`Prediction Amount · Min $${MIN_PREDICTION_ORDER_USDC}`}
+              </AppText>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Available balance ${formatTokenBalanceDisplay(usdcBalance, 'USDC')}. Tap to use max`}
+                hitSlop={BALANCE_HIT_SLOP}
+                onPress={handlePressMax}
+                style={({ pressed }) => [pressed && styles.scalePressed]}
+              >
+                <AppText
+                  allowFontScaling={false}
+                  style={[
+                    styles.balanceText,
+                    hasInsufficientUsdc && styles.balanceTextError,
+                  ]}
+                >
+                  {`Balance: ${formatTokenBalanceDisplay(usdcBalance, 'USDC')}`}
+                </AppText>
+              </Pressable>
+            </View>
+
+            <View
+              style={[
+                styles.inputWrapper,
+                (isBelowMinimum || hasInsufficientUsdc) && styles.inputWrapperError,
+              ]}
+            >
               <AppText style={styles.currencyPrefix}>$</AppText>
               <TextInput
                 value={amount}
@@ -245,31 +387,57 @@ export const PredictOrderModal = memo(function PredictOrderModal({
                 spellCheck={false}
                 maxLength={16}
                 placeholder="0"
-                placeholderTextColor="rgba(255, 255, 255, 0.3)"
+                placeholderTextColor="rgba(255, 255, 255, 0.28)"
                 style={styles.amountInput}
               />
-              <AppText style={styles.currencySuffix}>USDC</AppText>
-            </View>
-
-            {/* Quick Amount Chips */}
-            <View style={styles.quickChipsRow}>
-              {QUICK_AMOUNTS.map((q) => {
-                const isSelected = amount === q;
-
-                return (
+              <View style={styles.inlineRightControls}>
+                <AppText style={styles.currencySuffix}>USDC</AppText>
+                <View style={styles.presetTray}>
                   <Pressable
-                    key={q}
                     accessibilityRole="button"
-                    accessibilityLabel={`Set amount to ${q} dollars`}
-                    onPress={() => setAmount(q)}
-                    style={[styles.quickChip, isSelected && styles.quickChipActive]}
+                    accessibilityLabel="Use 50 percent of USDC balance"
+                    hitSlop={PRESET_HIT_SLOP}
+                    onPress={handlePressHalf}
+                    style={({ pressed }) => [
+                      styles.presetPill,
+                      activePreset === 'half' && styles.presetPillActive,
+                      pressed && styles.scalePressed,
+                    ]}
                   >
-                    <AppText style={[styles.quickChipText, isSelected && styles.quickChipTextActive]}>
-                      ${q}
+                    <AppText
+                      allowFontScaling={false}
+                      style={[
+                        styles.presetText,
+                        activePreset === 'half' && styles.presetTextActive,
+                      ]}
+                    >
+                      50%
                     </AppText>
                   </Pressable>
-                );
-              })}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Use max USDC balance"
+                    hitSlop={PRESET_HIT_SLOP}
+                    onPress={handlePressMax}
+                    style={({ pressed }) => [
+                      styles.presetPill,
+                      activePreset === 'max' && styles.presetPillActive,
+                      pressed && styles.scalePressed,
+                    ]}
+                  >
+                    <AppText
+                      allowFontScaling={false}
+                      style={[
+                        styles.presetText,
+                        styles.presetMaxText,
+                        activePreset === 'max' && styles.presetTextActive,
+                      ]}
+                    >
+                      MAX
+                    </AppText>
+                  </Pressable>
+                </View>
+              </View>
             </View>
           </View>
 
@@ -277,7 +445,7 @@ export const PredictOrderModal = memo(function PredictOrderModal({
           <View style={styles.breakdownCard}>
             <View style={styles.breakdownRow}>
               <AppText style={styles.breakdownLabel}>Potential Payout</AppText>
-              <AppText style={styles.breakdownValue}>${potentialPayout}</AppText>
+              <AppText style={styles.breakdownValue}>{potentialPayout}</AppText>
             </View>
             <View style={styles.breakdownRow}>
               <AppText style={styles.breakdownLabel}>Expected Shares</AppText>
@@ -292,25 +460,33 @@ export const PredictOrderModal = memo(function PredictOrderModal({
             </View>
           </View>
 
-          {error && <AppText style={styles.errorText}>{error}</AppText>}
+          {validationMessage !== null && (
+            <AppText style={styles.errorText}>{validationMessage}</AppText>
+          )}
 
           {/* Confirm Button */}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Confirm prediction for ${outcome.name}`}
             onPress={handleConfirm}
-            disabled={isSubmitting || parsedAmount <= 0}
+            disabled={!canConfirm}
             style={({ pressed }) => [
               styles.confirmButton,
-              (isSubmitting || parsedAmount <= 0) && styles.confirmDisabled,
-              pressed && styles.confirmPressed,
+              !canConfirm && styles.confirmDisabled,
+              pressed && canConfirm && styles.scalePressed,
             ]}
           >
             {isSubmitting ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               <AppText style={styles.confirmText}>
-                Confirm (${parsedAmount > 0 ? parsedAmount : '0'} USDC)
+                {hasInsufficientUsdc
+                  ? 'Insufficient USDC balance'
+                  : isBelowMinimum
+                    ? `Minimum $${MIN_PREDICTION_ORDER_USDC} USDC`
+                    : outcome.probabilityPercent <= 0
+                      ? 'Market Unavailable'
+                      : `Confirm ($${parsedAmount > 0 ? parsedAmount : '0'} USDC)`}
               </AppText>
             )}
           </Pressable>
@@ -404,21 +580,40 @@ const styles = StyleSheet.create({
   amountSection: {
     marginBottom: 16,
   },
+  amountLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    gap: 8,
+  },
   inputLabel: {
     fontFamily: Fonts.medium,
-    fontSize: 14,
+    fontSize: 13.5,
     color: 'rgba(255, 255, 255, 0.7)',
-    marginBottom: 8,
+  },
+  balanceText: {
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.58)',
+    fontVariant: ['tabular-nums'],
+  },
+  balanceTextError: {
+    color: '#FF6B6E',
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#252528',
     borderRadius: 16,
-    paddingHorizontal: 16,
+    paddingLeft: 14,
+    paddingRight: 8,
     height: 56,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  inputWrapperError: {
+    borderColor: 'rgba(255, 66, 69, 0.42)',
   },
   currencyPrefix: {
     fontFamily: Fonts.displayBold,
@@ -431,38 +626,51 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.displayBold,
     fontSize: 22,
     color: palette.white,
+    paddingVertical: 0,
+    fontVariant: ['tabular-nums'],
+  },
+  inlineRightControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   currencySuffix: {
     fontFamily: Fonts.medium,
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.5)',
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.48)',
   },
-  quickChipsRow: {
+  presetTray: {
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 10,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 10,
+    padding: 2,
+    gap: 3,
   },
-  quickChip: {
-    flex: 1,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#252528',
+  presetPill: {
+    height: 32,
+    minWidth: 44,
+    paddingHorizontal: 9,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
   },
-  quickChipActive: {
-    backgroundColor: 'rgba(255, 66, 69, 0.18)',
-    borderColor: '#FF4245',
+  presetPillActive: {
+    backgroundColor: 'rgba(255, 66, 69, 0.2)',
   },
-  quickChipText: {
-    fontFamily: Fonts.displayMedium,
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.8)',
+  presetText: {
+    fontFamily: Fonts.medium,
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.82)',
+    fontVariant: ['tabular-nums'],
   },
-  quickChipTextActive: {
-    color: '#FF4245',
+  presetMaxText: {
+    fontFamily: Fonts.semibold,
+    letterSpacing: 0.3,
+  },
+  presetTextActive: {
+    color: '#FF6B6E',
   },
   breakdownCard: {
     backgroundColor: '#252528',
@@ -514,10 +722,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   confirmDisabled: {
-    opacity: 0.4,
+    opacity: 0.45,
   },
-  confirmPressed: {
-    opacity: 0.85,
+  scalePressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.96 }],
   },
   confirmText: {
     fontFamily: Fonts.bold,

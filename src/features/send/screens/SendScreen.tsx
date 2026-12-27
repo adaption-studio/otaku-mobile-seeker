@@ -35,7 +35,7 @@ export const SendScreen = memo(function SendScreen({
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
 
-  const { tokens } = useWalletTokens();
+  const { tokens, refresh: refreshTokens } = useWalletTokens();
 
   const {
     token,
@@ -47,12 +47,18 @@ export const SendScreen = memo(function SendScreen({
     isPrivate,
     togglePrivate,
     dollarAmount,
+    hasInsufficientBalance,
+    activePreset,
+    applyHalf,
+    applyMax,
     isSending,
     executeSend,
     isPickerOpen,
     openPicker,
     closePicker,
-  } = useSendScreen(initialTokenTicker, tokens, initialRecipient);
+  } = useSendScreen(initialTokenTicker, tokens, initialRecipient, () => {
+    void refreshTokens();
+  });
 
   const handleClose = useCallback(() => {
     if (router.canGoBack()) {
@@ -81,14 +87,18 @@ export const SendScreen = memo(function SendScreen({
           <View style={styles.formContainer}>
             {/* Input Token Amount Card (Figma node 447:2393) */}
             <TokenAmountCard
+              label="You send"
               token={token}
               amount={amount}
               onChangeAmount={setAmount}
               dollarAmount={dollarAmount}
               onPressTokenSelect={openPicker}
+              onPressHalf={applyHalf}
+              onPressMax={applyMax}
+              activePreset={activePreset}
+              hasInsufficientBalance={hasInsufficientBalance}
               isEditable={true}
-              showFeeInfo={true}
-              feeText={t('swapUi.fees')}
+              showFeeInfo={false}
             />
 
             {/* Recipient Address Input */}
@@ -102,6 +112,12 @@ export const SendScreen = memo(function SendScreen({
               enabled={isPrivate}
               onToggle={togglePrivate}
             />
+
+            {/* Network Fee Summary Row */}
+            <View style={styles.feeMetaRow}>
+              <AppText style={styles.feeMetaLabel}>Network fee</AppText>
+              <AppText style={styles.feeMetaValue}>Auto · ~0.000005 SOL</AppText>
+            </View>
           </View>
 
           {/* Send Action Button (Figma node 447:2420) */}
@@ -109,17 +125,21 @@ export const SendScreen = memo(function SendScreen({
             accessibilityRole="button"
             accessibilityLabel="Send transaction"
             onPress={executeSend}
-            disabled={isSending}
+            disabled={isSending || hasInsufficientBalance}
             style={({ pressed }) => [
               styles.sendButton,
-              isSending && styles.sendButtonDisabled,
-              pressed && styles.pressed,
+              (isSending || hasInsufficientBalance) && styles.sendButtonDisabled,
+              pressed && !isSending && !hasInsufficientBalance && styles.pressed,
             ]}
           >
             {isSending ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <AppText style={styles.sendButtonText}>{t('sendUi.title')}</AppText>
+              <AppText style={styles.sendButtonText}>
+                {hasInsufficientBalance
+                  ? `Insufficient ${token.ticker.replace(/^\$/u, '')} balance`
+                  : t('sendUi.title')}
+              </AppText>
             )}
           </Pressable>
         </ScrollView>
@@ -156,6 +176,26 @@ const styles = StyleSheet.create({
   formContainer: {
     width: '100%',
   },
+  feeMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 6,
+    marginTop: 14,
+  },
+  feeMetaLabel: {
+    color: 'rgba(255, 255, 255, 0.45)',
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    lineHeight: 16,
+  },
+  feeMetaValue: {
+    color: 'rgba(255, 255, 255, 0.68)',
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    lineHeight: 16,
+    fontVariant: ['tabular-nums'],
+  },
   sendButton: {
     width: '100%',
     height: 57,
@@ -164,9 +204,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 36,
+    shadowColor: '#FF4245',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.24,
+    shadowRadius: 14,
+    elevation: 4,
   },
   sendButtonDisabled: {
-    opacity: 0.6,
+    opacity: 0.55,
+    shadowOpacity: 0,
   },
   sendButtonText: {
     color: '#FFFFFF',
@@ -175,6 +221,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   pressed: {
-    opacity: 0.8,
+    opacity: 0.9,
+    transform: [{ scale: 0.96 }],
   },
 });

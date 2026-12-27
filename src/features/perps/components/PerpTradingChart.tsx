@@ -540,7 +540,7 @@ export const PerpTradingChart = memo(function PerpTradingChart({
       Gesture.Pan()
         .minDistance(2)
         .maxPointers(1)
-        .onBegin((evt) => {
+        .onStart((evt) => {
           'worklet';
 
           if (isPinchingSV.value) {
@@ -580,7 +580,7 @@ export const PerpTradingChart = memo(function PerpTradingChart({
   const pinchGesture = useMemo(
     () =>
       Gesture.Pinch()
-        .onBegin((evt) => {
+        .onStart((evt) => {
           'worklet';
           isPinchingSV.value = true;
           pinchStartVisibleSV.value = visibleCountSV.value;
@@ -589,6 +589,11 @@ export const PerpTradingChart = memo(function PerpTradingChart({
         })
         .onUpdate((evt) => {
           'worklet';
+
+          if (!isPinchingSV.value) {
+            return;
+          }
+
           scheduleOnRN(
             applyPinchZoom,
             pinchStartVisibleSV.value,
@@ -863,7 +868,7 @@ export const PerpTradingChart = memo(function PerpTradingChart({
             <View style={[styles.plotRow, { height: canvasHeight }]}>
               <GestureDetector gesture={composedGesture}>
                 <View style={[styles.canvasBox, { width: canvasWidth, height: canvasHeight }]}>
-                  <Canvas style={styles.canvas}>
+                  <Canvas style={styles.canvas} pointerEvents="none">
                     {/* Dense MT5 Dashed Horizontal Price Grid */}
                     {priceTicks.map((tick, idx) => (
                       <Line
@@ -1140,17 +1145,25 @@ export const PerpTradingChart = memo(function PerpTradingChart({
                 style={[styles.rightAxis, { height: canvasHeight }]}
                 {...yAxisPanResponder.panHandlers}
               >
-                {priceTicks.map((tick, idx) => (
-                  <View
-                    key={`ylabel-${idx}`}
-                    pointerEvents="none"
-                    style={[styles.yTickWrap, { top: Math.max(1, tick.y - 7) }]}
-                  >
-                    <AppText numberOfLines={1} style={styles.axisLabelText}>
-                      {tick.label}
-                    </AppText>
-                  </View>
-                ))}
+                {priceTicks.map((tick, idx) => {
+                  const isAutoVisible = Math.abs(yZoomScale - 1) > 0.04;
+
+                  if (isAutoVisible && tick.y > canvasHeight - 28) {
+                    return null;
+                  }
+
+                  return (
+                    <View
+                      key={`ylabel-${idx}`}
+                      pointerEvents="none"
+                      style={[styles.yTickWrap, { top: Math.max(1, tick.y - 7) }]}
+                    >
+                      <AppText numberOfLines={1} style={styles.axisLabelText}>
+                        {tick.label}
+                      </AppText>
+                    </View>
+                  );
+                })}
 
                 {/* Live Ask Right-Axis Tag (MT5 Coral Red) */}
                 {resolvedAsk !== null &&

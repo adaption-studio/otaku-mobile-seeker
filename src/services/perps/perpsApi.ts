@@ -388,7 +388,217 @@ interface BuiltPerpOrderEnvelope {
   data?: {
     transaction?: string;
     serializedTransaction?: string;
+    signature?: string;
   };
+}
+
+interface TraderCapabilityCheckEnvelope {
+  success?: boolean;
+  data?: {
+    registered?: boolean;
+    traderState?: StreamPayload | null;
+    snapshot?: {
+      capabilities?: {
+        state?: string;
+      };
+    };
+  };
+}
+
+export async function isPerpTraderRegistered(): Promise<boolean> {
+  const envelope = await apiClient.request<TraderCapabilityCheckEnvelope, undefined>({
+    method: 'GET',
+    path: Endpoints.perps.traderState,
+    auth: true,
+    parse: parseJsonBody<TraderCapabilityCheckEnvelope>,
+  });
+
+  if (envelope.data === undefined) {
+    return false;
+  }
+
+  if (envelope.data.registered === false || envelope.data.traderState === null) {
+    return false;
+  }
+
+  return envelope.data.snapshot?.capabilities?.state !== 'uninitialized';
+}
+
+export async function prepareRegisterPerpTraderTx(): Promise<{
+  readonly transactionBase64: string;
+}> {
+  const envelope = await apiClient.request<
+    BuiltPerpOrderEnvelope,
+    { readonly maxPositions: number }
+  >({
+    method: 'POST',
+    path: Endpoints.perps.registerBuild,
+    body: { maxPositions: 64 },
+    auth: true,
+    retry: false,
+    parse: parseJsonBody<BuiltPerpOrderEnvelope>,
+  });
+
+  const txBase64 = envelope.data?.transaction ?? envelope.data?.serializedTransaction;
+
+  if (!txBase64) {
+    throw new Error('Perpetuals account setup did not return a transaction.');
+  }
+
+  return { transactionBase64: txBase64 };
+}
+
+export async function submitRegisterPerpTraderTx(
+  signedTransactionBase64: string,
+): Promise<{ readonly signature: string }> {
+  const envelope = await apiClient.request<
+    BuiltPerpOrderEnvelope,
+    { readonly transaction: string }
+  >({
+    method: 'POST',
+    path: Endpoints.perps.registerSubmit,
+    body: { transaction: signedTransactionBase64 },
+    auth: true,
+    retry: false,
+    parse: parseJsonBody<BuiltPerpOrderEnvelope>,
+  });
+
+  return {
+    signature: envelope.data?.signature ?? 'phoenix_registered',
+  };
+}
+
+export async function prepareOpenPerpOrder(input: {
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  readonly orderType: 'market' | 'limit';
+  readonly size: string;
+  readonly price?: string;
+  readonly leverage: number;
+  readonly collateralUsdc: string;
+}): Promise<{ readonly transactionBase64: string }> {
+  const normalized = normalizePerpSymbol(input.symbol);
+  const symbolParam = `${normalized}-PERP`;
+
+  if (input.orderType === 'limit') {
+    if (!input.price || Number(input.price) <= 0) {
+      throw new Error('Enter a valid limit price.');
+    }
+
+    const envelope = await apiClient.request<
+      BuiltPerpOrderEnvelope,
+      {
+        readonly symbol: string;
+        readonly side: 'buy' | 'sell';
+        readonly price: string;
+        readonly size: string;
+        readonly leverage: number;
+        readonly collateralUsdc: string;
+        readonly depositFromWallet: true;
+        readonly reduceOnly: false;
+      }
+    >({
+      method: 'POST',
+      path: Endpoints.perps.limitOrder,
+      body: {
+        symbol: symbolParam,
+        side: input.side,
+        price: input.price,
+        size: input.size,
+        leverage: input.leverage,
+        collateralUsdc: input.collateralUsdc,
+        depositFromWallet: true,
+        reduceOnly: false,
+      },
+      auth: true,
+      retry: false,
+      parse: parseJsonBody<BuiltPerpOrderEnvelope>,
+    });
+
+    const txBase64 = envelope.data?.transaction ?? envelope.data?.serializedTransaction;
+
+    if (!txBase64) {
+      throw new Error('Perpetuals limit order builder did not return a transaction.');
+    }
+
+    return { transactionBase64: txBase64 };
+  }
+
+  const envelope = await apiClient.request<
+    BuiltPerpOrderEnvelope,
+    {
+      readonly symbol: string;
+      readonly side: 'buy' | 'sell';
+      readonly size: string;
+      readonly leverage: number;
+      readonly collateralUsdc: string;
+      readonly depositFromWallet: true;
+      readonly reduceOnly: false;
+    }
+  >({
+    method: 'POST',
+    path: Endpoints.perps.marketOrder,
+    body: {
+      symbol: symbolParam,
+      side: input.side,
+      size: input.size,
+      leverage: input.leverage,
+      collateralUsdc: input.collateralUsdc,
+      depositFromWallet: true,
+      reduceOnly: false,
+    },
+    auth: true,
+    retry: false,
+    parse: parseJsonBody<BuiltPerpOrderEnvelope>,
+  });
+
+  const txBase64 = envelope.data?.transaction ?? envelope.data?.serializedTransaction;
+
+  if (!txBase64) {
+    throw new Error('Perpetuals market order builder did not return a transaction.');
+  }
+
+  return { transactionBase64: txBase64 };
+}
+
+export async function preparePerpStopLossOrder(input: {
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  readonly triggerPrice: string;
+  readonly size: string;
+}): Promise<{ readonly transactionBase64: string }> {
+  const normalized = normalizePerpSymbol(input.symbol);
+  const symbolParam = `${normalized}-PERP`;
+
+  const envelope = await apiClient.request<
+    BuiltPerpOrderEnvelope,
+    {
+      readonly symbol: string;
+      readonly side: 'buy' | 'sell';
+      readonly triggerPrice: string;
+      readonly size: string;
+    }
+  >({
+    method: 'POST',
+    path: Endpoints.perps.stopLossOrder,
+    body: {
+      symbol: symbolParam,
+      side: input.side,
+      triggerPrice: input.triggerPrice,
+      size: input.size,
+    },
+    auth: true,
+    retry: false,
+    parse: parseJsonBody<BuiltPerpOrderEnvelope>,
+  });
+
+  const txBase64 = envelope.data?.transaction ?? envelope.data?.serializedTransaction;
+
+  if (!txBase64) {
+    throw new Error('Perpetuals stop-loss builder did not return a transaction.');
+  }
+
+  return { transactionBase64: txBase64 };
 }
 
 export async function prepareClosePerpPositionOrder(input: {

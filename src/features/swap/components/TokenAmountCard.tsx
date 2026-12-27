@@ -10,7 +10,7 @@ import {
 
 import { AppText } from '@/design/components/AppText';
 import { Fonts } from '@/design/foundations/fonts';
-import { sanitizeDecimalInput } from '../domain/swapHelpers';
+import { formatTokenBalanceDisplay, sanitizeDecimalInput } from '../domain/swapHelpers';
 import type { SwapToken } from '../domain/swapTypes';
 
 const ARROWS_CLOCKWISE = require('@/assets/swap-send-screen/ArrowsClockwise.svg');
@@ -18,6 +18,12 @@ const ARROWS_CLOCKWISE = require('@/assets/swap-send-screen/ArrowsClockwise.svg'
 const INFO_ICON = require('@/assets/swap-send-screen/info_icon.svg');
 
 const CHEVRON_ICON = require('@/assets/swap-send-screen/chevron.svg');
+
+const BALANCE_HIT_SLOP = { top: 10, bottom: 8, left: 10, right: 8 } as const;
+
+const PRESET_PILL_HIT_SLOP = { top: 5, bottom: 5, left: 2, right: 2 } as const;
+
+export type AmountQuickPreset = 'half' | 'max' | null;
 
 interface AmountTypographyMetrics {
   readonly fontSize: number;
@@ -28,11 +34,11 @@ function resolveAmountTypography(displayValue: string): AmountTypographyMetrics 
   const len = displayValue.length;
 
   if (len <= 7) {
-    return { fontSize: 42, lineHeight: 50 };
+    return { fontSize: 40, lineHeight: 48 };
   }
 
   if (len <= 10) {
-    return { fontSize: 34, lineHeight: 42 };
+    return { fontSize: 33, lineHeight: 40 };
   }
 
   if (len <= 14) {
@@ -43,12 +49,17 @@ function resolveAmountTypography(displayValue: string): AmountTypographyMetrics 
 }
 
 interface TokenAmountCardProps {
+  label?: string;
   token: SwapToken;
   amount: string;
   onChangeAmount?: (text: string) => void;
   dollarAmount: string;
   onPressTokenSelect?: () => void;
   onPressDollarToggle?: () => void;
+  onPressHalf?: () => void;
+  onPressMax?: () => void;
+  activePreset?: AmountQuickPreset;
+  hasInsufficientBalance?: boolean;
   isEditable?: boolean;
   isQuoting?: boolean;
   showFeeInfo?: boolean;
@@ -56,12 +67,17 @@ interface TokenAmountCardProps {
 }
 
 export const TokenAmountCard = memo(function TokenAmountCard({
+  label,
   token,
   amount,
   onChangeAmount,
   dollarAmount,
   onPressTokenSelect,
   onPressDollarToggle,
+  onPressHalf,
+  onPressMax,
+  activePreset = null,
+  hasInsufficientBalance = false,
   isEditable = true,
   isQuoting = false,
   showFeeInfo = false,
@@ -75,6 +91,13 @@ export const TokenAmountCard = memo(function TokenAmountCard({
     [displayAmount],
   );
 
+  const balanceLabel = useMemo(
+    () => formatTokenBalanceDisplay(token.balance, token.ticker),
+    [token.balance, token.ticker],
+  );
+
+  const showQuickPresets = isEditable && (onPressHalf !== undefined || onPressMax !== undefined);
+
   const handleChangeText = useCallback(
     (text: string) => {
       onChangeAmount?.(sanitizeDecimalInput(text, maxDecimals));
@@ -83,8 +106,39 @@ export const TokenAmountCard = memo(function TokenAmountCard({
   );
 
   return (
-    <View style={styles.card}>
-      {/* Top Row: Amount & Token Selector */}
+    <View style={[styles.card, hasInsufficientBalance && styles.cardError]}>
+      {/* Meta Row: Directional Label & Live Available Balance */}
+      <View style={styles.metaRow}>
+        <AppText style={styles.cardLabel}>
+          {label ?? (isEditable ? 'Amount' : 'Receive')}
+        </AppText>
+
+        {isEditable && onPressMax !== undefined ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Available balance ${balanceLabel}. Tap to use max`}
+            hitSlop={BALANCE_HIT_SLOP}
+            onPress={onPressMax}
+            style={({ pressed }) => [styles.balancePressable, pressed && styles.scalePressed]}
+          >
+            <AppText
+              allowFontScaling={false}
+              style={[
+                styles.balanceText,
+                hasInsufficientBalance && styles.balanceTextError,
+              ]}
+            >
+              {hasInsufficientBalance ? `Insufficient · ${balanceLabel}` : `Balance: ${balanceLabel}`}
+            </AppText>
+          </Pressable>
+        ) : (
+          <AppText allowFontScaling={false} style={styles.balanceText}>
+            {`Balance: ${balanceLabel}`}
+          </AppText>
+        )}
+      </View>
+
+      {/* Main Row: Amount & Token Selector */}
       <View style={styles.topRow}>
         <View style={styles.amountContainer}>
           {isEditable ? (
@@ -100,9 +154,10 @@ export const TokenAmountCard = memo(function TokenAmountCard({
               numberOfLines={1}
               allowFontScaling={false}
               placeholder="0"
-              placeholderTextColor="rgba(255, 255, 255, 0.3)"
+              placeholderTextColor="rgba(255, 255, 255, 0.28)"
               style={[
                 styles.amountInput,
+                hasInsufficientBalance && styles.amountInputError,
                 {
                   fontSize: metrics.fontSize,
                   lineHeight: metrics.lineHeight,
@@ -135,12 +190,12 @@ export const TokenAmountCard = memo(function TokenAmountCard({
           )}
         </View>
 
-        {/* Token Selector Pill (Figma node 447:2265 / 447:2278) */}
+        {/* Token Selector Pill — concentric radius 14 inside radius 28 card (padding 14) */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Select token, currently ${token.ticker}`}
           onPress={onPressTokenSelect}
-          style={({ pressed }) => [styles.tokenPill, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.tokenPill, pressed && styles.scalePressed]}
         >
           <Image source={token.icon} style={styles.tokenIcon} contentFit="cover" />
           <AppText style={styles.tokenTicker}>{token.ticker}</AppText>
@@ -148,25 +203,89 @@ export const TokenAmountCard = memo(function TokenAmountCard({
         </Pressable>
       </View>
 
-      {/* Bottom Row: Dollar Pill & Fee Info */}
+      {/* Bottom Row: Fiat Value & Quick-Fill Presets (50% / MAX) or Fee Info */}
       <View style={styles.bottomRow}>
-        {/* Dollar Pill (Figma node 447:2270 / 447:2284) */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Value ${dollarAmount}`}
-          onPress={onPressDollarToggle}
-          style={({ pressed }) => [styles.dollarPill, pressed && styles.pressed]}
-        >
-          <Image
-            source={ARROWS_CLOCKWISE}
-            style={styles.switchIcon}
-            contentFit="contain"
-          />
-          <AppText style={styles.dollarText}>{dollarAmount}</AppText>
-        </Pressable>
+        {onPressDollarToggle !== undefined ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Value ${dollarAmount}`}
+            onPress={onPressDollarToggle}
+            style={({ pressed }) => [styles.dollarPill, pressed && styles.scalePressed]}
+          >
+            <Image
+              source={ARROWS_CLOCKWISE}
+              style={styles.switchIcon}
+              contentFit="contain"
+            />
+            <AppText allowFontScaling={false} style={styles.dollarText}>
+              {dollarAmount}
+            </AppText>
+          </Pressable>
+        ) : (
+          <View style={styles.dollarPill}>
+            <Image
+              source={ARROWS_CLOCKWISE}
+              style={styles.switchIcon}
+              contentFit="contain"
+            />
+            <AppText allowFontScaling={false} style={styles.dollarText}>
+              {dollarAmount}
+            </AppText>
+          </View>
+        )}
 
-        {/* Fee Info (Figma node 447:2287) */}
-        {showFeeInfo ? (
+        {showQuickPresets ? (
+          <View style={styles.presetTray}>
+            {onPressHalf !== undefined ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Use 50 percent of ${token.ticker} balance`}
+                hitSlop={PRESET_PILL_HIT_SLOP}
+                onPress={onPressHalf}
+                style={({ pressed }) => [
+                  styles.presetPill,
+                  activePreset === 'half' && styles.presetPillActive,
+                  pressed && styles.scalePressed,
+                ]}
+              >
+                <AppText
+                  allowFontScaling={false}
+                  style={[
+                    styles.presetText,
+                    activePreset === 'half' && styles.presetTextActive,
+                  ]}
+                >
+                  50%
+                </AppText>
+              </Pressable>
+            ) : null}
+
+            {onPressMax !== undefined ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Use max available ${token.ticker} balance`}
+                hitSlop={PRESET_PILL_HIT_SLOP}
+                onPress={onPressMax}
+                style={({ pressed }) => [
+                  styles.presetPill,
+                  activePreset === 'max' && styles.presetPillActive,
+                  pressed && styles.scalePressed,
+                ]}
+              >
+                <AppText
+                  allowFontScaling={false}
+                  style={[
+                    styles.presetText,
+                    styles.presetMaxText,
+                    activePreset === 'max' && styles.presetTextActive,
+                  ]}
+                >
+                  MAX
+                </AppText>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : showFeeInfo ? (
           <View style={styles.feeContainer}>
             <AppText style={styles.feeLabel}>Auto</AppText>
             <View style={styles.feeValueGroup}>
@@ -183,22 +302,57 @@ export const TokenAmountCard = memo(function TokenAmountCard({
 const styles = StyleSheet.create({
   card: {
     width: '100%',
-    minHeight: 142,
+    minHeight: 162,
     backgroundColor: '#202020',
-    borderRadius: 30,
+    borderRadius: 28,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: 'rgba(255, 255, 255, 0.05)',
     paddingHorizontal: 14,
     paddingVertical: 14,
     justifyContent: 'space-between',
     gap: 10,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.24,
+    shadowRadius: 16,
+    elevation: 4,
+  },
+  cardError: {
+    borderColor: 'rgba(255, 66, 69, 0.36)',
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    minHeight: 20,
+    gap: 8,
+  },
+  cardLabel: {
+    color: 'rgba(255, 255, 255, 0.48)',
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    lineHeight: 16,
+  },
+  balancePressable: {
+    flexShrink: 1,
+  },
+  balanceText: {
+    color: 'rgba(255, 255, 255, 0.58)',
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    lineHeight: 16,
+    fontVariant: ['tabular-nums'],
+  },
+  balanceTextError: {
+    color: '#FF6B6E',
   },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
-    minHeight: 58,
+    minHeight: 54,
   },
   amountContainer: {
     flex: 1,
@@ -221,6 +375,9 @@ const styles = StyleSheet.create({
     textAlignVertical: 'center',
     fontVariant: ['tabular-nums'],
   },
+  amountInputError: {
+    color: '#FF6B6E',
+  },
   amountText: {
     flexShrink: 1,
     color: '#FFFFFF',
@@ -232,10 +389,11 @@ const styles = StyleSheet.create({
     opacity: 0.55,
   },
   tokenPill: {
-    height: 48,
+    height: 46,
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderRadius: 100,
-    paddingHorizontal: 12,
+    borderRadius: 14,
+    paddingLeft: 10,
+    paddingRight: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -245,42 +403,85 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
   tokenTicker: {
     color: '#FFFFFF',
     fontFamily: Fonts.displayRegular,
-    fontSize: 18,
-    lineHeight: 21,
+    fontSize: 17,
+    lineHeight: 20,
   },
   chevronIcon: {
     width: 6,
     height: 12,
     opacity: 0.8,
+    marginLeft: 1,
   },
   bottomRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    height: 45,
+    minHeight: 42,
+    gap: 8,
   },
   dollarPill: {
-    height: 45,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderRadius: 100,
+    height: 40,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 14,
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    flexShrink: 1,
   },
   switchIcon: {
-    width: 18,
-    height: 18,
+    width: 16,
+    height: 16,
+    opacity: 0.72,
   },
   dollarText: {
-    color: '#FFFFFF',
+    color: 'rgba(255, 255, 255, 0.85)',
     fontFamily: Fonts.displayRegular,
-    fontSize: 18,
-    lineHeight: 21,
+    fontSize: 16,
+    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
+  },
+  presetTray: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 14,
+    padding: 3,
+    gap: 4,
+    flexShrink: 0,
+  },
+  presetPill: {
+    height: 34,
+    minWidth: 50,
+    paddingHorizontal: 11,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  presetPillActive: {
+    backgroundColor: 'rgba(255, 66, 69, 0.2)',
+  },
+  presetText: {
+    color: 'rgba(255, 255, 255, 0.82)',
+    fontFamily: Fonts.medium,
+    fontSize: 12,
+    lineHeight: 15,
+    letterSpacing: 0.2,
+    fontVariant: ['tabular-nums'],
+  },
+  presetMaxText: {
+    fontFamily: Fonts.semibold,
+    letterSpacing: 0.4,
+  },
+  presetTextActive: {
+    color: '#FF6B6E',
   },
   feeContainer: {
     flexDirection: 'row',
@@ -289,11 +490,10 @@ const styles = StyleSheet.create({
     paddingRight: 6,
   },
   feeLabel: {
-    color: '#FFFFFF',
-    fontFamily: Fonts.displayRegular,
+    color: 'rgba(255, 255, 255, 0.56)',
+    fontFamily: Fonts.medium,
     fontSize: 12,
     lineHeight: 14,
-    opacity: 0.8,
   },
   feeValueGroup: {
     flexDirection: 'row',
@@ -301,17 +501,18 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   feeText: {
-    color: '#FFFFFF',
-    fontFamily: Fonts.displayRegular,
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontFamily: Fonts.regular,
     fontSize: 12,
     lineHeight: 14,
   },
   infoIcon: {
     width: 12,
     height: 12,
-    opacity: 0.8,
+    opacity: 0.75,
   },
-  pressed: {
-    opacity: 0.7,
+  scalePressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.96 }],
   },
 });

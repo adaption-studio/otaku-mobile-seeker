@@ -145,7 +145,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/jail-break/raccon-blue.png",
+          "icon": "./assets/logo/notification-icon.png",
           "color": "#FF383C"
         }
       ],

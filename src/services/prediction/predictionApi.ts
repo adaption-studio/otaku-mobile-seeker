@@ -119,8 +119,10 @@ export interface PredictOrder {
   orderId: string;
   quoteId: string;
   wallet: string;
-  instructions: PredictInstruction[];
-  recentBlockhash: string;
+  transaction?: string;
+  executionContext?: Record<string, FirewallJsonValue>;
+  instructions?: PredictInstruction[];
+  recentBlockhash?: string;
   lastValidBlockHeight?: number;
   expectedShares?: string;
   feeUsdc?: string;

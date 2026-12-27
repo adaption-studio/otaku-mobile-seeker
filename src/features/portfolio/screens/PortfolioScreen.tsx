@@ -92,8 +92,11 @@ export function PortfolioScreen() {
   );
 
   const handlePressCollectible = useCallback(
-    (_collectible: CollectibleItem) => {},
-    [],
+    (collectible: CollectibleItem) => {
+      // SAFETY: Expo Router typegen will register the nft/[id] route
+      router.push({ pathname: '/nft/[id]', params: { id: collectible.id } } as never);
+    },
+    [router],
   );
 
   const handlePressPerpPosition = useCallback(

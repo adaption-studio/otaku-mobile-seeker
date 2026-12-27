@@ -94,12 +94,21 @@ export async function buildSwapTransaction(quoteResponse: JupiterQuote): Promise
   return { swapTransaction: envelope.swapTransaction, jupiterRequestId: envelope.jupiterRequestId };
 }
 
-/** Submits a signed swap transaction for broadcast. */
-export async function submitSwapTransaction(input: { signedTransaction: string; jupiterRequestId: string }): Promise<string> {
-  const envelope = await apiClient.request<SubmitEnvelope, { signedTransaction: string; jupiterRequestId: string }>({
+/** Submits a signed swap or perpetual transaction for broadcast. */
+export async function submitSwapTransaction(input: {
+  signedTransaction: string;
+  jupiterRequestId?: string;
+}): Promise<string> {
+  const envelope = await apiClient.request<
+    SubmitEnvelope,
+    { signedTransaction: string; jupiterRequestId?: string }
+  >({
     method: 'POST',
     path: Endpoints.token.submit,
-    body: { signedTransaction: input.signedTransaction, jupiterRequestId: input.jupiterRequestId },
+    body:
+      input.jupiterRequestId !== undefined
+        ? { signedTransaction: input.signedTransaction, jupiterRequestId: input.jupiterRequestId }
+        : { signedTransaction: input.signedTransaction },
     auth: true,
     retry: false,
     parse: parseJsonBody<SubmitEnvelope>,

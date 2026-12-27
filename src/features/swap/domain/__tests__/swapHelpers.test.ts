@@ -2,10 +2,15 @@ import { describe, expect, it } from 'bun:test';
 import {
   baseUnitsToHumanAmount,
   calculateSwapOutput,
+  computeQuickFillAmount,
   formatDollarAmount,
   formatSwapAmount,
+  formatTokenBalanceDisplay,
   humanAmountToBaseUnits,
+  isNativeSolAsset,
   sanitizeDecimalInput,
+  SEND_SOL_FEE_RESERVE,
+  SWAP_SOL_FEE_RESERVE,
 } from '../swapHelpers';
 
 describe('swapHelpers', () => {
@@ -67,5 +72,78 @@ describe('swapHelpers', () => {
     expect(baseUnitsToHumanAmount(50000000, 9)).toBe(0.05);
     expect(baseUnitsToHumanAmount('0', 6)).toBe(0);
     expect(baseUnitsToHumanAmount('invalid', 6)).toBe(0);
+  });
+
+  it('formats token balances and detects native SOL assets accurately', () => {
+    expect(isNativeSolAsset({ id: 'sol', ticker: '$SOL' })).toBe(true);
+    expect(
+      isNativeSolAsset({
+        id: 'wrapped',
+        ticker: 'WSOL',
+        mint: 'So11111111111111111111111111111111111111112',
+      }),
+    ).toBe(true);
+    expect(
+      isNativeSolAsset({
+        id: 'usdc',
+        ticker: '$USDC',
+        mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      }),
+    ).toBe(false);
+
+    expect(formatTokenBalanceDisplay(0, '$SOL')).toBe('0 SOL');
+    expect(formatTokenBalanceDisplay(0.0497017, '$SOL')).toBe('0.0497 SOL');
+    expect(formatTokenBalanceDisplay(0.359561, '$USDC')).toBe('0.3596 USDC');
+    expect(formatTokenBalanceDisplay(1250.5, '$USDC')).toBe('1,250.50 USDC');
+  });
+
+  it('computes 50% and MAX quick-fill amounts with native SOL fee reserves and zero upward rounding', () => {
+    // Send SOL MAX reserves 0.001 SOL
+    expect(
+      computeQuickFillAmount({
+        balance: 0.0497017,
+        fraction: 1,
+        decimals: 9,
+        feeReserve: SEND_SOL_FEE_RESERVE,
+      }),
+    ).toBe('0.0487017');
+
+    // Swap SOL MAX reserves 0.005 SOL for fees + ATA rent
+    expect(
+      computeQuickFillAmount({
+        balance: 0.0497017,
+        fraction: 1,
+        decimals: 9,
+        feeReserve: SWAP_SOL_FEE_RESERVE,
+      }),
+    ).toBe('0.0447017');
+
+    // 50% of 0.359561 USDC (6 decimals) floors cleanly without exceeding balance
+    expect(
+      computeQuickFillAmount({
+        balance: 0.359561,
+        fraction: 0.5,
+        decimals: 6,
+      }),
+    ).toBe('0.17978');
+
+    // Full SPL MAX gives 100% of balance
+    expect(
+      computeQuickFillAmount({
+        balance: 0.359561,
+        fraction: 1,
+        decimals: 6,
+      }),
+    ).toBe('0.359561');
+
+    // Balance below SOL reserve returns '0'
+    expect(
+      computeQuickFillAmount({
+        balance: 0.0005,
+        fraction: 1,
+        decimals: 9,
+        feeReserve: SEND_SOL_FEE_RESERVE,
+      }),
+    ).toBe('0');
   });
 });
